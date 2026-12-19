@@ -156,7 +156,7 @@ function buildDocument() {
         token: {
           type: "http",
           scheme: "bearer",
-          description: `API-Token aus Haben (hb_…). Rechte: ${TOKEN_SCOPES.filter((s) => s !== "haben:lesen")
+          description: `API-Token aus Haben (hb_…). Rechte: ${TOKEN_SCOPES.filter((s) => s !== "haben:lesen" && s !== "adressbuch:lesen")
             .map((s) => `${s} (${TOKEN_SCOPE_LABELS[s]})`)
             .join(", ")}.`,
         },

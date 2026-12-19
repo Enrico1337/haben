@@ -60,6 +60,11 @@ export async function listContactPersons(contactId: string): Promise<ContactPers
     .orderBy(sql`${schema.contactPersons.deactivatedAt} is not null`, asc(schema.contactPersons.name), asc(schema.contactPersons.createdAt));
 }
 
+/** Alle Personen aller Kontakte samt Telefon, E-Mail und Funktion, für das Adressbuch per CardDAV (#3554) */
+export async function listAllContactPersons(): Promise<ContactPerson[]> {
+  return db.select(columns).from(schema.contactPersons).orderBy(asc(schema.contactPersons.name), asc(schema.contactPersons.createdAt));
+}
+
 export async function createContactPerson(actor: string, contactId: string, input: ContactPersonInput): Promise<string> {
   return withActor(actor, (tx) => insertContactPerson(tx, actor, contactId, input));
 }

@@ -74,6 +74,18 @@ Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du
 
 **Archivieren.** Kontakte lassen sich nicht löschen, nur mit **Archivieren** ausblenden und mit **Wiederherstellen** zurückholen. Archivierte Kontakte stehen nicht in der Kundenauswahl des Editors; in der Liste zeigst du sie mit **Archivierte zeigen**.
 
+## Adressbuch am Handy
+
+Haben gibt Kontakte und Ansprechpartner als Adressbuch heraus (CardDAV, nur zum Lesen). Im Handy steht es neben den eigenen Kontakten: Ruft ein Kunde oder Lieferant an, zeigt das Telefon seinen Namen, und ein neuer Kontakt in Haben kommt beim nächsten Abgleich an.
+
+1. Unter **Einstellungen › KI-Assistenten und API** den Zugang einschalten und ein Token nur mit dem Recht **Adressbuch (CardDAV)** anlegen, am besten für ein Jahr.
+2. iPhone: **Einstellungen › Apps › Kontakte › Accounts › Account hinzufügen › Andere › CardDAV-Account hinzufügen**. Server ist die Adresse von Haben ohne `https://`, etwa `haben.example.de`; der Benutzername ist beliebig, das Passwort ist das Token. Android braucht eine App für CardDAV wie DAVx⁵, Thunderbird nimmt die Adresse `https://haben.example.de/api/carddav/`.
+
+- Jeder aktive Kontakt wird eine Karte mit seinem Namen als Firma, Telefonnummern, E-Mail-Adressen, Webseite, Anschrift und Kundennummer; jeder aktive Ansprechpartner eine eigene Karte mit Firma und Funktion. Archivierte Kontakte, deaktivierte Personen und Sammelkontakte verschwinden beim nächsten Abgleich.
+- Bankverbindung, USt-IdNr. und alles andere aus Haben stehen nicht darin.
+- Geändert wird nur in Haben; Änderungen am Handy übernimmt Haben nicht.
+- Das Handy gleicht nur ab, wenn es Haben erreicht, wie der Browser. Ist das Token abgelaufen oder widerrufen, fragt es nach dem Passwort: ein neues Token anlegen und eintragen.
+
 ## USt-IdNr. beim BZSt bestätigen
 
 Für innergemeinschaftliche Lieferungen muss die USt-IdNr. des Kunden gültig sein ([§ 6a Abs. 1 Satz 1 Nr. 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__6a.html)); bei Reverse Charge gilt der Kunde mit ihr als Unternehmer, wenn du sie samt Name und Anschrift hast bestätigen lassen (UStAE 3a.2 Abs. 9 Sätze 4 und 5). Das tut das Bundeszentralamt für Steuern (BZSt) im Bestätigungsverfahren ([§ 18e UStG](https://www.gesetze-im-internet.de/ustg_1980/__18e.html)); Haben fragt es über dessen [eVatR-Schnittstelle](https://api.evatr.vies.bzst.de/api-docs).

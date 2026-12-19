@@ -9,6 +9,7 @@
 export { handleMcpRequest, rateLimited } from "./server.ts";
 export { ladeStand } from "./stand.ts";
 export {
+  authenticateBasicToken,
   authenticateMcp,
   createMcpToken,
   hasScope,

@@ -115,6 +115,7 @@ Dazu kommt ein Schutz vor Anfragen fremder Seiten (CSRF):
 - Das Sitzungscookie ist `SameSite=Lax`, und `createCsrfMiddleware` in `start.ts` lehnt jede schreibende Anfrage (alles außer GET, HEAD, OPTIONS) ab, deren `Sec-Fetch-Site` nicht `same-origin` ist oder deren `Origin` bzw. `Referer` nicht zu `BETTER_AUTH_URL` passt (`server/csrf.ts`). Das hält auch Seiten auf Nachbar-Subdomains derselben Domain ab.
 - `/api/mcp` und das Teilen-Ziel `/api/belege/teilen` prüfen selbst.
 - `/api/v1/…` ist ausgenommen, weil die REST-API das Sitzungscookie gar nicht liest, nur das Token im Header; eine fremde Seite erbt dort also keine Rechte.
+- `/api/carddav/…` bleibt in der Prüfung: Adressbuch-Apps schicken keinen der drei Header und kommen durch, eine fremde Seite im Browser nicht.
 
 ### MCP-Endpunkt
 
@@ -143,6 +144,15 @@ Die externe Referenz eines Entwurfs (`invoices.external_source`, `external_id`) 
 Belege aus der API (`POST /api/v1/belege`, multipart/form-data mit eigener Grenze je Endpunkt statt der 1 MB für JSON) gehen durch `uploadDocument` wie ein Upload in Haben: dieselbe Prüfung der Datei (`documentFileProblem`), Ablage unter dem SHA-256, E-Rechnung lesen oder KI-Auslesung im Hintergrund, Status `neu`.
 
 Die Referenz (`documents.external_source`, `external_id`) wird nur beim Anlegen gesetzt. `uploadDocument` sucht zuerst nach ihr, dann nach dem Hash; fängt der eindeutige Index `documents_external_ref` eine gleichzeitige Anfrage ab, gilt der Beleg der anderen. Ob ein vorhandener Beleg zur Anfrage passt (gleiche oder keine Referenz: `200`, sonst `409`), entscheidet der Handler. Wie bei Rechnungen sind die Spalten gewöhnliche Spalten der versiegelten Tabelle: Ein ab jetzt gebuchter Beleg schließt sie in sein Siegel ein, der Trigger `documents_locked` sperrt sie mit dem Beleg; Siegel älterer Belege bleiben gültig.
+
+### Adressbuch per CardDAV
+
+Adressbuch-Apps kennen nur Benutzer und Passwort. Unter `/api/carddav` (`routes/api/carddav/$.ts`, `server/modules/carddav/`) prüft `authenticateBasicToken` darum HTTP Basic: Das Passwort ist ein API-Token (`hb_`, kein OAuth-Access-Token), der Benutzername zählt nicht; danach gilt dieselbe Prüfung wie bei `authenticateMcp`, dazu das Recht `adressbuch:lesen`, das Rate-Limit und `mcp_calls`. Sonst nimmt kein Endpunkt Basic an.
+
+- `ANY` als Methode der Route, weil TanStack Start für PROPFIND und REPORT keine eigenen Handler kennt; `/.well-known/carddav` leitet mit 301 auf `/api/carddav/` (RFC 6764).
+- Antworten nach RFC 6352 (vCard 3.0), RFC 4918 (PROPFIND, Multistatus) und RFC 6578 (`sync-collection`). Das Adressbuch entsteht je Anfrage aus den Kontakten; ETag ist ein Hash der Karte, CTag und Sync-Token ein Hash über alle Karten, ohne eigene Tabelle.
+- Ohne Verlauf beantwortet `sync-collection` ein älteres Token mit allen Karten und den archivierten und deaktivierten als 404. Das stimmt, weil Haben Kontakte und Ansprechpartner nie löscht.
+- Schreibende Methoden (PUT, DELETE, PROPPATCH, MKCOL …) bekommen 403.
 
 ## SSO-Modus
 

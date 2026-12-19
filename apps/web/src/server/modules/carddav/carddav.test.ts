@@ -1,0 +1,319 @@
+import type postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+
+describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
+  let carddav: typeof import("./index.ts");
+  let mcp: typeof import("../mcp/index.ts");
+  let mcpServer: typeof import("../mcp/server.ts");
+  let stammdaten: typeof import("../stammdaten/index.ts");
+  let schemas: typeof import("../api/schemas.ts");
+  let sql: postgres.Sql;
+  const actor = "test-user";
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    await sql`insert into "user"(id,name,email,role) values (${actor}, 'Testinhaber', 'inhaber@example.de', 'inhaber')`;
+    carddav = await import("./index.ts");
+    mcp = await import("../mcp/index.ts");
+    mcpServer = await import("../mcp/server.ts");
+    stammdaten = await import("../stammdaten/index.ts");
+    schemas = await import("../api/schemas.ts");
+  }, 30_000);
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  beforeEach(async () => {
+    mcpServer.resetRateLimitForTests();
+    await leeren(sql)`truncate mcp_calls, mcp_tokens, contact_persons, contact_versions, contacts, company cascade`;
+    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland)
+      values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY')`;
+  });
+
+  type Scope = import("../mcp/index.ts").TokenScope;
+
+  async function token(scopes: Scope[] = ["adressbuch:lesen"], days: 30 | 90 | 365 = 30, now = new Date()) {
+    await mcp.setMcpEnabled(actor, true);
+    return (await mcp.createMcpToken({ name: "iPhone", days, scopes }, now, actor)).token;
+  }
+
+  const basic = (password: string, user = "haben") => `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`;
+
+  async function dav(
+    password: string | null,
+    method: string,
+    path: string,
+    body?: string,
+    headers: Record<string, string> = {},
+  ): Promise<{ status: number; headers: Headers; text: string }> {
+    const response = await carddav.handleCardDavRequest(
+      new Request(`http://localhost:3000${path}`, {
+        method,
+        headers: { ...(password ? { Authorization: basic(password) } : {}), ...(body ? { "Content-Type": "application/xml" } : {}), ...headers },
+        body,
+      }),
+    );
+    return { status: response.status, headers: response.headers, text: await response.text() };
+  }
+
+  const hrefs = (xml: string) => [...xml.matchAll(/<D:href>([^<]*)<\/D:href>/g)].map((m) => m[1]);
+  const responses = (xml: string) => xml.split("<D:response>").slice(1);
+
+  async function beispielDaten() {
+    const kunde = await stammdaten.createContact(actor, {
+      ...schemas.CONTACT_DEFAULTS,
+      name: "Beispiel KG",
+      strasse: "Musterweg 5",
+      plz: "10115",
+      ort: "Berlin",
+      kommunikation: [
+        { art: "telefon", zweck: "arbeit", wert: "030 23125 100" },
+        { art: "email", zweck: "allgemein", wert: "info@beispiel.example" },
+      ],
+    });
+    const archiviert = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Alt GmbH" });
+    await stammdaten.setContactArchived(actor, archiviert.id, true);
+    const sammel = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Webshop-Kunden", isSammelkontakt: true });
+    const erika = await stammdaten.createContactPerson(actor, kunde.id, { name: "Erika Muster", telefon: "030 23125 123", funktion: "Einkauf" });
+    const ehemalig = await stammdaten.createContactPerson(actor, kunde.id, { name: "Max Ehemalig" });
+    await stammdaten.setContactPersonActive(actor, ehemalig, false);
+    const beiAlt = await stammdaten.createContactPerson(actor, archiviert.id, { name: "Paul Alt" });
+    return { kunde, archiviert, sammel, erika, ehemalig, beiAlt };
+  }
+
+  const card = (id: string) => `/api/carddav/kontakte/${id}.vcf`;
+
+  describe("Anmeldung", () => {
+    it("fordert ohne Anmeldung Basic an und beantwortet OPTIONS ohne", async () => {
+      const ohne = await dav(null, "PROPFIND", "/api/carddav/");
+      expect(ohne.status).toBe(401);
+      expect(ohne.headers.get("www-authenticate")).toBe('Basic realm="Haben", charset="UTF-8"');
+      const options = await dav(null, "OPTIONS", "/api/carddav/");
+      expect(options.status).toBe(200);
+      expect(options.headers.get("dav")).toBe("1, 3, addressbook");
+    });
+
+    it("nimmt das Token als Passwort bei beliebigem Benutzernamen", async () => {
+      const t = await token();
+      for (const user of ["haben", "", "jemand@example.com"]) {
+        const response = await carddav.handleCardDavRequest(
+          new Request("http://localhost:3000/api/carddav/", { method: "PROPFIND", headers: { Authorization: basic(t, user), Depth: "0" } }),
+        );
+        expect(response.status, user).toBe(207);
+      }
+    });
+
+    it("lehnt falsches, widerrufenes und abgelaufenes Token sowie einen ausgeschalteten Zugang ab", async () => {
+      const t = await token();
+      expect((await dav(`hb_${"x".repeat(43)}`, "PROPFIND", "/api/carddav/")).status).toBe(401);
+      expect((await dav("kein-token", "PROPFIND", "/api/carddav/")).status).toBe(401);
+
+      const alt = await token(["adressbuch:lesen"], 30, new Date(Date.now() - 31 * 86_400_000));
+      expect((await dav(alt, "PROPFIND", "/api/carddav/")).status).toBe(401);
+
+      const widerrufen = await mcp.createMcpToken({ name: "Altes iPhone", days: 30, scopes: ["adressbuch:lesen"] }, new Date(), actor);
+      await mcp.revokeMcpToken(actor, widerrufen.id);
+      expect((await dav(widerrufen.token, "PROPFIND", "/api/carddav/")).status).toBe(401);
+
+      await mcp.setMcpEnabled(actor, false);
+      expect((await dav(t, "PROPFIND", "/api/carddav/")).status).toBe(401);
+    });
+
+    it("nimmt kein Bearer-Token und kein OAuth-Access-Token an", async () => {
+      const t = await token();
+      expect((await dav(null, "PROPFIND", "/api/carddav/", undefined, { Authorization: `Bearer ${t}` })).status).toBe(401);
+      expect((await dav(`hba_${"x".repeat(43)}`, "PROPFIND", "/api/carddav/")).status).toBe(401);
+    });
+
+    it("verlangt das Recht adressbuch:lesen", async () => {
+      const t = await token(["kontakte:lesen", "haben:lesen"]);
+      const response = await dav(t, "PROPFIND", "/api/carddav/");
+      expect(response.status).toBe(403);
+      expect(response.text).toContain("adressbuch:lesen");
+    });
+
+    it("das Adressbuch-Recht öffnet weder REST-API noch MCP-Werkzeuge", async () => {
+      expect(mcp.hasScope(["adressbuch:lesen"], "kontakte:lesen")).toBe(false);
+      expect(mcp.hasScope(["adressbuch:lesen"], "haben:lesen")).toBe(false);
+    });
+
+    it("protokolliert jeden Aufruf ohne Inhalte", async () => {
+      const t = await token();
+      await dav(t, "PROPFIND", "/api/carddav/", undefined, { Depth: "0" });
+      const calls = await sql<{ tool: string; ok: boolean }[]>`select tool, ok from mcp_calls`;
+      expect(calls).toEqual([{ tool: "CardDAV PROPFIND", ok: true }]);
+    });
+  });
+
+  describe("Einrichten wie iOS", () => {
+    it("leitet /.well-known/carddav auf die Wurzel", () => {
+      const response = carddav.handleWellKnown();
+      expect(response.status).toBe(301);
+      expect(response.headers.get("location")).toBe("/api/carddav/");
+    });
+
+    it("findet über Principal und Heimat das Adressbuch", async () => {
+      const t = await token();
+      const principal = await dav(
+        t,
+        "PROPFIND",
+        "/api/carddav",
+        `<?xml version="1.0"?><A:propfind xmlns:A="DAV:"><A:prop><A:current-user-principal/><A:principal-URL/><A:resourcetype/><A:quota-available-bytes/></A:prop></A:propfind>`,
+        { Depth: "0" },
+      );
+      expect(principal.status).toBe(207);
+      expect(principal.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+      expect(principal.text).toContain("<D:current-user-principal><D:href>/api/carddav/</D:href></D:current-user-principal>");
+      expect(principal.text).toContain("<D:resourcetype><D:collection/><D:principal/></D:resourcetype>");
+      expect(principal.text).toContain("<D:quota-available-bytes/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status>");
+
+      const heimat = await dav(
+        t,
+        "PROPFIND",
+        "/api/carddav/",
+        `<propfind xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><prop><C:addressbook-home-set/></prop></propfind>`,
+        { Depth: "0" },
+      );
+      expect(heimat.text).toContain("<C:addressbook-home-set><D:href>/api/carddav/</D:href></C:addressbook-home-set>");
+
+      const buecher = await dav(
+        t,
+        "PROPFIND",
+        "/api/carddav/",
+        `<propfind xmlns="DAV:" xmlns:CS="http://calendarserver.org/ns/"><prop><resourcetype/><displayname/><CS:getctag/><current-user-privilege-set/><supported-report-set/></prop></propfind>`,
+        { Depth: "1" },
+      );
+      expect(hrefs(buecher.text)).toEqual(["/api/carddav/", "/api/carddav/kontakte/"]);
+      const buch = responses(buecher.text)[1]!;
+      expect(buch).toContain("<D:resourcetype><D:collection/><C:addressbook/></D:resourcetype>");
+      expect(buch).toContain("<D:current-user-privilege-set><D:privilege><D:read/></D:privilege></D:current-user-privilege-set>");
+      expect(buch).toContain("<C:addressbook-multiget/>");
+      expect(buch).toContain("<D:sync-collection/>");
+      expect(buch).toMatch(/<CS:getctag>[A-Za-z0-9_-]+<\/CS:getctag>/);
+    });
+
+    it("listet mit Tiefe 1 aktive Kontakte und Personen, ohne archivierte, deaktivierte und Sammelkontakte", async () => {
+      const t = await token();
+      const daten = await beispielDaten();
+      const liste = await dav(t, "PROPFIND", "/api/carddav/kontakte/", `<propfind xmlns="DAV:"><prop><getetag/></prop></propfind>`, { Depth: "1" });
+      expect(liste.status).toBe(207);
+      expect(new Set(hrefs(liste.text))).toEqual(new Set(["/api/carddav/kontakte/", card(daten.kunde.id), card(daten.erika)]));
+      expect(liste.text).toMatch(/<D:getetag>&quot;[A-Za-z0-9_-]+&quot;<\/D:getetag>/);
+    });
+
+    it("liefert ohne Body (allprop) alles außer der Karte selbst", async () => {
+      const t = await token();
+      const { kunde } = await beispielDaten();
+      const response = await dav(t, "PROPFIND", card(kunde.id), undefined, { Depth: "0" });
+      expect(response.text).toContain("<D:getcontenttype>text/vcard; charset=utf-8</D:getcontenttype>");
+      expect(response.text).not.toContain("address-data");
+    });
+  });
+
+  describe("Karten lesen", () => {
+    it("liefert eine Karte per GET mit ETag und beantwortet If-None-Match mit 304", async () => {
+      const t = await token();
+      const { kunde, archiviert } = await beispielDaten();
+      const response = await dav(t, "GET", card(kunde.id));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("text/vcard; charset=utf-8");
+      expect(response.text).toContain("FN:Beispiel KG\r\n");
+      expect(response.text).toContain("TEL;TYPE=WORK,VOICE:030 23125 100\r\n");
+      const etag = response.headers.get("etag")!;
+      expect(etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
+      expect((await dav(t, "GET", card(kunde.id), undefined, { "If-None-Match": etag })).status).toBe(304);
+      expect((await dav(t, "HEAD", card(kunde.id))).text).toBe("");
+      expect((await dav(t, "GET", card(archiviert.id))).status).toBe(404);
+      expect((await dav(t, "GET", "/api/carddav/kontakte/nicht-da.vcf")).status).toBe(404);
+    });
+
+    it("liefert per multiget die angefragten Karten und 404 für entfernte", async () => {
+      const t = await token();
+      const { kunde, erika, ehemalig } = await beispielDaten();
+      const response = await dav(
+        t,
+        "REPORT",
+        "/api/carddav/kontakte/",
+        `<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">
+          <D:prop><D:getetag/><C:address-data/></D:prop>
+          <D:href>${card(kunde.id)}</D:href>
+          <D:href>http://localhost:3000${card(erika)}</D:href>
+          <D:href>${card(ehemalig)}</D:href>
+        </C:addressbook-multiget>`,
+        { Depth: "1" },
+      );
+      expect(response.status).toBe(207);
+      const [k, e, weg] = responses(response.text);
+      expect(k).toContain("FN:Beispiel KG");
+      expect(e).toContain(`<D:href>${card(erika)}</D:href>`);
+      expect(e).toContain("ORG:Beispiel KG");
+      expect(e).toContain("TITLE:Einkauf");
+      expect(weg).toContain("<D:status>HTTP/1.1 404 Not Found</D:status>");
+    });
+  });
+
+  describe("Abgleich", () => {
+    const sync = (token: string) =>
+      `<D:sync-collection xmlns:D="DAV:"><D:sync-token>${token}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`;
+    const tokenAus = (xml: string) => /<D:sync-token>([^<]*)<\/D:sync-token>/.exec(xml)?.[1] ?? "";
+
+    it("liefert beim ersten Abgleich alle Karten, danach nichts, nach einer Änderung alles samt 404 für Entferntes", async () => {
+      const t = await token();
+      const { kunde, erika, ehemalig, archiviert, sammel, beiAlt } = await beispielDaten();
+      const erst = await dav(t, "REPORT", "/api/carddav/kontakte/", sync(""));
+      expect(erst.status).toBe(207);
+      expect(new Set(hrefs(erst.text))).toEqual(new Set([card(kunde.id), card(erika)]));
+      const stand = tokenAus(erst.text);
+      expect(stand).toMatch(/^https:\/\/haben\.app\/ns\/sync\/[A-Za-z0-9_-]+$/);
+
+      const gleich = await dav(t, "REPORT", "/api/carddav/kontakte/", sync(stand));
+      expect(hrefs(gleich.text)).toEqual([]);
+      expect(tokenAus(gleich.text)).toBe(stand);
+
+      // Eine Änderung nur am Ansprechpartner berührt den Kontakt nicht, ändert aber Karte und Stand
+      await stammdaten.updateContactPerson(actor, erika, { name: "Erika Muster", telefon: "030 23125 124", funktion: "Einkauf" });
+      const danach = await dav(t, "REPORT", "/api/carddav/kontakte/", sync(stand));
+      expect(tokenAus(danach.text)).not.toBe(stand);
+      const gefunden = responses(danach.text);
+      expect(gefunden.filter((r) => r.includes("200 OK")).map((r) => hrefs(r)[0])).toEqual(expect.arrayContaining([card(kunde.id), card(erika)]));
+      const entfernt = gefunden.filter((r) => !r.includes("<D:propstat>")).map((r) => hrefs(r)[0]);
+      expect(new Set(entfernt)).toEqual(new Set([card(ehemalig), card(archiviert.id), card(sammel.id), card(beiAlt)]));
+    });
+
+    it("weist ein fremdes Sync-Token mit valid-sync-token ab", async () => {
+      const t = await token();
+      const response = await dav(t, "REPORT", "/api/carddav/kontakte/", sync("http://example.com/sync/1"));
+      expect(response.status).toBe(403);
+      expect(response.text).toContain("<D:valid-sync-token/>");
+    });
+
+    it("lehnt unbekannte REPORTs und REPORTs auf der Wurzel ab", async () => {
+      const t = await token();
+      const unbekannt = await dav(t, "REPORT", "/api/carddav/kontakte/", `<C:addressbook-query xmlns:C="urn:ietf:params:xml:ns:carddav"/>`);
+      expect(unbekannt.status).toBe(403);
+      expect(unbekannt.text).toContain("<D:supported-report/>");
+      expect((await dav(t, "REPORT", "/api/carddav/", sync(""))).status).toBe(403);
+    });
+  });
+
+  describe("Nur lesen", () => {
+    it.each(["PUT", "DELETE", "PROPPATCH", "MKCOL", "MOVE", "COPY", "POST"])("%s bekommt 403", async (method) => {
+      const t = await token();
+      const { kunde } = await beispielDaten();
+      const response = await dav(t, method, card(kunde.id), method === "PUT" ? "BEGIN:VCARD\r\nEND:VCARD\r\n" : undefined);
+      expect(response.status).toBe(403);
+      expect(response.text).toContain("nur lesen");
+      const [row] = await sql<{ name: string }[]>`select name from contacts where id = ${kunde.id}`;
+      expect(row?.name).toBe("Beispiel KG");
+    });
+
+    it("antwortet auf kaputtes XML mit 400 und auf unbekannte Pfade mit 404", async () => {
+      const t = await token();
+      expect((await dav(t, "PROPFIND", "/api/carddav/", "<propfind xmlns='DAV:'><prop>")).status).toBe(400);
+      expect((await dav(t, "PROPFIND", "/api/carddav/", '<!DOCTYPE x [<!ENTITY a "b">]><x/>')).status).toBe(400);
+      expect((await dav(t, "PROPFIND", "/api/carddav/andere/")).status).toBe(404);
+    });
+  });
+});

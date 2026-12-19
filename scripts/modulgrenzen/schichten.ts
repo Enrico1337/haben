@@ -45,6 +45,7 @@ export const SCHICHTEN = [
   "zahlungsdienstleister",
   "mcp",
   "api",
+  "carddav",
 ] as const;
 
 /**

@@ -15,6 +15,7 @@ type Data = Awaited<ReturnType<typeof getMcpSettings>>;
 
 export const MCP_DOCS = "https://haben.app/ki-assistenten.html";
 export const API_DOCS = "https://haben.app/api.html";
+const ADRESSBUCH_DOCS = "https://haben.app/kontakte.html#adressbuch-am-handy";
 
 const STATUS: Record<"aktiv" | "abgelaufen" | "widerrufen" | "deaktiviert" | "unbestaetigt", StatusLook> = {
   aktiv: { text: "Aktiv", tone: "ok" },
@@ -120,6 +121,7 @@ export function McpCard({ data }: { data: Data }) {
               created={created}
               command={command}
               apiBase={apiBase}
+              server={origin.replace(/^https?:\/\//, "")}
               copied={copied}
               onCopy={() => void navigator.clipboard?.writeText(command).then(() => setCopied(true))}
             />
@@ -175,17 +177,19 @@ function McpAdressen({ endpoint, apiBase }: { endpoint: string; apiBase: string 
   );
 }
 
-/** Gerade angelegtes Token: nur jetzt sichtbar, mit dem Befehl für Claude Code und den Angaben für die REST-API */
+/** Gerade angelegtes Token: nur jetzt sichtbar, mit dem Befehl für Claude Code und den Angaben für REST-API und Adressbuch */
 function NeuesToken({
   created,
   command,
   apiBase,
+  server,
   copied,
   onCopy,
 }: {
   created: { name: string; token: string; scopes: string[] };
   command: string;
   apiBase: string;
+  server: string;
   copied: boolean;
   onCopy: () => void;
 }) {
@@ -206,10 +210,16 @@ function NeuesToken({
           </div>
         </>
       )}
-      {created.scopes.some((scope) => scope !== "haben:lesen") && (
+      {created.scopes.some((scope) => scope !== "haben:lesen" && scope !== "adressbuch:lesen") && (
         <p className="small muted" style={{ margin: 0 }}>
           Für die REST-API: Adresse <span className="mono">{apiBase}</span>, Header{" "}
           <span className="mono">Authorization: Bearer {created.token.slice(0, 7)}…</span>.
+        </p>
+      )}
+      {created.scopes.includes("adressbuch:lesen") && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Fürs Adressbuch im Handy (CardDAV-Account): Server <span className="mono">{server}</span>, Benutzername beliebig, Passwort ist das Token.{" "}
+          <NewTabLink href={ADRESSBUCH_DOCS}>Anleitung</NewTabLink>
         </p>
       )}
       <p className="small muted" style={{ margin: 0 }}>
