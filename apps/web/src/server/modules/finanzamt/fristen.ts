@@ -1,8 +1,7 @@
-import { fristUeberfaellig, periodKey, type Bundesland, type VatPeriod } from "@haben/core";
+import { faltZeile, fristUeberfaellig, periodKey, textWert, type Bundesland, type VatPeriod } from "@haben/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { kleinunternehmerHistory, loadCompany } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
-import { faltZeile, textWert } from "../../textzeilen.ts";
 import { openAppealDeadlines } from "./postfach.ts";
 import { loadActiveCertificate } from "../elster/index.ts";
 import { zugangsFristen } from "./fristen-zugaenge.ts";

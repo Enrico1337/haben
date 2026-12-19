@@ -22,7 +22,8 @@ import { loadCompany } from "../stammdaten/index.ts";
 export class McpError extends UserError {}
 
 /**
- * Rechte eines Tokens. haben:lesen gilt für die Werkzeuge über MCP, die übrigen für die REST-API. Gebucht wird über ein
+ * Rechte eines Tokens. haben:lesen gilt für die Werkzeuge über MCP, adressbuch:lesen für das Adressbuch per CardDAV, die
+ * übrigen für die REST-API. Gebucht wird über ein
  * Token nur mit rechnungen:festschreiben: Es schreibt Entwürfe der einen externen Quelle fest, die beim Anlegen in Haben
  * gewählt wird, samt Buchung, und versendet sie (#1918); Storno, Korrektur und ELSTER bleiben ein Klick in Haben.
  */
@@ -82,7 +83,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "uebersicht:lesen":
     "API: Stand auf einen Blick und offene Posten lesen: Summen, Fristen und einzelne offene Rechnungen und Belege mit Kunde oder Lieferant; keine einzelnen Bankumsätze",
   "webhooks:verwalten": "API: Eigene Webhooks anlegen, lesen, testen und löschen, nur für Ereignisse zu Daten, die das Token lesen darf",
-  "adressbuch:lesen": "Adressbuch (CardDAV): Name, Telefon, E-Mail und Anschrift von Kontakten und Ansprechpartnern lesen",
+  "adressbuch:lesen": "Adressbuch (CardDAV): Kontakte und Ansprechpartner mit Telefon, E-Mail, Anschrift, Webseite, Kundennummer und Funktion lesen",
 };
 
 /** Ein Recht schließt ein anderes mit ein: wer schreiben darf, darf auch lesen */

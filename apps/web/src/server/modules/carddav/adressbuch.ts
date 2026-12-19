@@ -6,7 +6,8 @@ import { kontaktKarte, personKarte } from "./vcard.ts";
 /*
  * Das Adressbuch, je Anfrage frisch aus der Datenbank: eine Karte je aktivem Kontakt (ohne Sammelkontakte) und je aktivem
  * Ansprechpartner eines solchen Kontakts. Haben löscht weder Kontakte noch Ansprechpartner, es archiviert und deaktiviert
- * nur; so kennt das Adressbuch jede Karte, die ein Handy noch haben kann, und meldet sie beim Abgleich als entfernt.
+ * nur (Trigger contacts_no_delete in drizzle/0003 und contact_persons_no_delete in drizzle/0207); so kennt das
+ * Adressbuch jede Karte, die ein Handy noch haben kann, und meldet sie beim Abgleich als entfernt.
  */
 
 export const BASIS = "/api/carddav/";
@@ -35,7 +36,12 @@ function karte(id: string, vcard: string): Karte {
   return { href: kartenHref(id), etag: `"${hash(vcard)}"`, vcard };
 }
 
-export async function ladeAdressbuch(): Promise<Adressbuch> {
+/**
+ * Kontakte und Ansprechpartner kommen aus zwei Abfragen, die gleichzeitig laufen, ohne gemeinsamen Schnappschuss. Legt
+ * jemand genau dazwischen einen Kontakt samt Ansprechpartner an, meldet ein Abgleich den neuen Ansprechpartner einmal als
+ * entfernt; der nächste bringt ihn zurück, weil sich mit dem Stand auch das Sync-Token ändert. Bewusst so gelassen.
+ */
+async function baueAdressbuch(): Promise<Adressbuch> {
   const [kontakte, personen] = await Promise.all([listContacts(true), listAllContactPersons()]);
   const aktiv = new Map(kontakte.filter((kontakt) => !kontakt.archivedAt && !kontakt.isSammelkontakt).map((kontakt) => [kontakt.id, kontakt]));
   const kontaktKarten = [...aktiv.values()].map((kontakt) => karte(kontakt.id, kontaktKarte({ ...kontakt, kommunikation: kontaktwege(kontakt) })));
@@ -54,4 +60,32 @@ export async function ladeAdressbuch(): Promise<Adressbuch> {
       .join("\n"),
   );
   return { karten, entfernt, stand };
+}
+
+/**
+ * Ein Abgleich besteht aus vielen kleinen Anfragen, DAVx⁵ etwa holt je zehn Karten pro multiget. Damit nicht jede das
+ * ganze Adressbuch neu baut, gilt ein gebautes zehn Sekunden; gleichzeitige Anfragen warten auf denselben Bau. Eine
+ * Änderung in Haben kommt so höchstens zehn Sekunden später an. Verpasst wird nichts: Sync-Token und CTag sind ein Hash
+ * über den Inhalt, nicht über die Zeit.
+ */
+const GUELTIG_MS = 10_000;
+const gebaut = new Map<"adressbuch", { seit: number; buch: Promise<Adressbuch> }>();
+
+export function ladeAdressbuch(now = Date.now()): Promise<Adressbuch> {
+  const vorhanden = gebaut.get("adressbuch");
+  const alter = vorhanden ? now - vorhanden.seit : Number.POSITIVE_INFINITY;
+  // Eine zurückgestellte Uhr macht das Alter negativ; dann gilt das Gebaute nicht mehr
+  if (vorhanden && alter >= 0 && alter < GUELTIG_MS) return vorhanden.buch;
+  const buch = baueAdressbuch();
+  const eintrag = { seit: now, buch };
+  gebaut.set("adressbuch", eintrag);
+  // Ein gescheiterter Bau bleibt nicht liegen, die nächste Anfrage versucht es neu
+  buch.catch(() => {
+    if (gebaut.get("adressbuch") === eintrag) gebaut.delete("adressbuch");
+  });
+  return buch;
+}
+
+export function vergissAdressbuchFuerTests() {
+  gebaut.clear();
 }

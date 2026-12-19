@@ -98,7 +98,7 @@ Geschützt wird an vier Stellen:
 
     `lesend` lässt Handler und Body für die Steuerberatung in `runReadOnly` laufen wie die Middleware; ein Schreibversuch im Handler ergibt 403, einer im gestreamten Body (Jahresarchiv) bricht den Download ab. Damit der Rahmen auch beim Streamen gilt, erzeugt eine Hülle jeden Teil des Bodys darin; der Body der Steuerberatung kommt deshalb immer gestreamt, ohne Content-Length.
 
-    Der Inhaber läuft ohne Rahmen: Der DATEV-Export schreibt neue Personenkonten nur für ihn fest und lehnt für die Steuerberatung ab, bevor er schreibt. Fehlen die Firmendaten, legt `loadCompany` sie beim Lesen an; für die Steuerberatung lehnt der Rahmen das ab (403), bei Server Functions wie bei Routen. Ausnahmen mit eigenem Token statt Sitzung sind das Kalender-Abo, `/api/mcp` und die REST-API unter `/api/v1`; deren Tokens legt nur der Inhaber an.
+    Der Inhaber läuft ohne Rahmen: Der DATEV-Export schreibt neue Personenkonten nur für ihn fest und lehnt für die Steuerberatung ab, bevor er schreibt. Fehlen die Firmendaten, legt `loadCompany` sie beim Lesen an; für die Steuerberatung lehnt der Rahmen das ab (403), bei Server Functions wie bei Routen. Ausnahmen mit eigenem Token statt Sitzung sind das Kalender-Abo, `/api/mcp`, die REST-API unter `/api/v1` und das Adressbuch unter `/api/carddav`; deren Tokens legt nur der Inhaber an.
 
 `rollen.test.ts` liest alle Server Functions und API-Routen aus dem Quelltext und bricht ab, wenn
 
@@ -147,11 +147,12 @@ Die Referenz (`documents.external_source`, `external_id`) wird nur beim Anlegen 
 
 ### Adressbuch per CardDAV
 
-Adressbuch-Apps kennen nur Benutzer und Passwort. Unter `/api/carddav` (`routes/api/carddav/$.ts`, `server/modules/carddav/`) prüft `authenticateBasicToken` darum HTTP Basic: Das Passwort ist ein API-Token (`hb_`, kein OAuth-Access-Token), der Benutzername zählt nicht; danach gilt dieselbe Prüfung wie bei `authenticateMcp`, dazu das Recht `adressbuch:lesen`, das Rate-Limit und `mcp_calls`. Sonst nimmt kein Endpunkt Basic an.
+Adressbuch-Apps kennen nur Benutzer und Passwort. Unter `/api/carddav` (`routes/api/carddav/$.ts`, `server/modules/carddav/`) prüft `authenticateBasicToken` darum HTTP Basic: Das Passwort ist ein API-Token (`hb_`, kein OAuth-Access-Token), der Benutzername zählt nicht; danach gilt dieselbe Prüfung wie bei `authenticateMcp`, dazu das Recht `adressbuch:lesen`, ein eigenes Rate-Limit (300 Anfragen je Minute, weil der erste Abgleich viele kleine Abrufe macht) und `mcp_calls`. Ein API-Token per Basic nimmt nur dieser Endpunkt an; `/api/oauth/token` liest Basic nur für Client-ID und Secret.
 
-- `ANY` als Methode der Route, weil TanStack Start für PROPFIND und REPORT keine eigenen Handler kennt; `/.well-known/carddav` leitet mit 301 auf `/api/carddav/` (RFC 6764).
-- Antworten nach RFC 6352 (vCard 3.0), RFC 4918 (PROPFIND, Multistatus) und RFC 6578 (`sync-collection`). Das Adressbuch entsteht je Anfrage aus den Kontakten; ETag ist ein Hash der Karte, CTag und Sync-Token ein Hash über alle Karten, ohne eigene Tabelle.
-- Ohne Verlauf beantwortet `sync-collection` ein älteres Token mit allen Karten und den archivierten und deaktivierten als 404. Das stimmt, weil Haben Kontakte und Ansprechpartner nie löscht.
+- `/.well-known/carddav` leitet mit 301 auf `/api/carddav/` (RFC 6764).
+- Antworten nach RFC 4918 (PROPFIND, Multistatus), RFC 6578 (`sync-collection`) und einer Teilmenge von RFC 6352 mit Karten in vCard 3.0 (RFC 2426): Die Reports `addressbook-multiget` und `sync-collection` genügen den Adressbüchern zum Abgleich, `addressbook-query` und ACL fehlen. Das Adressbuch entsteht aus den Kontakten und gilt zehn Sekunden, damit die vielen kleinen Abrufe eines Abgleichs es nicht jedes Mal neu bauen; ETag ist ein Hash der Karte, CTag und Sync-Token ein Hash über alle Karten, ohne eigene Tabelle.
+- Ohne Verlauf beantwortet `sync-collection` ein älteres Token mit allen Karten und jedem Kontakt und Ansprechpartner ohne Karte als 404. Das stimmt, weil Haben Kontakte und Ansprechpartner nie löscht; dass auch unveränderte Karten kommen, geht über RFC 6578 hinaus, die App bestätigt sie nur.
+- Der XML-Leser (`dav-xml.ts`) liest jeden Body in linearer Zeit, höchstens 1 MB.
 - Schreibende Methoden (PUT, DELETE, PROPPATCH, MKCOL …) bekommen 403.
 
 ## SSO-Modus

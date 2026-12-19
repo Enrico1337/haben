@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { faltZeile, textWert } from "../../textzeilen.ts";
-import { DavXmlFehler, leseXml, multistatus } from "./dav-xml.ts";
 import { kontaktKarte, personKarte, type KontaktFuerKarte } from "./vcard.ts";
 
 const kontakt: KontaktFuerKarte = {
@@ -84,75 +82,14 @@ describe("vCard 3.0 der Kontakte", () => {
     ]);
   });
 
+  it("lässt Steuerzeichen weg, die XML und vCard nicht erlauben", () => {
+    const karte = kontaktKarte({ ...kontakt, name: "Beispiel\u000BKG\u0007", strasse: "Muster\u001Fweg 5\uFFFE" });
+    expect(karte).toContain("FN:BeispielKG\r\n");
+    expect(karte).toContain(";Musterweg 5;");
+    for (const zeichen of ["\u000B", "\u0007", "\u001F", "\uFFFE"]) expect(karte).not.toContain(zeichen);
+  });
+
   it("bringt eine Telefonnummer mit Zeilenumbruch auf eine Zeile", () => {
     expect(personKarte({ id: "x", name: "A", email: "", telefon: "030 1\n234", funktion: "", firma: "B" })).toContain("TEL;TYPE=WORK,VOICE:030 1 234\r\n");
-  });
-});
-
-describe("Textwerte und Zeilen (iCalendar und vCard)", () => {
-  it("maskiert Backslash, Semikolon, Komma und Zeilenumbruch", () => {
-    expect(textWert("a\\b;c,d\r\ne\nf")).toBe("a\\\\b\\;c\\,d\\ne\\nf");
-  });
-
-  it("faltet nach 75 Oktetten und teilt kein Zeichen", () => {
-    const zeile = `NOTE:${"ä".repeat(60)}`;
-    const teile = faltZeile(zeile).split("\r\n ");
-    expect(teile.length).toBeGreaterThan(1);
-    expect(Buffer.byteLength(teile[0]!, "utf8")).toBeLessThanOrEqual(75);
-    for (const teil of teile.slice(1)) expect(Buffer.byteLength(teil, "utf8")).toBeLessThanOrEqual(74);
-    expect(teile.join("")).toBe(zeile);
-  });
-
-  it("lässt kurze Zeilen, wie sie sind", () => {
-    expect(faltZeile("FN:Beispiel KG")).toBe("FN:Beispiel KG");
-  });
-});
-
-describe("XML von WebDAV", () => {
-  it("liest Elemente mit Präfix und Standard-Namensraum", () => {
-    const wurzel = leseXml(`<?xml version="1.0" encoding="UTF-8"?>
-      <A:propfind xmlns:A="DAV:" xmlns="urn:ietf:params:xml:ns:carddav"><!-- Kommentar --><A:prop><A:getetag/><address-data /></A:prop></A:propfind>`);
-    expect(wurzel).toMatchObject({ ns: "DAV:", name: "propfind" });
-    expect(wurzel?.children[0]?.children.map((e) => `${e.ns} ${e.name}`)).toEqual(["DAV: getetag", "urn:ietf:params:xml:ns:carddav address-data"]);
-  });
-
-  it("löst Entitäten und CDATA im Text auf", () => {
-    const wurzel = leseXml('<d:href xmlns:d="DAV:">/a&amp;b&#x2F;<![CDATA[<c>]]></d:href>');
-    expect(wurzel?.text).toBe("/a&b/<c>");
-  });
-
-  it("gibt null bei leerem Body", () => {
-    expect(leseXml("  \n")).toBeNull();
-  });
-
-  it.each([
-    ["eine DTD", '<!DOCTYPE x [<!ENTITY a "b">]><x/>'],
-    ["ein falsches Ende", "<a><b></a></b>"],
-    ["ein offenes Element", "<a><b/>"],
-    ["einen unbekannten Präfix", "<x:a/>"],
-    ["eine unbekannte Entität", "<a>&foo;</a>"],
-    ["zwei Wurzeln", "<a/><b/>"],
-  ])("lehnt %s ab", (_, body) => {
-    expect(() => leseXml(body)).toThrow(DavXmlFehler);
-  });
-
-  it("schreibt Multistatus mit 200 und 404 je Eigenschaft und maskiert Werte", () => {
-    const xml = multistatus(
-      [
-        {
-          href: "/api/carddav/kontakte/a.vcf",
-          gefunden: [{ name: "{DAV:}getetag", inhalt: "&quot;abc&quot;" }],
-          fehlend: ["{http://example.com/ns}eigen", "{}leer"],
-        },
-        { href: "/api/carddav/kontakte/b&c.vcf", gefunden: [], fehlend: [], status: "404 Not Found" },
-      ],
-      "https://haben.app/ns/sync/x",
-    );
-    expect(xml).toContain('xmlns:x0="http://example.com/ns"');
-    expect(xml).toContain("<D:propstat><D:prop><D:getetag>&quot;abc&quot;</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>");
-    expect(xml).toContain('<D:propstat><D:prop><x0:eigen/><leer xmlns=""/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat>');
-    expect(xml).toContain("<D:href>/api/carddav/kontakte/b&amp;c.vcf</D:href><D:status>HTTP/1.1 404 Not Found</D:status>");
-    expect(xml).toContain("<D:sync-token>https://haben.app/ns/sync/x</D:sync-token>");
-    expect(leseXml(xml)).toMatchObject({ ns: "DAV:", name: "multistatus" });
   });
 });

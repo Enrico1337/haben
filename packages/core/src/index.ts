@@ -196,3 +196,4 @@ export * from "./gewinnermittlungswechsel.ts";
 
 export * from "./ertragsteuer-konten.ts";
 export { einzelKapitalZuordnung } from "./ebilanz-privatkapital.ts";
+export * from "./textzeilen.ts";

@@ -1,9 +1,11 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leseXml } from "./dav-xml.ts";
 
 describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
   let carddav: typeof import("./index.ts");
+  let adressbuch: typeof import("./adressbuch.ts");
   let mcp: typeof import("../mcp/index.ts");
   let mcpServer: typeof import("../mcp/server.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
@@ -15,6 +17,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
     sql = await setupTestDb();
     await sql`insert into "user"(id,name,email,role) values (${actor}, 'Testinhaber', 'inhaber@example.de', 'inhaber')`;
     carddav = await import("./index.ts");
+    adressbuch = await import("./adressbuch.ts");
     mcp = await import("../mcp/index.ts");
     mcpServer = await import("../mcp/server.ts");
     stammdaten = await import("../stammdaten/index.ts");
@@ -27,6 +30,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
 
   beforeEach(async () => {
     mcpServer.resetRateLimitForTests();
+    adressbuch.vergissAdressbuchFuerTests();
     await leeren(sql)`truncate mcp_calls, mcp_tokens, contact_persons, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY')`;
@@ -139,6 +143,36 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(mcp.hasScope(["adressbuch:lesen"], "haben:lesen")).toBe(false);
     });
 
+    it("bremst mit 429, wenn das eigene Fenster des Adressbuchs voll ist, und lässt das von MCP und API frei", async () => {
+      const t = await token(["adressbuch:lesen", "kontakte:lesen"]);
+      const [row] = await sql<{ id: string }[]>`select id from mcp_tokens`;
+      // Das Fenster des Adressbuchs füllen (Schlüssel wie im Handler); MCP und REST zählen unter der Token-ID
+      mcpServer.rateLimited(`carddav:${row!.id}`, Date.now(), 600, 600);
+      const response = await dav(t, "PROPFIND", "/api/carddav/", undefined, { Depth: "0" });
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("60");
+      expect(mcpServer.rateLimited(row!.id)).toBe(false);
+    });
+
+    it("lehnt zu große Anfragen mit 413 ab, auch ohne Content-Length", async () => {
+      const t = await token();
+      const gross = new TextEncoder().encode(`<a>${" ".repeat(1_100_000)}</a>`);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(gross);
+          controller.close();
+        },
+      });
+      const request = new Request("http://localhost:3000/api/carddav/", {
+        method: "PROPFIND",
+        headers: { Authorization: basic(t) },
+        body,
+        duplex: "half",
+      } as RequestInit & { duplex: "half" });
+      expect(request.headers.get("content-length")).toBeNull();
+      expect((await carddav.handleCardDavRequest(request)).status).toBe(413);
+    });
+
     it("protokolliert jeden Aufruf ohne Inhalte", async () => {
       const t = await token();
       await dav(t, "PROPFIND", "/api/carddav/", undefined, { Depth: "0" });
@@ -203,6 +237,16 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(liste.text).toMatch(/<D:getetag>&quot;[A-Za-z0-9_-]+&quot;<\/D:getetag>/);
     });
 
+    it("liefert mit Tiefe 0 nur das Ziel und ohne Tiefe (unendlich) alles darunter", async () => {
+      const t = await token();
+      const { kunde, erika } = await beispielDaten();
+      const body = `<propfind xmlns="DAV:"><prop><getetag/></prop></propfind>`;
+      expect(hrefs((await dav(t, "PROPFIND", "/api/carddav/kontakte/", body, { Depth: "0" })).text)).toEqual(["/api/carddav/kontakte/"]);
+      expect(hrefs((await dav(t, "PROPFIND", "/api/carddav/", body, { Depth: "0" })).text)).toEqual(["/api/carddav/"]);
+      const unendlich = await dav(t, "PROPFIND", "/api/carddav/", body);
+      expect(new Set(hrefs(unendlich.text))).toEqual(new Set(["/api/carddav/", "/api/carddav/kontakte/", card(kunde.id), card(erika)]));
+    });
+
     it("liefert ohne Body (allprop) alles außer der Karte selbst", async () => {
       const t = await token();
       const { kunde } = await beispielDaten();
@@ -227,6 +271,19 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect((await dav(t, "HEAD", card(kunde.id))).text).toBe("");
       expect((await dav(t, "GET", card(archiviert.id))).status).toBe(404);
       expect((await dav(t, "GET", "/api/carddav/kontakte/nicht-da.vcf")).status).toBe(404);
+    });
+
+    it("maskiert &, < und > der Karte im XML", async () => {
+      const t = await token();
+      const kontakt = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Müller & Söhne <Bau>" });
+      const response = await dav(
+        t,
+        "REPORT",
+        "/api/carddav/kontakte/",
+        `<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><C:address-data/></D:prop><D:href>${card(kontakt.id)}</D:href></C:addressbook-multiget>`,
+      );
+      expect(response.text).toContain("FN:Müller &amp; Söhne &lt;Bau&gt;\r\n");
+      expect(() => leseXml(response.text)).not.toThrow();
     });
 
     it("liefert per multiget die angefragten Karten und 404 für entfernte", async () => {
@@ -259,6 +316,22 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       `<D:sync-collection xmlns:D="DAV:"><D:sync-token>${token}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`;
     const tokenAus = (xml: string) => /<D:sync-token>([^<]*)<\/D:sync-token>/.exec(xml)?.[1] ?? "";
 
+    it("baut das Adressbuch für Anfragen kurz hintereinander einmal, nach zehn Sekunden und nach zurückgestellter Uhr neu", async () => {
+      await beispielDaten();
+      const jetzt = Date.now();
+      const erstes = adressbuch.ladeAdressbuch(jetzt);
+      expect(adressbuch.ladeAdressbuch(jetzt + 5_000)).toBe(erstes);
+      await erstes;
+      const neu = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Neu KG" });
+      expect((await adressbuch.ladeAdressbuch(jetzt + 9_999)).karten.has(card(neu.id))).toBe(false);
+      const neuGebaut = adressbuch.ladeAdressbuch(jetzt + 10_000);
+      expect((await neuGebaut).karten.has(card(neu.id))).toBe(true);
+      // Stellt jemand die Uhr zurück, gilt das Gebaute nicht weiter
+      const zurueck = adressbuch.ladeAdressbuch(jetzt);
+      expect(zurueck).not.toBe(neuGebaut);
+      await zurueck;
+    });
+
     it("liefert beim ersten Abgleich alle Karten, danach nichts, nach einer Änderung alles samt 404 für Entferntes", async () => {
       const t = await token();
       const { kunde, erika, ehemalig, archiviert, sammel, beiAlt } = await beispielDaten();
@@ -274,6 +347,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
 
       // Eine Änderung nur am Ansprechpartner berührt den Kontakt nicht, ändert aber Karte und Stand
       await stammdaten.updateContactPerson(actor, erika, { name: "Erika Muster", telefon: "030 23125 124", funktion: "Einkauf" });
+      adressbuch.vergissAdressbuchFuerTests();
       const danach = await dav(t, "REPORT", "/api/carddav/kontakte/", sync(stand));
       expect(tokenAus(danach.text)).not.toBe(stand);
       const gefunden = responses(danach.text);

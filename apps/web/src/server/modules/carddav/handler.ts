@@ -1,19 +1,37 @@
 import { authenticateBasicToken, hasScope, rateLimited, recordMcpCall } from "../mcp/index.ts";
+import { readBodyLimited } from "../../body-limit.ts";
 import { withLogComponent } from "../../log-kontext.ts";
 import { BASIS, BUCH, kartenHref, ladeAdressbuch, type Adressbuch, type Karte } from "./adressbuch.ts";
 import { DavXmlFehler, fehlerXml, kind, leseXml, multistatus, CARDDAV, DAV, type Antwort, type XmlElement } from "./dav-xml.ts";
-import { angefragt, antwort, buchEigenschaften, kartenEigenschaften, SYNC_PREFIX, syncToken, wurzelEigenschaften, type Wahl } from "./eigenschaften.ts";
+import {
+  angefragt,
+  antwort,
+  buchEigenschaften,
+  kartenEigenschaften,
+  MAX_EIGENSCHAFTEN,
+  SYNC_PREFIX,
+  syncToken,
+  wurzelEigenschaften,
+  type Wahl,
+} from "./eigenschaften.ts";
 
 /*
  * Adressbuch per CardDAV, nur zum Lesen (#3554, RFC 6352 mit RFC 4918, RFC 6578 und RFC 6764). Eine Adressbuch-App
  * meldet sich mit einem API-Token als Passwort an, das das Recht adressbuch:lesen hat. Drei Pfade:
  * /api/carddav/ ist Principal und Heimat zugleich, /api/carddav/kontakte/ das eine Adressbuch, darin je Karte <id>.vcf.
+ * Bewusst eine Teilmenge von RFC 6352: Die Reports addressbook-multiget und sync-collection genügen den Adressbüchern
+ * von iOS, macOS und DAVx⁵ zum Abgleich; addressbook-query (Suche auf dem Server, Abschnitt 8.6) und ACL fehlen.
  */
 
 const NUR_LESEN = "Das Adressbuch aus Haben lässt sich nur lesen. Kontakte änderst du in Haben.";
 const ERLAUBT = "OPTIONS, GET, HEAD, PROPFIND, REPORT";
 /** Ein multiget mit allen Karten großer Adressbücher bleibt weit darunter */
-const MAX_BODY = 2_000_000;
+const MAX_BODY = 1_000_000;
+/**
+ * Eigenes Fenster je Token, getrennt von MCP und REST: DAVx⁵ holt beim ersten Abgleich je zehn Karten pro multiget
+ * (MULTIGET_BATCH_SIZE in davx5-ose); mit den 120 Anfragen von MCP und REST reichte eine Minute für gut 1.100 Karten.
+ */
+const MAX_ANFRAGEN_PRO_MINUTE = 300;
 const DAV_HEADER = { DAV: "1, 3, addressbook" };
 
 type Ziel = { art: "wurzel"; href: string } | { art: "buch"; href: string } | { art: "karte"; href: string };
@@ -44,11 +62,10 @@ const xml = (status: number, body: string) =>
 const unbekannt = () => text(404, "Hier gibt es nichts.");
 
 async function leseAnfrage(request: Request): Promise<XmlElement | null | Response> {
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return text(413, "Anfrage zu groß.");
-  const body = await request.text();
-  if (body.length > MAX_BODY) return text(413, "Anfrage zu groß.");
+  const bytes = await readBodyLimited(request, MAX_BODY);
+  if (!bytes) return text(413, "Anfrage zu groß.");
   try {
-    return leseXml(body);
+    return leseXml(new TextDecoder().decode(bytes));
   } catch (error) {
     if (error instanceof DavXmlFehler) return text(400, `Kein gültiges XML: ${error.message}`);
     throw error;
@@ -67,20 +84,20 @@ async function propfind(request: Request, ziel: Ziel): Promise<Response> {
   if (anfrage instanceof Response) return anfrage;
   const wahl = angefragt(anfrage);
   if (!wahl) return text(400, "Erwartet wird <D:propfind>.");
+  if (zuViele(wahl)) return text(400, zuVieleText);
   const buch = await ladeAdressbuch();
   const eigene = eigenschaftenVon(ziel, buch);
   if (!eigene) return unbekannt();
-  // Tiefe 0 nur das Ziel, sonst eine Ebene darunter; eine unendliche Tiefe gibt es ohne Unterordner nicht
-  const tiefe0 = request.headers.get("depth")?.trim() === "0";
-  const darunter: [string, Map<string, string>][] = tiefe0
-    ? []
-    : ziel.art === "wurzel"
-      ? [[BUCH, buchEigenschaften(buch)]]
-      : ziel.art === "buch"
-        ? [...buch.karten.values()].map((karte): [string, Map<string, string>] => [karte.href, kartenEigenschaften(karte, false)])
-        : [];
+  // Tiefe 0 nur das Ziel, 1 eine Ebene darunter; ohne Angabe gilt unendlich (RFC 4918, 9.1), unter der Wurzel also auch die Karten
+  const tiefe = request.headers.get("depth")?.trim().toLowerCase() ?? "infinity";
+  const karten = () => [...buch.karten.values()].map((karte): [string, Map<string, string>] => [karte.href, kartenEigenschaften(karte, false)]);
+  const darunter: [string, Map<string, string>][] =
+    tiefe === "0" || ziel.art === "karte" ? [] : ziel.art === "buch" ? karten() : [[BUCH, buchEigenschaften(buch)], ...(tiefe === "1" ? [] : karten())];
   return xml(207, multistatus([antwort(ziel.href, eigene, wahl), ...darunter.map(([href, eigenschaften]) => antwort(href, eigenschaften, wahl))]));
 }
+
+const zuViele = (wahl: Wahl) => wahl.art === "auswahl" && wahl.namen.length > MAX_EIGENSCHAFTEN;
+const zuVieleText = `Höchstens ${MAX_EIGENSCHAFTEN} Eigenschaften je Anfrage.`;
 
 function wahlAusReport(report: XmlElement): Wahl {
   return (
@@ -105,25 +122,25 @@ function hrefPfad(href: string): string {
   }
 }
 
-function multiget(report: XmlElement, buch: Adressbuch): Response {
-  const wahl = wahlAusReport(report);
-  const antworten = report.children
-    .filter((child) => child.ns === DAV && child.name === "href")
-    .map((href): Antwort => {
-      const ziel = zielVon(hrefPfad(href.text));
-      const karte = ziel?.art === "karte" ? buch.karten.get(ziel.href) : undefined;
-      return karte ? kartenAntwort(karte, wahl) : { href: href.text.trim(), gefunden: [], fehlend: [], status: "404 Not Found" };
-    });
+function multiget(report: XmlElement, buch: Adressbuch, wahl: Wahl): Response {
+  // Jede Karte höchstens einmal, auch wenn die App sie in verschiedener Schreibweise mehrfach nennt
+  const hrefs = report.children.filter((child) => child.ns === DAV && child.name === "href").map((href) => href.text.trim());
+  const ziele = new Map(hrefs.map((href) => [zielVon(hrefPfad(href))?.href ?? href, href]));
+  const antworten = [...ziele].map(([pfad, href]): Antwort => {
+    const karte = buch.karten.get(pfad);
+    return karte ? kartenAntwort(karte, wahl) : { href, gefunden: [], fehlend: [], status: "404 Not Found" };
+  });
   return xml(207, multistatus(antworten));
 }
 
 /**
  * Abgleich nach RFC 6578. Haben führt keinen Verlauf: Bei leerem Token kommen alle Karten, beim aktuellen keine, bei
- * einem älteren alle Karten und dazu jede archivierte oder deaktivierte als 404. Die App vergleicht die ETags und holt nur
- * geänderte Karten. Ein fremdes Token bekommt 403 mit valid-sync-token, dann gleicht die App von vorn ab.
+ * einem älteren alle Karten und dazu jeder Kontakt und Ansprechpartner ohne Karte als 404. Das weicht von RFC 6578,
+ * Abschnitt 3.5.1 ab, wo nur Karten mit neuem ETag kämen; erlaubt bleibt es, weil die App jede Karte mit ihrem ETag
+ * bekommt und eine unveränderte nur bestätigt. Ein fremdes Token bekommt 403 mit valid-sync-token, dann gleicht die App
+ * von vorn ab.
  */
-function syncCollection(report: XmlElement, buch: Adressbuch): Response {
-  const wahl = wahlAusReport(report);
+function syncCollection(report: XmlElement, buch: Adressbuch, wahl: Wahl): Response {
   const token = (kind(report, DAV, "sync-token")?.text ?? "").trim();
   const aktuell = syncToken(buch);
   if (token && !token.startsWith(SYNC_PREFIX)) return xml(403, fehlerXml(DAV, "valid-sync-token"));
@@ -140,8 +157,10 @@ async function report(request: Request, ziel: Ziel): Promise<Response> {
   const multigetAnfrage = anfrage.ns === CARDDAV && anfrage.name === "addressbook-multiget";
   const syncAnfrage = anfrage.ns === DAV && anfrage.name === "sync-collection";
   if (ziel.art !== "buch" || !(multigetAnfrage || syncAnfrage)) return xml(403, fehlerXml(DAV, "supported-report"));
+  const wahl = wahlAusReport(anfrage);
+  if (zuViele(wahl)) return text(400, zuVieleText);
   const buch = await ladeAdressbuch();
-  return multigetAnfrage ? multiget(anfrage, buch) : syncCollection(anfrage, buch);
+  return multigetAnfrage ? multiget(anfrage, buch, wahl) : syncCollection(anfrage, buch, wahl);
 }
 
 async function get(request: Request, ziel: Ziel, head: boolean): Promise<Response> {
@@ -160,35 +179,34 @@ async function beantworte(request: Request, methode: string, ziel: Ziel): Promis
   return get(request, ziel, methode === "HEAD");
 }
 
-async function verarbeite(request: Request): Promise<Response> {
-  const methode = request.method.toUpperCase();
-  // Ohne Anmeldung: Apps fragen so, was der Server kann, bevor sie Zugangsdaten schicken
-  if (methode === "OPTIONS") return text(200, "", { Allow: ERLAUBT });
-  const access = await authenticateBasicToken(request);
-  if (!access) {
-    return text(401, "Anmeldung mit einem API-Token aus Haben als Passwort nötig (Einstellungen › KI-Assistenten und API).", {
-      "WWW-Authenticate": 'Basic realm="Haben", charset="UTF-8"',
-    });
-  }
-  if (!hasScope(access.scopes, "adressbuch:lesen")) return text(403, "Dem Token fehlt das Recht adressbuch:lesen.");
-  if (rateLimited(access.tokenId)) return text(429, "Zu viele Anfragen, bitte kurz warten.", { "Retry-After": "60" });
-
-  const started = performance.now();
-  const ziel = zielVon(new URL(request.url).pathname);
-  const response = !ziel
-    ? unbekannt()
-    : ["PROPFIND", "REPORT", "GET", "HEAD"].includes(methode)
-      ? await beantworte(request, methode, ziel)
-      : ["PUT", "DELETE", "PROPPATCH", "MKCOL", "COPY", "MOVE", "POST", "PATCH", "LOCK", "UNLOCK", "ACL"].includes(methode)
-        ? text(403, NUR_LESEN)
-        : text(405, `${methode} ist hier nicht erlaubt.`, { Allow: ERLAUBT });
-  await recordMcpCall(access, `CardDAV ${methode}`, response.status < 400, performance.now() - started).catch((error: unknown) => console.error(error));
-  return response;
-}
-
 /** Eine Anfrage an /api/carddav/… */
 export function handleCardDavRequest(request: Request): Promise<Response> {
-  return withLogComponent("carddav", () => verarbeite(request));
+  return withLogComponent("carddav", async () => {
+    const methode = request.method.toUpperCase();
+    // Ohne Anmeldung: Apps fragen so, was der Server kann, bevor sie Zugangsdaten schicken
+    if (methode === "OPTIONS") return text(200, "", { Allow: ERLAUBT });
+    const access = await authenticateBasicToken(request);
+    if (!access) {
+      return text(401, "Anmeldung mit einem API-Token aus Haben als Passwort nötig (Einstellungen › KI-Assistenten und API).", {
+        "WWW-Authenticate": 'Basic realm="Haben", charset="UTF-8"',
+      });
+    }
+    if (!hasScope(access.scopes, "adressbuch:lesen")) return text(403, "Dem Token fehlt das Recht adressbuch:lesen.");
+    if (rateLimited(`carddav:${access.tokenId}`, Date.now(), 1, MAX_ANFRAGEN_PRO_MINUTE))
+      return text(429, "Zu viele Anfragen, bitte kurz warten.", { "Retry-After": "60" });
+
+    const started = performance.now();
+    const ziel = zielVon(new URL(request.url).pathname);
+    const response = !ziel
+      ? unbekannt()
+      : ["PROPFIND", "REPORT", "GET", "HEAD"].includes(methode)
+        ? await beantworte(request, methode, ziel)
+        : ["PUT", "DELETE", "PROPPATCH", "MKCOL", "COPY", "MOVE", "POST", "PATCH", "LOCK", "UNLOCK", "ACL"].includes(methode)
+          ? text(403, NUR_LESEN)
+          : text(405, `${methode} ist hier nicht erlaubt.`, { Allow: ERLAUBT });
+    await recordMcpCall(access, `CardDAV ${methode}`, response.status < 400, performance.now() - started).catch((error: unknown) => console.error(error));
+    return response;
+  });
 }
 
 /** /.well-known/carddav (RFC 6764): Adressbuch-Apps finden so das Adressbuch, wenn nur der Server angegeben ist */

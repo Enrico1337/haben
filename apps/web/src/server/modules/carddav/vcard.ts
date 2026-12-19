@@ -1,5 +1,5 @@
-import type { KommunikationEintrag } from "@haben/core";
-import { faltZeile, textWert } from "../../textzeilen.ts";
+import { faltZeile, textWert, type KommunikationEintrag } from "@haben/core";
+import { nurXmlZeichen } from "./dav-xml.ts";
 
 /*
  * Karten des Adressbuchs als vCard 3.0 (RFC 2426): Diese Version muss jede Adressbuch-App per CardDAV lesen können
@@ -43,7 +43,8 @@ const ohneDoppelte = (values: string[]) => [...new Set(values.map((value) => val
 
 function karte(zeilen: (string | null)[]): string {
   const alle = ["BEGIN:VCARD", "VERSION:3.0", ...zeilen.filter((zeile): zeile is string => zeile !== null), "END:VCARD"];
-  return `${alle.map(faltZeile).join("\r\n")}\r\n`;
+  // Steuerzeichen aus Importen fallen weg, damit dieselbe Karte per GET und im XML von REPORT gleich lautet
+  return `${alle.map((zeile) => faltZeile(nurXmlZeichen(zeile))).join("\r\n")}\r\n`;
 }
 
 function kontaktwegZeilen(kommunikation: KommunikationEintrag[]): string[] {
@@ -66,7 +67,8 @@ function anschrift(kontakt: KontaktFuerKarte): string | null {
 
 /**
  * Karte eines Kontakts. Haben führt den Namen in einem Feld, ohne Vor- und Nachname; als Firma (ORG mit
- * X-ABShowAs:COMPANY, der Kennzeichnung von Apple) zeigt das Handy ihn so, wie er in Haben steht.
+ * X-ABShowAs:COMPANY) zeigt das Handy ihn so, wie er in Haben steht. X-ABShowAs ist keine RFC, sondern die Kennzeichnung,
+ * die die Kontakte-App von iOS und macOS selbst in exportierte Karten von Firmen schreibt.
  */
 export function kontaktKarte(kontakt: KontaktFuerKarte): string {
   const name = textWert(kontakt.name.trim());

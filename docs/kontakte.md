@@ -78,13 +78,17 @@ Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du
 
 Haben gibt Kontakte und Ansprechpartner als Adressbuch heraus (CardDAV, nur zum Lesen). Im Handy steht es neben den eigenen Kontakten: Ruft ein Kunde oder Lieferant an, zeigt das Telefon seinen Namen, und ein neuer Kontakt in Haben kommt beim nächsten Abgleich an.
 
-1. Unter **Einstellungen › KI-Assistenten und API** den Zugang einschalten und ein Token nur mit dem Recht **Adressbuch (CardDAV)** anlegen, am besten für ein Jahr.
-2. iPhone: **Einstellungen › Apps › Kontakte › Accounts › Account hinzufügen › Andere › CardDAV-Account hinzufügen**. Server ist die Adresse von Haben ohne `https://`, etwa `haben.example.de`; der Benutzername ist beliebig, das Passwort ist das Token. Android braucht eine App für CardDAV wie DAVx⁵, Thunderbird nimmt die Adresse `https://haben.example.de/api/carddav/`.
+1. Unter **Einstellungen › KI-Assistenten und API** den Zugang einschalten und ein Token anlegen: nur **Adressbuch (CardDAV)** anhaken, das vorausgewählte **KI-Assistent (MCP)** abwählen, Gültigkeit **1 Jahr**.
+2. Das Konto im Handy anlegen, überall mit beliebigem Benutzernamen und dem Token als Passwort:
+    - iPhone: **Einstellungen › Apps › Kontakte › Kontakteaccounts › Account hinzufügen › Anderen Account hinzufügen › CardDAV-Account hinzufügen** (unter iOS 18 heißt der vorletzte Punkt **Andere**). Server ist die Adresse von Haben ohne `https://`, etwa `haben.example.de`.
+    - Android: eine App für CardDAV wie DAVx⁵, Anmeldung mit URL und Benutzername, URL `https://haben.example.de`.
+    - Thunderbird: neues CardDAV-Adressbuch mit der Adresse `https://haben.example.de/api/carddav/`.
 
-- Jeder aktive Kontakt wird eine Karte mit seinem Namen als Firma, Telefonnummern, E-Mail-Adressen, Webseite, Anschrift und Kundennummer; jeder aktive Ansprechpartner eine eigene Karte mit Firma und Funktion. Archivierte Kontakte, deaktivierte Personen und Sammelkontakte verschwinden beim nächsten Abgleich.
+- Jeder aktive Kontakt wird eine Karte mit seinem Namen als Firma, Telefonnummern, E-Mail-Adressen, Webseite, Anschrift und Kundennummer; jeder aktive Ansprechpartner eine eigene Karte mit Firma, Funktion, Telefon und E-Mail. Sammelkontakte stehen nie darin. Ein archivierter Kontakt verschwindet beim nächsten Abgleich samt seinen Ansprechpartnern, ein deaktivierter Ansprechpartner ebenso.
 - Bankverbindung, USt-IdNr. und alles andere aus Haben stehen nicht darin.
 - Geändert wird nur in Haben; Änderungen am Handy übernimmt Haben nicht.
-- Das Handy gleicht nur ab, wenn es Haben erreicht, wie der Browser. Ist das Token abgelaufen oder widerrufen, fragt es nach dem Passwort: ein neues Token anlegen und eintragen.
+- Im Handy sehen alle Apps mit Zugriff auf die Kontakte auch diese Karten, etwa Messenger.
+- Das Handy gleicht nur ab, wenn es Haben erreicht, unterwegs also nur, wenn Haben aus dem Internet oder per VPN erreichbar ist. Fragt es nach dem Passwort, ist das Token abgelaufen oder widerrufen oder der Zugang ausgeschaltet: den Zugang einschalten oder ein neues Token anlegen und eintragen.
 
 ## USt-IdNr. beim BZSt bestätigen
 

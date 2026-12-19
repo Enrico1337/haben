@@ -47,6 +47,8 @@ export function buchEigenschaften(buch: Adressbuch): Map<string, string> {
         "<D:supported-report><D:report><D:sync-collection/></D:report></D:supported-report>",
     ],
     [clark(DAV, "sync-token"), escapeXml(syncToken(buch))],
+    // CTag aus der Erweiterung von Apples Calendar Server (caldav-ctag-02 auf calendarserver.org); iOS und macOS fragen
+    // es auch bei Adressbüchern, um zu sehen, ob sich etwas geändert hat
     [clark(CALENDARSERVER, "getctag"), escapeXml(buch.stand)],
   ]);
 }
@@ -65,18 +67,27 @@ export function kartenEigenschaften(karte: Karte, mitKarte: boolean): Map<string
 
 export type Wahl = { art: "alle" } | { art: "namen" } | { art: "auswahl"; namen: string[] };
 
+/** Mehr fragt keine Adressbuch-App an; ein längeres prop vervielfachte nur die Antwort, einmal je Karte */
+export const MAX_EIGENSCHAFTEN = 100;
+
+/** Gehört nicht in allprop (RFC 6578, Abschnitt 4); nur wer es nennt, bekommt es */
+const NICHT_IN_ALLPROP = new Set([clark(DAV, "sync-token")]);
+
 /** Was ein PROPFIND verlangt; ein leerer Body heißt allprop (RFC 4918, 9.1). Null, wenn der Body kein propfind ist. */
 export function angefragt(anfrage: XmlElement | null): Wahl | null {
   if (!anfrage) return { art: "alle" };
   if (!ist(anfrage, DAV, "propfind")) return null;
   const prop = kind(anfrage, DAV, "prop");
-  if (prop) return { art: "auswahl", namen: prop.children.map((eigenschaft) => clark(eigenschaft.ns, eigenschaft.name)) };
+  if (prop) return { art: "auswahl", namen: [...new Set(prop.children.map((eigenschaft) => clark(eigenschaft.ns, eigenschaft.name)))] };
   if (kind(anfrage, DAV, "propname")) return { art: "namen" };
   return kind(anfrage, DAV, "allprop") ? { art: "alle" } : null;
 }
 
 export function antwort(pfad: string, eigenschaften: Map<string, string>, wahl: Wahl): Antwort {
-  if (wahl.art === "alle") return { href: pfad, gefunden: [...eigenschaften].map(([name, inhalt]) => ({ name, inhalt })), fehlend: [] };
+  if (wahl.art === "alle") {
+    const gefunden = [...eigenschaften].filter(([name]) => !NICHT_IN_ALLPROP.has(name)).map(([name, inhalt]) => ({ name, inhalt }));
+    return { href: pfad, gefunden, fehlend: [] };
+  }
   if (wahl.art === "namen") return { href: pfad, gefunden: [...eigenschaften.keys()].map((name) => ({ name, inhalt: "" })), fehlend: [] };
   return {
     href: pfad,

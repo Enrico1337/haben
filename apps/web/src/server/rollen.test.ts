@@ -79,10 +79,11 @@ const STEUERBERATUNG_LAEDT = [
 const MANIFEST = "../manifest[.]webmanifest.ts";
 const MARKENDATEIEN = ["betreiber.$datei.ts", MANIFEST];
 
-/** Ohne Sitzung: eigene Anmeldung, API-/OAuth-Token, geheimer Link, Healthcheck, signierter eBay-Empfang oder öffentliche Marke. */
+/** Ohne Sitzung: eigene Anmeldung, API-/OAuth-Token (auch als Passwort im Adressbuch), geheimer Link, Healthcheck, signierter eBay-Empfang oder öffentliche Marke. */
 const OHNE_SITZUNG = [
   ...MARKENDATEIEN,
   "auth/$.ts",
+  "carddav/$.ts",
   "eingang/ebay-kontoloeschung.ts",
   "fristen/kalender.ts",
   "health.ts",
