@@ -253,6 +253,10 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       const response = await dav(t, "PROPFIND", card(kunde.id), undefined, { Depth: "0" });
       expect(response.text).toContain("<D:getcontenttype>text/vcard; charset=utf-8</D:getcontenttype>");
       expect(response.text).not.toContain("address-data");
+      // Das Sync-Token gehört nicht in allprop (RFC 6578, Abschnitt 4), nur wer es nennt, bekommt es
+      const buch = await dav(t, "PROPFIND", "/api/carddav/kontakte/", undefined, { Depth: "0" });
+      expect(buch.text).toContain("<D:displayname>Haben</D:displayname>");
+      expect(buch.text).not.toContain("sync-token");
     });
   });
 
@@ -308,6 +312,58 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(e).toContain("ORG:Beispiel KG");
       expect(e).toContain("TITLE:Einkauf");
       expect(weg).toContain("<D:status>HTTP/1.1 404 Not Found</D:status>");
+    });
+
+    it("nennt jede Karte und jede Eigenschaft nur einmal, auch wenn die App sie doppelt schickt", async () => {
+      const t = await token();
+      const { kunde } = await beispielDaten();
+      const response = await dav(
+        t,
+        "REPORT",
+        "/api/carddav/kontakte/",
+        `<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">
+          <D:prop><D:getetag/><D:getetag/><C:address-data/></D:prop>
+          <D:href>${card(kunde.id)}</D:href>
+          <D:href>http://localhost:3000${card(kunde.id)}</D:href>
+          <D:href>${card(kunde.id)}</D:href>
+        </C:addressbook-multiget>`,
+        { Depth: "1" },
+      );
+      expect(response.status).toBe(207);
+      const [karte, ...weitere] = responses(response.text);
+      expect(weitere).toEqual([]);
+      expect(karte!.split("<D:getetag>").length - 1).toBe(1);
+      expect(karte!.split("BEGIN:VCARD").length - 1).toBe(1);
+    });
+
+    it("lehnt mehr als 100 Eigenschaften je Anfrage mit 400 ab", async () => {
+      const t = await token();
+      const { kunde } = await beispielDaten();
+      const eigenschaften = (anzahl: number) => Array.from({ length: anzahl }, (_, i) => `<X:e${i}/>`).join("");
+      const propfind = (anzahl: number) =>
+        dav(
+          t,
+          "PROPFIND",
+          "/api/carddav/kontakte/",
+          `<D:propfind xmlns:D="DAV:" xmlns:X="urn:example:x"><D:prop>${eigenschaften(anzahl)}</D:prop></D:propfind>`,
+          {
+            Depth: "0",
+          },
+        );
+      expect((await propfind(100)).status).toBe(207);
+      const zuViele = await propfind(101);
+      expect(zuViele.status).toBe(400);
+      expect(zuViele.text).toBe("Höchstens 100 Eigenschaften je Anfrage.");
+      const multiget = await dav(
+        t,
+        "REPORT",
+        "/api/carddav/kontakte/",
+        `<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav" xmlns:X="urn:example:x">
+          <D:prop>${eigenschaften(101)}</D:prop><D:href>${card(kunde.id)}</D:href>
+        </C:addressbook-multiget>`,
+        { Depth: "1" },
+      );
+      expect(multiget.status).toBe(400);
     });
   });
 
