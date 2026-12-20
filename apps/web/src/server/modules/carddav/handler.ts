@@ -128,9 +128,13 @@ function wahlAusReport(report: XmlElement): Wahl {
 
 const kartenAntwort = (karte: Karte, wahl: Wahl) => antwort(karte.href, kartenEigenschaften(karte, true), wahl);
 
-/** Pfad eines hrefs, auch wenn die App die ganze Adresse schickt */
+/**
+ * Pfad eines hrefs, auch wenn die App die ganze Adresse schickt. Zu lang für einen Pfad ist sie auch als Adresse zu lang;
+ * so kommt sie gar nicht erst zum Parser, der für einen Host aus vielen Labels mit Umlaut quadratische Zeit braucht.
+ */
 function hrefPfad(href: string): string {
   const roh = href.trim();
+  if (roh.length > MAX_PFAD) return roh;
   try {
     return /^https?:\/\//i.test(roh) ? new URL(roh).pathname : roh;
   } catch {

@@ -209,6 +209,14 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       const gewoehnlich = await dauer("z");
       const schraegstriche = await dauer("/");
       expect(schraegstriche).toBeLessThan(Math.max(3 * gewoehnlich, 100));
+
+      // Eine ganze Adresse prüft die Grenze, bevor sie geparst wird: Ein Host aus vielen Labels mit Umlaut braucht beim
+      // Parsen quadratische Zeit
+      const adresse = performance.now();
+      const host = await multiget([`http://${"ä.".repeat(330_000)}a/x`]);
+      expect(host.status).toBe(207);
+      expect(host.text).toContain("<D:status>HTTP/1.1 404 Not Found</D:status>");
+      expect(performance.now() - adresse).toBeLessThan(1_000);
     });
 
     it("protokolliert jeden Aufruf ohne Inhalte", async () => {
