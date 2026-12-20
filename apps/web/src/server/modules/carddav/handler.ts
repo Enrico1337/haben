@@ -37,11 +37,18 @@ const DAV_HEADER = { DAV: "1, 3, addressbook" };
 
 type Ziel = { art: "wurzel"; href: string } | { art: "buch"; href: string } | { art: "karte"; href: string };
 
-/**
- * Der längste Pfad im Adressbuch, der einer Karte, hat rund 60 Zeichen. Die Grenze kommt vor dem regulären Ausdruck, der
- * Schrägstriche abschneidet: Auf einem href aus lauter „/“ bräuchte er quadratische Zeit und hielte die ganze Instanz an.
- */
+/** Der längste Pfad im Adressbuch, der einer Karte, hat rund 60 Zeichen */
 const MAX_PFAD = 512;
+
+/**
+ * Schrägstriche am Anfang und am Ende weg, in linearer Zeit. Ein regulärer Ausdruck wie `/\/+$/` liefe auf einer Folge aus
+ * „/“ von jeder Stelle bis zu ihrem Ende: quadratisch, und ein multiget nennt viele hrefs.
+ */
+function ohneRandSchraegstriche(text: string): string {
+  const zeichen = text.split("");
+  const anfang = zeichen.findIndex((z) => z !== "/");
+  return anfang === -1 ? "" : text.slice(anfang, zeichen.findLastIndex((z) => z !== "/") + 1);
+}
 
 /** Pfad einer Anfrage oder eines hrefs im multiget; null, wenn es dort nichts gibt */
 function zielVon(pfad: string): Ziel | null {
@@ -54,7 +61,7 @@ function zielVon(pfad: string): Ziel | null {
     }
   })();
   if (decoded === null || !decoded.startsWith(BASIS.slice(0, -1))) return null;
-  const rest = decoded.slice(BASIS.length - 1).replace(/^\/+|\/+$/g, "");
+  const rest = ohneRandSchraegstriche(decoded.slice(BASIS.length - 1));
   if (rest === "") return { art: "wurzel", href: BASIS };
   if (rest === "kontakte") return { art: "buch", href: BUCH };
   const karte = /^kontakte\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.vcf$/i.exec(rest);

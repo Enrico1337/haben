@@ -181,20 +181,34 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect((await carddav.handleCardDavRequest(request)).status).toBe(413);
     });
 
-    it("prüft lange Pfade in linearer Zeit, damit ein multiget die ganze Instanz nicht blockiert", async () => {
+    it("prüft Pfade in linearer Zeit, damit ein multiget die ganze Instanz nicht blockiert", async () => {
       const t = await token();
       const lang = `/api/carddav/kontakte${"/".repeat(100_000)}x`;
-      const start = performance.now();
-      const multiget = await dav(
-        t,
-        "REPORT",
-        "/api/carddav/kontakte/",
-        `<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><D:href>${lang}</D:href></C:addressbook-multiget>`,
-      );
-      expect(multiget.status).toBe(207);
-      expect(multiget.text).toContain("<D:status>HTTP/1.1 404 Not Found</D:status>");
+      const einzeln = performance.now();
+      const multiget = (hrefs: string[]) =>
+        dav(
+          t,
+          "REPORT",
+          "/api/carddav/kontakte/",
+          `<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop>${hrefs.map((href) => `<D:href>${href}</D:href>`).join("")}</C:addressbook-multiget>`,
+        );
+      const einer = await multiget([lang]);
+      expect(einer.status).toBe(207);
+      expect(einer.text).toContain("<D:status>HTTP/1.1 404 Not Found</D:status>");
       expect((await dav(t, "PROPFIND", lang, undefined, { Depth: "0" })).status).toBe(404);
-      expect(performance.now() - start).toBeLessThan(1_000);
+      expect(performance.now() - einzeln).toBeLessThan(1_000);
+
+      // Knapp 1 MB aus hrefs mit 512 Zeichen: aus lauter „/“ nicht wesentlich langsamer als aus Buchstaben
+      const hrefs = (zeichen: string) => Array.from({ length: 1_850 }, () => `/api/carddav/kontakte${zeichen.repeat(490)}x`);
+      const dauer = async (zeichen: string) => {
+        const start = performance.now();
+        expect((await multiget(hrefs(zeichen))).status).toBe(207);
+        return performance.now() - start;
+      };
+      await dauer("z");
+      const gewoehnlich = await dauer("z");
+      const schraegstriche = await dauer("/");
+      expect(schraegstriche).toBeLessThan(Math.max(3 * gewoehnlich, 100));
     });
 
     it("protokolliert jeden Aufruf ohne Inhalte", async () => {
