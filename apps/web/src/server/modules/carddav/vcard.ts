@@ -84,13 +84,28 @@ export function kontaktKarte(kontakt: KontaktFuerKarte): string {
   ]);
 }
 
+/**
+ * Nach- und Vorname aus dem einen Namensfeld von Haben: „Muster, Erika“ am Komma, sonst am letzten Leerzeichen, damit das
+ * Handy nach dem Nachnamen sortiert. Ein Zusatz wie „von“ bleibt so beim Vornamen, einsortiert wird unter dem Hauptnamen
+ * („Muster, Max von“). Angezeigt wird weiter der Name aus FN, so wie er in Haben steht.
+ */
+function namensTeile(name: string): { nachname: string; vorname: string } {
+  const komma = name.indexOf(",");
+  if (komma > 0) return { nachname: name.slice(0, komma).trim(), vorname: name.slice(komma + 1).trim() };
+  const woerter = name.trim().split(/\s+/);
+  const nachname = woerter.pop() ?? "";
+  return { nachname, vorname: woerter.join(" ") };
+}
+
 /** Karte eines Ansprechpartners: die Person mit der Firma als ORG, damit ein Anruf Name und Firma zeigt */
 export function personKarte(person: PersonFuerKarte): string {
   const name = textWert(person.name.trim());
+  const { nachname, vorname } = namensTeile(person.name);
   return karte([
     `UID:${person.id}`,
     `FN:${name}`,
-    `N:${name};;;;`,
+    // Nachname; Vorname; weitere Vornamen; Präfix; Suffix (RFC 2426, 3.1.2)
+    `N:${textWert(nachname)};${textWert(vorname)};;;`,
     `ORG:${textWert(person.firma.trim())}`,
     person.funktion.trim() ? `TITLE:${textWert(person.funktion.trim())}` : null,
     person.telefon.trim() ? `TEL;TYPE=WORK,VOICE:${einzeilig(person.telefon)}` : null,

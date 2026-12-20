@@ -72,7 +72,7 @@ describe("vCard 3.0 der Kontakte", () => {
       "VERSION:3.0",
       "UID:5a1d3f8e-2b4c-4d6e-8f0a-1b2c3d4e5f60",
       "FN:Erika Muster",
-      "N:Erika Muster;;;;",
+      "N:Muster;Erika;;;",
       "ORG:Beispiel KG",
       "TITLE:Einkauf",
       "TEL;TYPE=WORK,VOICE:030 23125 123",
@@ -80,6 +80,16 @@ describe("vCard 3.0 der Kontakte", () => {
       "END:VCARD",
       "",
     ]);
+  });
+
+  it("teilt den Namen eines Ansprechpartners in Nach- und Vorname, damit das Handy nach dem Nachnamen sortiert", () => {
+    const person = { id: "x", email: "", telefon: "", funktion: "", firma: "Beispiel KG" };
+    const nameZeilen = (name: string) => zeilen(personKarte({ ...person, name })).filter((zeile) => /^(FN|N):/.test(zeile));
+    expect(nameZeilen("Max von Muster")).toEqual(["FN:Max von Muster", "N:Muster;Max von;;;"]);
+    expect(nameZeilen("  Erika   Muster ")).toEqual(["FN:Erika   Muster", "N:Muster;Erika;;;"]);
+    expect(nameZeilen("Muster, Erika")).toEqual(["FN:Muster\\, Erika", "N:Muster;Erika;;;"]);
+    expect(nameZeilen("Erika")).toEqual(["FN:Erika", "N:Erika;;;;"]);
+    expect(nameZeilen("Anna Muster; Erika Muster")).toEqual(["FN:Anna Muster\\; Erika Muster", "N:Muster;Anna Muster\\; Erika;;;"]);
   });
 
   it("lässt Steuerzeichen weg, die XML und vCard nicht erlauben", () => {

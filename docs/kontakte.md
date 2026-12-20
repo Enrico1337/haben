@@ -84,10 +84,11 @@ Haben gibt Kontakte und Ansprechpartner als Adressbuch heraus (CardDAV, nur zum 
     - Android: eine App für CardDAV wie DAVx⁵, Anmeldung mit URL und Benutzername, URL `https://haben.example.de`.
     - Thunderbird: neues CardDAV-Adressbuch mit der Adresse `https://haben.example.de/api/carddav/`.
 
-- Jeder aktive Kontakt wird eine Karte mit seinem Namen als Firma, Telefonnummern, E-Mail-Adressen, Webseite, Anschrift und Kundennummer; jeder aktive Ansprechpartner eine eigene Karte mit Firma, Funktion, Telefon und E-Mail. Sammelkontakte stehen nie darin. Ein archivierter Kontakt verschwindet beim nächsten Abgleich samt seinen Ansprechpartnern, ein deaktivierter Ansprechpartner ebenso.
+- Jeder aktive Kontakt wird eine Karte mit seinem Namen als Firma, Telefonnummern, E-Mail-Adressen, Webseite, Anschrift und Kundennummer; jeder aktive Ansprechpartner eine eigene Karte mit Firma, Funktion, Telefon und E-Mail, sein Name für die Sortierung geteilt in Nach- und Vorname („Muster, Erika“ am Komma, sonst am letzten Leerzeichen). Sammelkontakte stehen nie darin. Ein archivierter Kontakt verschwindet beim nächsten Abgleich samt seinen Ansprechpartnern, ein deaktivierter Ansprechpartner ebenso.
 - Bankverbindung, USt-IdNr. und alles andere aus Haben stehen nicht darin.
-- Geändert wird nur in Haben; Änderungen am Handy übernimmt Haben nicht.
+- Geändert wird nur in Haben; Änderungen am Handy übernimmt Haben nicht. Das iPhone lässt eine Karte trotzdem bearbeiten, die Änderung bleibt aber nur dort, bis sich der Kontakt in Haben ändert.
 - Im Handy sehen alle Apps mit Zugriff auf die Kontakte auch diese Karten, etwa Messenger.
+- Meldet das iPhone beim Anlegen, dass keine Verbindung per SSL möglich ist, erreicht es Haben unter der Adresse nicht. Danach das Formular abbrechen und neu beginnen: Im alten warnt das iPhone sonst beim Sichern, der Account könne Kontakte möglicherweise nicht synchronisieren.
 - Das Handy gleicht nur ab, wenn es Haben erreicht, unterwegs also nur, wenn Haben aus dem Internet oder per VPN erreichbar ist. Fragt es nach dem Passwort, ist das Token abgelaufen oder widerrufen oder der Zugang ausgeschaltet: den Zugang einschalten oder ein neues Token anlegen und eintragen.
 
 ## USt-IdNr. beim BZSt bestätigen
