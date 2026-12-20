@@ -4,7 +4,7 @@ import { listAllContactPersons, listContacts } from "../stammdaten/index.ts";
 import { kontaktKarte, personKarte } from "./vcard.ts";
 
 /*
- * Das Adressbuch, je Anfrage frisch aus der Datenbank: eine Karte je aktivem Kontakt (ohne Sammelkontakte) und je aktivem
+ * Das Adressbuch aus der Datenbank, höchstens zehn Sekunden alt (ladeAdressbuch): eine Karte je aktivem Kontakt (ohne Sammelkontakte) und je aktivem
  * Ansprechpartner eines solchen Kontakts. Haben löscht weder Kontakte noch Ansprechpartner, es archiviert und deaktiviert
  * nur (Trigger contacts_no_delete in drizzle/0003 und contact_persons_no_delete in drizzle/0207); so kennt das
  * Adressbuch jede Karte, die ein Handy noch haben kann, und meldet sie beim Abgleich als entfernt.

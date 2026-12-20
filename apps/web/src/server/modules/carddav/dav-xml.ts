@@ -63,7 +63,7 @@ const kurz = (text: string) => text.slice(0, 40);
 
 /** Kein Tag einer DAV-Anfrage ist so lang, auch nicht die Wurzel mit allen Namensräumen */
 const MAX_TAG_LAENGE = 10_000;
-/** Ein multiget mit 25.000 Karten bliebe darunter; jedes Tag kostet ein Objekt, mehr weist der Leser vorher ab */
+/** Ein multiget von 1 MB nennt rund 12.000 Karten mit je zwei Tags; jedes Tag kostet ein Objekt, mehr weist der Leser vorher ab */
 const MAX_TAGS = 50_000;
 
 interface Offen {
@@ -232,7 +232,8 @@ const propstat = (eigenschaften: string[], status: string) =>
 /** Antwort 207 Multistatus; Namensräume angefragter fremder Eigenschaften werden an der Wurzel deklariert */
 export function multistatus(antworten: Antwort[], syncToken?: string): string {
   const fremde = [...new Set(antworten.flatMap((antwort) => [...antwort.gefunden.map((e) => e.name), ...antwort.fehlend].map((e) => teileClark(e).ns)))].filter(
-    (ns) => ns !== "" && !(ns in PRAEFIXE),
+    // Object.hasOwn: Ein angefragter Namensraum wie „constructor“ ist kein eigener Schlüssel von PRAEFIXE
+    (ns) => ns !== "" && !Object.hasOwn(PRAEFIXE, ns),
   );
   const praefixe = new Map([...Object.entries(PRAEFIXE), ...fremde.map((ns, index): [string, string] => [ns, `x${index}`])]);
   const deklarationen = [...praefixe].map(([ns, praefix]) => ` xmlns:${praefix}="${escapeXml(ns)}"`).join("");

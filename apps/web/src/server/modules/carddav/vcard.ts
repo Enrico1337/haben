@@ -87,7 +87,7 @@ export function kontaktKarte(kontakt: KontaktFuerKarte): string {
 /**
  * Nach- und Vorname aus dem einen Namensfeld von Haben: „Muster, Erika“ am Komma, sonst am letzten Leerzeichen, damit das
  * Handy nach dem Nachnamen sortiert. Ein Zusatz wie „von“ bleibt so beim Vornamen, einsortiert wird unter dem Hauptnamen
- * („Muster, Max von“). Angezeigt wird weiter der Name aus FN, so wie er in Haben steht.
+ * („Muster, Max von“). FN behält den Namen so, wie er in Haben steht.
  */
 function namensTeile(name: string): { nachname: string; vorname: string } {
   const komma = name.indexOf(",");

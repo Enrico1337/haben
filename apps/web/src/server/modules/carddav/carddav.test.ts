@@ -154,6 +154,14 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(mcpServer.rateLimited(row!.id)).toBe(false);
     });
 
+    it("lässt im Fenster des Adressbuchs 300 Anfragen je Minute zu, mehr als die 120 von MCP und API", async () => {
+      const t = await token();
+      const [row] = await sql<{ id: string }[]>`select id from mcp_tokens`;
+      mcpServer.rateLimited(`carddav:${row!.id}`, Date.now(), 299, 300);
+      expect((await dav(t, "PROPFIND", "/api/carddav/", undefined, { Depth: "0" })).status).toBe(207);
+      expect((await dav(t, "PROPFIND", "/api/carddav/", undefined, { Depth: "0" })).status).toBe(429);
+    });
+
     it("lehnt zu große Anfragen mit 413 ab, auch ohne Content-Length", async () => {
       const t = await token();
       const gross = new TextEncoder().encode(`<a>${" ".repeat(1_100_000)}</a>`);
@@ -171,6 +179,22 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       } as RequestInit & { duplex: "half" });
       expect(request.headers.get("content-length")).toBeNull();
       expect((await carddav.handleCardDavRequest(request)).status).toBe(413);
+    });
+
+    it("prüft lange Pfade in linearer Zeit, damit ein multiget die ganze Instanz nicht blockiert", async () => {
+      const t = await token();
+      const lang = `/api/carddav/kontakte${"/".repeat(100_000)}x`;
+      const start = performance.now();
+      const multiget = await dav(
+        t,
+        "REPORT",
+        "/api/carddav/kontakte/",
+        `<C:addressbook-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop><D:href>${lang}</D:href></C:addressbook-multiget>`,
+      );
+      expect(multiget.status).toBe(207);
+      expect(multiget.text).toContain("<D:status>HTTP/1.1 404 Not Found</D:status>");
+      expect((await dav(t, "PROPFIND", lang, undefined, { Depth: "0" })).status).toBe(404);
+      expect(performance.now() - start).toBeLessThan(1_000);
     });
 
     it("protokolliert jeden Aufruf ohne Inhalte", async () => {
@@ -237,12 +261,13 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(liste.text).toMatch(/<D:getetag>&quot;[A-Za-z0-9_-]+&quot;<\/D:getetag>/);
     });
 
-    it("liefert mit Tiefe 0 nur das Ziel und ohne Tiefe (unendlich) alles darunter", async () => {
+    it("liefert mit Tiefe 0 nur das Ziel, mit 1 eine Ebene darunter und ohne Tiefe (unendlich) alles darunter", async () => {
       const t = await token();
       const { kunde, erika } = await beispielDaten();
       const body = `<propfind xmlns="DAV:"><prop><getetag/></prop></propfind>`;
       expect(hrefs((await dav(t, "PROPFIND", "/api/carddav/kontakte/", body, { Depth: "0" })).text)).toEqual(["/api/carddav/kontakte/"]);
       expect(hrefs((await dav(t, "PROPFIND", "/api/carddav/", body, { Depth: "0" })).text)).toEqual(["/api/carddav/"]);
+      expect(hrefs((await dav(t, "PROPFIND", "/api/carddav/", body, { Depth: "1" })).text)).toEqual(["/api/carddav/", "/api/carddav/kontakte/"]);
       const unendlich = await dav(t, "PROPFIND", "/api/carddav/", body);
       expect(new Set(hrefs(unendlich.text))).toEqual(new Set(["/api/carddav/", "/api/carddav/kontakte/", card(kunde.id), card(erika)]));
     });
@@ -353,7 +378,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect((await propfind(100)).status).toBe(207);
       const zuViele = await propfind(101);
       expect(zuViele.status).toBe(400);
-      expect(zuViele.text).toBe("Höchstens 100 Eigenschaften je Anfrage.");
+      expect(zuViele.text).toBe("Höchstens 100 Eigenschaften mit zusammen 5000 Zeichen je Anfrage.");
       const multiget = await dav(
         t,
         "REPORT",
@@ -364,6 +389,24 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
         { Depth: "1" },
       );
       expect(multiget.status).toBe(400);
+    });
+
+    it("lehnt Namen von Eigenschaften mit zusammen mehr als 5.000 Zeichen ab, weil jede Karte sie wiederholt", async () => {
+      const t = await token();
+      await beispielDaten();
+      // Je Name 509 Zeichen in Clark-Schreibweise ({urn:x}e0xxx…): neun gehen, zehn sind zu viel
+      const propfind = (anzahl: number) =>
+        dav(
+          t,
+          "PROPFIND",
+          "/api/carddav/kontakte/",
+          `<D:propfind xmlns:D="DAV:" xmlns:X="urn:x"><D:prop>${Array.from({ length: anzahl }, (_, i) => `<X:e${i}${"x".repeat(500)}/>`).join("")}</D:prop></D:propfind>`,
+          { Depth: "1" },
+        );
+      expect((await propfind(9)).status).toBe(207);
+      const zuLang = await propfind(10);
+      expect(zuLang.status).toBe(400);
+      expect(zuLang.text).toBe("Höchstens 100 Eigenschaften mit zusammen 5000 Zeichen je Anfrage.");
     });
   });
 

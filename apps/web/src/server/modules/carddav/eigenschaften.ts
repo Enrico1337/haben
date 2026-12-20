@@ -69,6 +69,11 @@ export type Wahl = { art: "alle" } | { art: "namen" } | { art: "auswahl"; namen:
 
 /** Mehr fragt keine Adressbuch-App an; ein längeres prop vervielfachte nur die Antwort, einmal je Karte */
 export const MAX_EIGENSCHAFTEN = 100;
+/**
+ * Dasselbe für die Länge: Unbekannte Namen wiederholt die Antwort je Karte als 404. Ein iPhone mit iOS 27 fragte im Test höchstens
+ * 19 Namen mit zusammen knapp 600 Zeichen an (Clark-Schreibweise, {Namensraum}Name).
+ */
+export const MAX_NAMENSZEICHEN = 5_000;
 
 /** Gehört nicht in allprop (RFC 6578, Abschnitt 4); nur wer es nennt, bekommt es */
 const NICHT_IN_ALLPROP = new Set([clark(DAV, "sync-token")]);

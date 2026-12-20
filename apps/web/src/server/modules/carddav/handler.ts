@@ -9,6 +9,7 @@ import {
   buchEigenschaften,
   kartenEigenschaften,
   MAX_EIGENSCHAFTEN,
+  MAX_NAMENSZEICHEN,
   SYNC_PREFIX,
   syncToken,
   wurzelEigenschaften,
@@ -36,8 +37,15 @@ const DAV_HEADER = { DAV: "1, 3, addressbook" };
 
 type Ziel = { art: "wurzel"; href: string } | { art: "buch"; href: string } | { art: "karte"; href: string };
 
+/**
+ * Der längste Pfad im Adressbuch, der einer Karte, hat rund 60 Zeichen. Die Grenze kommt vor dem regulären Ausdruck, der
+ * Schrägstriche abschneidet: Auf einem href aus lauter „/“ bräuchte er quadratische Zeit und hielte die ganze Instanz an.
+ */
+const MAX_PFAD = 512;
+
 /** Pfad einer Anfrage oder eines hrefs im multiget; null, wenn es dort nichts gibt */
 function zielVon(pfad: string): Ziel | null {
+  if (pfad.length > MAX_PFAD) return null;
   const decoded = (() => {
     try {
       return decodeURIComponent(pfad);
@@ -96,8 +104,9 @@ async function propfind(request: Request, ziel: Ziel): Promise<Response> {
   return xml(207, multistatus([antwort(ziel.href, eigene, wahl), ...darunter.map(([href, eigenschaften]) => antwort(href, eigenschaften, wahl))]));
 }
 
-const zuViele = (wahl: Wahl) => wahl.art === "auswahl" && wahl.namen.length > MAX_EIGENSCHAFTEN;
-const zuVieleText = `Höchstens ${MAX_EIGENSCHAFTEN} Eigenschaften je Anfrage.`;
+const zeichen = (namen: string[]) => namen.reduce((summe, name) => summe + name.length, 0);
+const zuViele = (wahl: Wahl) => wahl.art === "auswahl" && (wahl.namen.length > MAX_EIGENSCHAFTEN || zeichen(wahl.namen) > MAX_NAMENSZEICHEN);
+const zuVieleText = `Höchstens ${MAX_EIGENSCHAFTEN} Eigenschaften mit zusammen ${MAX_NAMENSZEICHEN} Zeichen je Anfrage.`;
 
 function wahlAusReport(report: XmlElement): Wahl {
   return (

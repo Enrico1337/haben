@@ -14,6 +14,12 @@ describe("XML von WebDAV", () => {
     expect(wurzel?.text).toBe("/a&b/<c>");
   });
 
+  it("gibt auch Namensräumen wie „constructor“ ein eigenes Präfix, damit die Antwort gültiges XML bleibt", () => {
+    const antwort = multistatus([{ href: "/", gefunden: [], fehlend: ["{constructor}a", "{toString}b"] }]);
+    expect(antwort).toContain('xmlns:x0="constructor"');
+    expect(() => leseXml(antwort)).not.toThrow();
+  });
+
   it("gibt null bei leerem Body", () => {
     expect(leseXml("  \n")).toBeNull();
   });
