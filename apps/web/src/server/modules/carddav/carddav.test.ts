@@ -219,11 +219,18 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(performance.now() - adresse).toBeLessThan(1_000);
     });
 
-    it("protokolliert jeden Aufruf ohne Inhalte", async () => {
+    it("protokolliert nur fehlgeschlagene Aufrufe in mcp_calls, damit Abgleiche MCP und REST nicht verdrängen", async () => {
       const t = await token();
-      await dav(t, "PROPFIND", "/api/carddav/", undefined, { Depth: "0" });
+      const ok = await dav(t, "PROPFIND", "/api/carddav/", undefined, { Depth: "0" });
+      expect(ok.status).toBe(207);
+      expect(await sql<{ tool: string }[]>`select tool from mcp_calls`).toEqual([]);
+      const [row] = await sql<{ last_used_at: Date | null }[]>`select last_used_at from mcp_tokens`;
+      expect(row?.last_used_at).not.toBeNull();
+
+      const fehler = await dav(t, "PUT", "/api/carddav/kontakte/00000000-0000-0000-0000-000000000001.vcf", "BEGIN:VCARD\r\nEND:VCARD\r\n");
+      expect(fehler.status).toBe(403);
       const calls = await sql<{ tool: string; ok: boolean }[]>`select tool, ok from mcp_calls`;
-      expect(calls).toEqual([{ tool: "CardDAV PROPFIND", ok: true }]);
+      expect(calls).toEqual([{ tool: "CardDAV PUT", ok: false }]);
     });
   });
 
@@ -509,6 +516,59 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect((await dav(t, "PROPFIND", "/api/carddav/", "<propfind xmlns='DAV:'><prop>")).status).toBe(400);
       expect((await dav(t, "PROPFIND", "/api/carddav/", '<!DOCTYPE x [<!ENTITY a "b">]><x/>')).status).toBe(400);
       expect((await dav(t, "PROPFIND", "/api/carddav/andere/")).status).toBe(404);
+    });
+  });
+
+  describe("Abgleich wie DAVx⁵ und Thunderbird", () => {
+    it("bedient DAVx⁵-Erkennung und addressbook-multiget mit vollen https-Adressen", async () => {
+      const t = await token();
+      const { kunde, erika } = await beispielDaten();
+      const buch = await dav(
+        t,
+        "PROPFIND",
+        "/api/carddav/kontakte/",
+        `<?xml version="1.0" encoding="UTF-8"?>
+        <propfind xmlns="DAV:" xmlns:CARD="urn:ietf:params:xml:ns:carddav" xmlns:CS="http://calendarserver.org/ns/">
+          <prop>
+            <resourcetype/><displayname/><CS:getctag/><sync-token/><CARD:supported-address-data/><current-user-privilege-set/>
+          </prop>
+        </propfind>`,
+        { Depth: "0" },
+      );
+      expect(buch.status).toBe(207);
+      expect(buch.text).toContain("<C:addressbook/>");
+      expect(buch.text).toContain("<CS:getctag>");
+      expect(buch.text).toContain('version="3.0"');
+
+      const multiget = await dav(
+        t,
+        "REPORT",
+        "/api/carddav/kontakte/",
+        `<CARD:addressbook-multiget xmlns="DAV:" xmlns:CARD="urn:ietf:params:xml:ns:carddav">
+          <prop><getetag/><CARD:address-data/></prop>
+          <href>https://haben.example.de${card(kunde.id)}</href>
+          <href>https://haben.example.de${card(erika)}</href>
+        </CARD:addressbook-multiget>`,
+        { Depth: "1" },
+      );
+      expect(multiget.status).toBe(207);
+      expect(multiget.text).toContain("FN:Beispiel KG");
+      expect(multiget.text).toContain("FN:Erika Muster");
+    });
+
+    it("bedient Thunderbird-Abruf direkt auf /api/carddav/ mit Präfixen card und d", async () => {
+      const t = await token();
+      const { kunde } = await beispielDaten();
+      const liste = await dav(
+        t,
+        "PROPFIND",
+        "/api/carddav/kontakte/",
+        `<d:propfind xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><d:getcontenttype/></d:prop></d:propfind>`,
+        { Depth: "1" },
+      );
+      expect(liste.status).toBe(207);
+      expect(liste.text).toContain(card(kunde.id));
+      expect(liste.text).toContain("<D:getcontenttype>text/vcard; charset=utf-8</D:getcontenttype>");
     });
   });
 });

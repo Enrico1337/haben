@@ -1285,7 +1285,7 @@ test("Adressbuch per CardDAV (#3554): Token als Passwort, Karten lesen, nichts s
   expect(put.status()).toBe(403);
 
   await go("/einstellungen?bereich=ki");
-  await expect(page.getByRole("region", { name: "Letzte Aufrufe" }).getByText("CardDAV REPORT").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Letzte Aufrufe" }).getByText("CardDAV PUT").first()).toBeVisible();
 });
 
 test("Connector per OAuth (#96): registrieren, im Browser zustimmen, lesen und in den Einstellungen widerrufen", async () => {

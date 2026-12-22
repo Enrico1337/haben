@@ -224,7 +224,11 @@ export function handleCardDavRequest(request: Request): Promise<Response> {
         : ["PUT", "DELETE", "PROPPATCH", "MKCOL", "COPY", "MOVE", "POST", "PATCH", "LOCK", "UNLOCK", "ACL"].includes(methode)
           ? text(403, NUR_LESEN)
           : text(405, `${methode} ist hier nicht erlaubt.`, { Allow: ERLAUBT });
-    await recordMcpCall(access, `CardDAV ${methode}`, response.status < 400, performance.now() - started).catch((error: unknown) => console.error(error));
+    // Nur Fehler ins Protokoll: Regelmäßige Handy-Abgleiche und DAVx⁵-Pakete zu je zehn Karten würden sonst die 20 Einträge
+    // unter „Letzte Aufrufe“ für MCP und REST verdrängen; die letzte Nutzung steht schon an mcp_tokens.last_used_at.
+    if (response.status >= 400) {
+      await recordMcpCall(access, `CardDAV ${methode}`, false, performance.now() - started).catch((error: unknown) => console.error(error));
+    }
     return response;
   });
 }
