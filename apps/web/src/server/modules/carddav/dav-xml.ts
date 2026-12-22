@@ -41,7 +41,7 @@ const NICHT_XML = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 export const nurXmlZeichen = (text: string) => text.replace(NICHT_XML, "");
 
 function entitaeten(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9._-]*);/g, (ganz, name: string) => {
+  return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z_][a-zA-Z0-9._-]*);/g, (ganz, name: string) => {
     if (name.startsWith("#")) {
       const code = name.startsWith("#x") ? Number.parseInt(name.slice(2), 16) : Number.parseInt(name.slice(1), 10);
       if (!erlaubt(code)) throw new DavXmlFehler(`Ungültiges Zeichen ${ganz}`);
@@ -64,6 +64,17 @@ const MAX_TIEFE = 64;
 
 type Knoten = Record<string, unknown>;
 
+/** Verketteter Namensraum-Scope: O(1) je Deklaration ohne Kopie, Suche höchstens MAX_TIEFE Schritte */
+interface Scope {
+  eigen: ReadonlyMap<string, string>;
+  eltern?: Scope;
+}
+
+function sucheNamensraum(scope: Scope | undefined, praefix: string): string | undefined {
+  if (!scope) return undefined;
+  return scope.eigen.has(praefix) ? scope.eigen.get(praefix) : sucheNamensraum(scope.eltern, praefix);
+}
+
 const xmlParser = new XMLParser({
   preserveOrder: true,
   ignoreAttributes: false,
@@ -84,18 +95,21 @@ function cdataText(wert: unknown): string {
   return Array.isArray(wert) ? wert.map((teil) => String((teil as Knoten)["#text"] ?? "")).join("") : "";
 }
 
-function knotenZuElement(knoten: Knoten, bindungen: ReadonlyMap<string, string>): XmlElement {
+function knotenZuElement(knoten: Knoten, scope?: Scope): XmlElement {
   const qname = knotenName(knoten);
   if (!qname || !QNAME.test(qname)) throw new DavXmlFehler(`Ungültiger Elementname ${kurz(qname ?? "")}`);
   const attribute = (knoten[":@"] ?? {}) as Record<string, unknown>;
   const deklariert = Object.entries(attribute).flatMap(([attribut, wert]): [string, string][] => {
     const praefix = attribut === "xmlns" ? "" : attribut.startsWith("xmlns:") ? attribut.slice(6) : null;
-    return praefix === null ? [] : [[praefix, entitaeten(String(wert ?? ""))]];
+    if (praefix === null) return [];
+    const uri = entitaeten(String(wert ?? ""));
+    if (praefix && !uri) throw new DavXmlFehler(`Leerer Namensraum für Präfix ${kurz(praefix)}`);
+    return [[praefix, uri]];
   });
-  const naechste = deklariert.length > 0 ? new Map([...bindungen, ...deklariert]) : bindungen;
+  const naechsterScope: Scope | undefined = deklariert.length > 0 ? { eigen: new Map(deklariert), eltern: scope } : scope;
   const doppelpunkt = qname.indexOf(":");
   const praefix = doppelpunkt < 0 ? "" : qname.slice(0, doppelpunkt);
-  const ns = naechste.get(praefix);
+  const ns = sucheNamensraum(naechsterScope, praefix);
   if (ns === undefined && praefix) throw new DavXmlFehler(`Namensraum ${kurz(praefix)} nicht deklariert`);
 
   const rohKinder = Array.isArray(knoten[qname]) ? (knoten[qname] as Knoten[]) : [];
@@ -106,7 +120,7 @@ function knotenZuElement(knoten: Knoten, bindungen: ReadonlyMap<string, string>)
     if (!name || name === "#comment" || name.startsWith("?")) continue;
     if (name === "#text") textTeile.push(entitaeten(String(kindKnoten["#text"] ?? "")));
     else if (name === "#cdata") textTeile.push(cdataText(kindKnoten["#cdata"]));
-    else children.push(knotenZuElement(kindKnoten, naechste));
+    else children.push(knotenZuElement(kindKnoten, naechsterScope));
   }
   return { ns: ns ?? "", name: qname.slice(doppelpunkt + 1), children, text: textTeile.join("") };
 }
@@ -117,12 +131,12 @@ export function leseXml(body: string): XmlElement | null {
   if (body.split("<").length - 1 > MAX_TAGS) throw new DavXmlFehler("Zu viele Elemente");
   if (DTD.test(body)) throw new DavXmlFehler("DTD und Deklarationen sind nicht erlaubt");
   const pruefung = XMLValidator.validate(body, { allowBooleanAttributes: false });
-  if (pruefung !== true) throw new DavXmlFehler(pruefung.err.msg);
+  if (pruefung !== true) throw new DavXmlFehler(pruefung.err.msg.slice(0, 200));
   const geparst = (() => {
     try {
       return xmlParser.parse(body) as Knoten[];
     } catch (error) {
-      throw new DavXmlFehler(error instanceof Error ? error.message : "Ungültiges XML");
+      throw new DavXmlFehler(error instanceof Error ? error.message.slice(0, 200) : "Ungültiges XML");
     }
   })();
   const wurzeln: Knoten[] = [];
@@ -137,7 +151,7 @@ export function leseXml(body: string): XmlElement | null {
     wurzeln.push(knoten);
   }
   if (wurzeln.length !== 1) throw new DavXmlFehler(wurzeln.length === 0 ? "XML unvollständig" : "Mehr als ein Wurzelelement");
-  return knotenZuElement(wurzeln[0]!, new Map());
+  return knotenZuElement(wurzeln[0]!);
 }
 
 export const ist = (element: XmlElement | undefined, ns: string, name: string) => element?.ns === ns && element.name === name;

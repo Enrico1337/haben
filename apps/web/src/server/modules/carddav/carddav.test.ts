@@ -9,9 +9,23 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
   let mcp: typeof import("../mcp/index.ts");
   let mcpServer: typeof import("../mcp/server.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
-  let schemas: typeof import("../api/schemas.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
+  const CONTACT_DEFAULTS = {
+    kundennummer: "",
+    adresszusatz: "",
+    strasse: "",
+    plz: "",
+    ort: "",
+    land: "DE",
+    email: "",
+    telefon: "",
+    ustId: "",
+    iban: "",
+    leitwegId: "",
+    defaultFormat: null,
+    language: "de",
+  } as const;
 
   beforeAll(async () => {
     sql = await setupTestDb();
@@ -21,7 +35,6 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
     mcp = await import("../mcp/index.ts");
     mcpServer = await import("../mcp/server.ts");
     stammdaten = await import("../stammdaten/index.ts");
-    schemas = await import("../api/schemas.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -67,7 +80,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
 
   async function beispielDaten() {
     const kunde = await stammdaten.createContact(actor, {
-      ...schemas.CONTACT_DEFAULTS,
+      ...CONTACT_DEFAULTS,
       name: "Beispiel KG",
       strasse: "Musterweg 5",
       plz: "10115",
@@ -77,9 +90,9 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
         { art: "email", zweck: "allgemein", wert: "info@beispiel.example" },
       ],
     });
-    const archiviert = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Alt GmbH" });
+    const archiviert = await stammdaten.createContact(actor, { ...CONTACT_DEFAULTS, name: "Alt GmbH" });
     await stammdaten.setContactArchived(actor, archiviert.id, true);
-    const sammel = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Webshop-Kunden", isSammelkontakt: true });
+    const sammel = await stammdaten.createContact(actor, { ...CONTACT_DEFAULTS, name: "Webshop-Kunden", isSammelkontakt: true });
     const erika = await stammdaten.createContactPerson(actor, kunde.id, { name: "Erika Muster", telefon: "030 23125 123", funktion: "Einkauf" });
     const ehemalig = await stammdaten.createContactPerson(actor, kunde.id, { name: "Max Ehemalig" });
     await stammdaten.setContactPersonActive(actor, ehemalig, false);
@@ -333,7 +346,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
 
     it("maskiert &, < und > der Karte im XML", async () => {
       const t = await token();
-      const kontakt = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Müller & Söhne <Bau>" });
+      const kontakt = await stammdaten.createContact(actor, { ...CONTACT_DEFAULTS, name: "Müller & Söhne <Bau>" });
       const response = await dav(
         t,
         "REPORT",
@@ -450,7 +463,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       const erstes = adressbuch.ladeAdressbuch(jetzt);
       expect(adressbuch.ladeAdressbuch(jetzt + 5_000)).toBe(erstes);
       await erstes;
-      const neu = await stammdaten.createContact(actor, { ...schemas.CONTACT_DEFAULTS, name: "Neu KG" });
+      const neu = await stammdaten.createContact(actor, { ...CONTACT_DEFAULTS, name: "Neu KG" });
       expect((await adressbuch.ladeAdressbuch(jetzt + 9_999)).karten.has(card(neu.id))).toBe(false);
       const neuGebaut = adressbuch.ladeAdressbuch(jetzt + 10_000);
       expect((await neuGebaut).karten.has(card(neu.id))).toBe(true);
@@ -556,7 +569,7 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(multiget.text).toContain("FN:Erika Muster");
     });
 
-    it("bedient Thunderbird-Abruf direkt auf /api/carddav/ mit Präfixen card und d", async () => {
+    it("bedient Thunderbird-Abruf auf /api/carddav/kontakte/ mit Präfixen card und d", async () => {
       const t = await token();
       const { kunde } = await beispielDaten();
       const liste = await dav(

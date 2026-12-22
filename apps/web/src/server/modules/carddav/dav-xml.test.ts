@@ -30,9 +30,15 @@ describe("XML von WebDAV", () => {
     ["ein offenes Element", "<a><b/>"],
     ["einen unbekannten Präfix", "<x:a/>"],
     ["eine unbekannte Entität", "<a>&foo;</a>"],
+    ["eine unbekannte Entität mit Unterstrich", "<a>&_foo;</a>"],
+    ["einen leeren Namensraum am Präfix", '<p:a xmlns:p=""/>'],
     ["zwei Wurzeln", "<a/><b/>"],
   ])("lehnt %s ab", (_, body) => {
     expect(() => leseXml(body)).toThrow(DavXmlFehler);
+  });
+
+  it("löst Zeichenreferenzen auch mit führenden Nullen auf", () => {
+    expect(leseXml("<a>&#x00000041;&#00000066;</a>")?.text).toBe("AB");
   });
 
   // Ein Token reicht für eine Anfrage; ein Leser mit quadratischer Laufzeit hielte damit den ganzen Server an
@@ -45,6 +51,14 @@ describe("XML von WebDAV", () => {
   ])("liest %s in linearer Zeit", (_, body) => {
     const start = performance.now();
     expect(() => leseXml(body)).toThrow(DavXmlFehler);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("kopiert bei vielen Namensräumen und vielen Kindern mit xmlns nicht quadratisch", () => {
+    const wurzelNs = Array.from({ length: 5_000 }, (_, i) => `xmlns:n${i}="x"`).join(" ");
+    const kinder = `<b xmlns:k="y"/>`.repeat(5_000);
+    const start = performance.now();
+    expect(leseXml(`<a ${wurzelNs}>${kinder}</a>`)?.children).toHaveLength(5_000);
     expect(performance.now() - start).toBeLessThan(500);
   });
 
