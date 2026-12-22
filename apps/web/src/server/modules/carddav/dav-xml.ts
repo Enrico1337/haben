@@ -1,11 +1,11 @@
+import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { UserError } from "../../errors.ts";
 
 /*
  * XML für WebDAV (RFC 4918), so weit das Adressbuch es braucht: Anfragen von PROPFIND und REPORT lesen, Multistatus
- * schreiben. Ein eigener kleiner Leser statt einer Bibliothek: Gebraucht werden nur Elementnamen mit Namensraum und Text,
- * keine DTD und keine Entitäten außer den fünf vordefinierten und Zeichenreferenzen. Der Leser geht den Body einmal von
- * vorn nach hinten durch und prüft jedes Tag mit einem verankerten Muster; so bleibt die Zeit linear in der Länge des
- * Bodys, auch bei absichtlich kaputtem XML.
+ * schreiben. Das Parsen übernimmt fast-xml-parser mit abgeschalteter Entitäten-Auflösung und begrenzter Tiefe; hier liegen
+ * nur das Ablehnen von DTDs, die Namensraum-Auflösung auf Präfix-Ebene, die fünf Standard-Entitäten und das Schreiben von
+ * Multistatus.
  */
 
 export const DAV = "DAV:";
@@ -41,7 +41,7 @@ const NICHT_XML = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 export const nurXmlZeichen = (text: string) => text.replace(NICHT_XML, "");
 
 function entitaeten(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{1,8});/g, (ganz, name: string) => {
+  return text.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z][a-zA-Z0-9._-]*);/g, (ganz, name: string) => {
     if (name.startsWith("#")) {
       const code = name.startsWith("#x") ? Number.parseInt(name.slice(2), 16) : Number.parseInt(name.slice(1), 10);
       if (!erlaubt(code)) throw new DavXmlFehler(`Ungültiges Zeichen ${ganz}`);
@@ -53,138 +53,91 @@ function entitaeten(text: string): string {
 }
 
 // Namen nur aus ASCII: Mehr brauchen DAV-Eigenschaften nicht, und so steht jeder Name unverändert im Multistatus
-const NAME = "[A-Za-z_][A-Za-z0-9_.-]*";
-const QNAME = `${NAME}(?::${NAME})?`;
-const START = new RegExp(`^<(${QNAME})`);
-const ENDE = new RegExp(`^</(${QNAME})\\s*>$`);
-const ATTRIBUT = new RegExp(`\\s+(${QNAME})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "gy");
-const SCHLUSS = /^\s*(\/?)>$/;
+const QNAME = /^[A-Za-z_][A-Za-z0-9_.-]*(?::[A-Za-z_][A-Za-z0-9_.-]*)?$/;
+const DTD = /<!(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b/i;
 const kurz = (text: string) => text.slice(0, 40);
 
-/** Kein Tag einer DAV-Anfrage ist so lang, auch nicht die Wurzel mit allen Namensräumen */
-const MAX_TAG_LAENGE = 10_000;
-/** Ein multiget von 1 MB nennt rund 12.000 Karten mit je zwei Tags; jedes Tag kostet ein Objekt, mehr weist der Leser vorher ab */
+/** Ein multiget von 1 MB nennt rund 12.000 Karten mit je zwei Tags; mehr weist der Leser vor dem Parsen ab */
 const MAX_TAGS = 50_000;
+/** Echte WebDAV-Anfragen sind unter 10 Ebenen tief; die Grenze schützt vor Stack-Überlauf */
+const MAX_TIEFE = 64;
 
-interface Offen {
-  element: XmlElement;
-  qname: string;
-  /** Präfixe, die dieses Element deklariert; beim Schließen fallen ihre Bindungen weg */
-  deklariert: string[];
+type Knoten = Record<string, unknown>;
+
+const xmlParser = new XMLParser({
+  preserveOrder: true,
+  ignoreAttributes: false,
+  attributeNamePrefix: "",
+  processEntities: false,
+  htmlEntities: false,
+  trimValues: false,
+  parseTagValue: false,
+  parseAttributeValue: false,
+  commentPropName: "#comment",
+  cdataPropName: "#cdata",
+  maxNestedTags: MAX_TIEFE,
+});
+
+const knotenName = (knoten: Knoten) => Object.keys(knoten).find((schluessel) => schluessel !== ":@");
+
+function cdataText(wert: unknown): string {
+  return Array.isArray(wert) ? wert.map((teil) => String((teil as Knoten)["#text"] ?? "")).join("") : "";
 }
 
-interface Leser {
-  body: string;
-  /** Offene Elemente von außen nach innen; ganz unten das Dokument selbst, dessen einziges Kind die Wurzel wird */
-  offen: Offen[];
-  /** Je Präfix die Namensräume von außen nach innen, der innerste gilt; "" ist der Standard-Namensraum */
-  bindungen: Map<string, string[]>;
-  /** Sucht die Zeichen, an denen ein Tag endet oder ein Wert in Anführungszeichen beginnt */
-  grenzen: RegExp;
-}
-
-function oeffne(leser: Leser, roh: string): { neu: Offen; leer: boolean } {
-  const qname = START.exec(roh)?.[1];
-  if (!qname) throw new DavXmlFehler("Ungültiger Elementname");
-  const rest = roh.slice(qname.length + 1);
-  const attribute = [...rest.matchAll(ATTRIBUT)];
-  const schluss = SCHLUSS.exec(rest.slice(attribute.reduce((summe, treffer) => summe + treffer[0].length, 0)));
-  if (!schluss) throw new DavXmlFehler(`Ungültiges Tag <${kurz(qname)}>`);
-  const deklariert = attribute.flatMap(([, attribut = "", doppelt, einfach]): [string, string][] => {
+function knotenZuElement(knoten: Knoten, bindungen: ReadonlyMap<string, string>): XmlElement {
+  const qname = knotenName(knoten);
+  if (!qname || !QNAME.test(qname)) throw new DavXmlFehler(`Ungültiger Elementname ${kurz(qname ?? "")}`);
+  const attribute = (knoten[":@"] ?? {}) as Record<string, unknown>;
+  const deklariert = Object.entries(attribute).flatMap(([attribut, wert]): [string, string][] => {
     const praefix = attribut === "xmlns" ? "" : attribut.startsWith("xmlns:") ? attribut.slice(6) : null;
-    return praefix === null ? [] : [[praefix, entitaeten(doppelt ?? einfach ?? "")]];
+    return praefix === null ? [] : [[praefix, entitaeten(String(wert ?? ""))]];
   });
-  for (const [praefix, uri] of deklariert) {
-    const stapel = leser.bindungen.get(praefix);
-    if (stapel) stapel.push(uri);
-    else leser.bindungen.set(praefix, [uri]);
-  }
+  const naechste = deklariert.length > 0 ? new Map([...bindungen, ...deklariert]) : bindungen;
   const doppelpunkt = qname.indexOf(":");
   const praefix = doppelpunkt < 0 ? "" : qname.slice(0, doppelpunkt);
-  const ns = leser.bindungen.get(praefix)?.at(-1);
+  const ns = naechste.get(praefix);
   if (ns === undefined && praefix) throw new DavXmlFehler(`Namensraum ${kurz(praefix)} nicht deklariert`);
-  const element = { ns: ns ?? "", name: qname.slice(doppelpunkt + 1), children: [], text: "" };
-  return { neu: { element, qname, deklariert: deklariert.map(([p]) => p) }, leer: schluss[1] === "/" };
-}
 
-/** Index hinter dem „>“ des Tags, das bei `stelle` beginnt; ein Wert in Anführungszeichen darf „>“ enthalten */
-function tagEnde(leser: Leser, stelle: number): number {
-  // let: Stelle der Suche; sie springt hinter jeden Wert in Anführungszeichen, bis das „>“ kommt
-  let suche = stelle + 1;
-  for (;;) {
-    leser.grenzen.lastIndex = suche;
-    const treffer = leser.grenzen.exec(leser.body);
-    if (!treffer || treffer[0] === "<") throw new DavXmlFehler("Tag ohne Ende");
-    if (treffer[0] === ">") return treffer.index + 1;
-    suche = bisHinter(leser, treffer[0], treffer.index + 1, "Wert");
+  const rohKinder = Array.isArray(knoten[qname]) ? (knoten[qname] as Knoten[]) : [];
+  const textTeile: string[] = [];
+  const children: XmlElement[] = [];
+  for (const kindKnoten of rohKinder) {
+    const name = knotenName(kindKnoten);
+    if (!name || name === "#comment" || name.startsWith("?")) continue;
+    if (name === "#text") textTeile.push(entitaeten(String(kindKnoten["#text"] ?? "")));
+    else if (name === "#cdata") textTeile.push(cdataText(kindKnoten["#cdata"]));
+    else children.push(knotenZuElement(kindKnoten, naechste));
   }
-}
-
-/** Index hinter `ende` ab `von`; wirft, wenn es fehlt */
-function bisHinter(leser: Leser, ende: string, von: number, was: string): number {
-  const stelle = leser.body.indexOf(ende, von);
-  if (stelle < 0) throw new DavXmlFehler(`${was} ohne Ende`);
-  return stelle + ende.length;
-}
-
-function leseTag(leser: Leser, stelle: number): number {
-  const { offen } = leser;
-  const aktuell = offen[offen.length - 1]!;
-  const ende = tagEnde(leser, stelle);
-  if (ende - stelle > MAX_TAG_LAENGE) throw new DavXmlFehler("Tag zu lang");
-  const roh = leser.body.slice(stelle, ende);
-  if (roh.startsWith("</")) {
-    const qname = ENDE.exec(roh)?.[1];
-    if (offen.length === 1 || aktuell.qname !== qname) throw new DavXmlFehler(`Unerwartetes Ende ${kurz(qname ?? "")}`);
-    for (const praefix of aktuell.deklariert) leser.bindungen.get(praefix)?.pop();
-    offen.pop();
-  } else {
-    if (offen.length === 1 && aktuell.element.children.length > 0) throw new DavXmlFehler("Mehr als ein Wurzelelement");
-    const { neu, leer } = oeffne(leser, roh);
-    aktuell.element.children.push(neu.element);
-    if (leer) for (const praefix of neu.deklariert) leser.bindungen.get(praefix)?.pop();
-    else offen.push(neu);
-  }
-  return ende;
-}
-
-/** Liest ab `stelle` ein Stück (Text, Kommentar, CDATA, Tag), hängt es an und gibt die Stelle dahinter zurück */
-function schritt(leser: Leser, stelle: number): number {
-  const { body, offen } = leser;
-  const aktuell = offen[offen.length - 1]!;
-  const imDokument = offen.length === 1;
-  if (body[stelle] !== "<") {
-    const naechstes = body.indexOf("<", stelle);
-    const ende = naechstes < 0 ? body.length : naechstes;
-    const text = body.slice(stelle, ende);
-    if (imDokument && text.trim()) throw new DavXmlFehler("Text außerhalb des Wurzelelements");
-    if (!imDokument) aktuell.element.text += entitaeten(text);
-    return ende;
-  }
-  if (body.startsWith("<!--", stelle)) return bisHinter(leser, "-->", stelle + 4, "Kommentar");
-  if (body.startsWith("<?", stelle)) return bisHinter(leser, "?>", stelle + 2, "Verarbeitungsanweisung");
-  if (body.startsWith("<![CDATA[", stelle)) {
-    const ende = bisHinter(leser, "]]>", stelle + 9, "CDATA");
-    if (imDokument) throw new DavXmlFehler("Text außerhalb des Wurzelelements");
-    aktuell.element.text += body.slice(stelle + 9, ende - 3);
-    return ende;
-  }
-  if (body.startsWith("<!", stelle)) throw new DavXmlFehler("DTD und Deklarationen sind nicht erlaubt");
-  return leseTag(leser, stelle);
+  return { ns: ns ?? "", name: qname.slice(doppelpunkt + 1), children, text: textTeile.join("") };
 }
 
 /** Wurzelelement einer Anfrage; null bei leerem Body. Wirft DavXmlFehler, wenn der Body kein wohlgeformtes XML ist. */
 export function leseXml(body: string): XmlElement | null {
   if (!body.trim()) return null;
   if (body.split("<").length - 1 > MAX_TAGS) throw new DavXmlFehler("Zu viele Elemente");
-  const dokument: Offen = { element: { ns: "", name: "", children: [], text: "" }, qname: "", deklariert: [] };
-  const leser: Leser = { body, offen: [dokument], bindungen: new Map(), grenzen: /[<>"']/g };
-  // let: Stelle des Lesers; jeder Schritt geht nach vorn, nie zurück
-  let stelle = 0;
-  while (stelle < body.length) stelle = schritt(leser, stelle);
-  const wurzel = dokument.element.children[0];
-  if (leser.offen.length > 1 || !wurzel) throw new DavXmlFehler("XML unvollständig");
-  return wurzel;
+  if (DTD.test(body)) throw new DavXmlFehler("DTD und Deklarationen sind nicht erlaubt");
+  const pruefung = XMLValidator.validate(body, { allowBooleanAttributes: false });
+  if (pruefung !== true) throw new DavXmlFehler(pruefung.err.msg);
+  const geparst = (() => {
+    try {
+      return xmlParser.parse(body) as Knoten[];
+    } catch (error) {
+      throw new DavXmlFehler(error instanceof Error ? error.message : "Ungültiges XML");
+    }
+  })();
+  const wurzeln: Knoten[] = [];
+  for (const knoten of geparst) {
+    const name = knotenName(knoten);
+    if (!name || name === "#comment" || name.startsWith("?")) continue;
+    if (name === "#text") {
+      if (String(knoten["#text"] ?? "").trim()) throw new DavXmlFehler("Text außerhalb des Wurzelelements");
+      continue;
+    }
+    if (name === "#cdata") throw new DavXmlFehler("Text außerhalb des Wurzelelements");
+    wurzeln.push(knoten);
+  }
+  if (wurzeln.length !== 1) throw new DavXmlFehler(wurzeln.length === 0 ? "XML unvollständig" : "Mehr als ein Wurzelelement");
+  return knotenZuElement(wurzeln[0]!, new Map());
 }
 
 export const ist = (element: XmlElement | undefined, ns: string, name: string) => element?.ns === ns && element.name === name;

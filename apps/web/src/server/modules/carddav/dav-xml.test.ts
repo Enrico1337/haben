@@ -48,10 +48,11 @@ describe("XML von WebDAV", () => {
     expect(performance.now() - start).toBeLessThan(500);
   });
 
-  it("liest tief verschachtelte Elemente ohne Rekursion", () => {
-    // So tief, wie die Grenze von 50.000 Tags erlaubt
+  it("lehnt zu tief verschachtelte Elemente in linearer Zeit ab", () => {
     const tiefe = 25_000;
-    expect(leseXml(`${"<a>".repeat(tiefe)}${"</a>".repeat(tiefe)}`)).toMatchObject({ name: "a" });
+    const start = performance.now();
+    expect(() => leseXml(`${"<a>".repeat(tiefe)}${"</a>".repeat(tiefe)}`)).toThrow(DavXmlFehler);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it("schreibt Multistatus mit 200 und 404 je Eigenschaft und maskiert Werte", () => {
