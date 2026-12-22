@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -13,7 +13,8 @@
     "dev": "bun run --cwd apps/web dev",
     "dev:daten": "bun run --cwd apps/web dev:daten",
     "build": "bun run --cwd apps/web build",
-    "typecheck": "bun run --workspaces typecheck && bun --bun tsc -p deploy && bun --bun tsc -p scripts",
+    "typecheck": "bun run --workspaces typecheck && bun check --no-script -p deploy && bun check --no-script -p scripts",
+    "typecheck:tsc": "for projekt in apps/* apps/web/e2e packages/* deploy scripts; do bun --bun tsc -p $projekt || exit 1; done",
     "release:patch": "bun pm version patch",
     "release:minor": "bun pm version minor",
     "release:major": "bun pm version major",

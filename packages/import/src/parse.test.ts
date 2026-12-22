@@ -60,7 +60,7 @@ describe("parseGermanRate", () => {
   });
 
   it("liefert Basispunkte, wo parseGermanAmount Cent liefert", () => {
-    // Geprüft im Typecheck: Kompiliert die Zeile doch, meldet tsc die Direktive als unbenutzt (#1132)
+    // Geprüft im Typecheck: Kompiliert die Zeile doch, meldet er die Direktive als unbenutzt (#1132)
     // @ts-expect-error Cent sind keine Basispunkte
     const rate: BasisPoints | null = parseGermanAmount("19");
     expect(rate).toBe(parseGermanRate("19"));

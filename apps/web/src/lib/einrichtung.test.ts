@@ -82,8 +82,14 @@ describe("antwortenAus", () => {
         dauerbelege: true,
         ueberweisungen: true,
         pauschalen: true,
+        elsterhinweise: true,
       },
     });
+  });
+
+  it("füllt „Meldungen gibt die Steuerberatung ab“ aus den gespeicherten Bereichen vor (#3248)", () => {
+    const stand: Stand = { ...neu, eingerichtet: true, firmendatenGespeichert: true, ausgeblendet: ["elsterhinweise"] };
+    expect(antwortenAus(stand).bereiche.elsterhinweise).toBe(false);
   });
 
   it("lässt eine Frage offen, wenn nur ein Teil ihrer Menüpunkte ausgeblendet ist", () => {

@@ -111,6 +111,7 @@ export const invoiceListFields = {
   buyerOrderReference: schema.invoices.buyerOrderReference,
   sellerOrderReference: schema.invoices.sellerOrderReference,
   paymentReference: schema.invoices.paymentReference,
+  abgetreten: sql<boolean>`${schema.invoices.factoring} is not null`,
   contactName: schema.contacts.name,
   buyerName: sql<string | null>`${schema.invoices.buyer} ->> 'name'`,
   cancelled: sql<boolean>`${schema.invoices.id} in (${cancelledIds})`,

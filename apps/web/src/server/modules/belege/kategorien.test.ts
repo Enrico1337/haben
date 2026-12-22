@@ -52,8 +52,8 @@ describe.skipIf(!testDatabaseUrl)("Weitere Ausgabekategorien (Postgres)", () => 
               ${kontenrahmen}, 'gewerbe', 'Softwareentwicklung')`;
   }
 
-  /** Beleg über 100 € netto und 19 € Vorsteuer, privat bezahlt (Abfluss am Belegdatum) */
-  async function beleg(category: Kategorie, date = "2026-06-10") {
+  /** Beleg über 100 € netto und 19 € Vorsteuer, privat bezahlt (Abfluss am Belegdatum); `betraege` ersetzt die Beträge */
+  async function beleg(category: Kategorie | "zoelle", date = "2026-06-10", betraege = [{ taxRate: 1900, net: 100_00, tax: 19_00 }]) {
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, 31, 2]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${fileSeq}.jpg` });
@@ -71,7 +71,7 @@ describe.skipIf(!testDatabaseUrl)("Weitere Ausgabekategorien (Postgres)", () => 
         note: "",
         reverseCharge: null,
         asset: null,
-        amounts: [{ taxRate: 1900, net: 100_00, tax: 19_00 }],
+        amounts: betraege,
       } as never),
     );
     await documents.bookDocument(actor, id);
@@ -126,5 +126,36 @@ describe.skipIf(!testDatabaseUrl)("Weitere Ausgabekategorien (Postgres)", () => 
     expect(anlage.figures.vorsteuer).toBe(38_00);
     expect(anlage.ausgaben).toBe(238_00);
     expect(anlage.gewinn).toBe(-238_00);
+  });
+
+  // Erfundene Beträge: Zoll 45,00 € ohne Steuer (Zölle tragen keine Umsatzsteuer), eigener Beleg; die Einfuhrumsatzsteuer
+  // desselben Bescheids ist die Kategorie einfuhrumsatzsteuer (einfuhrumsatzsteuer.test.ts) und kommt nicht in Kz 66
+  it.each([
+    ["SKR03", "ist", "3850"],
+    ["SKR04", "soll", "5840"],
+  ] as const)("%s, %s: Zölle und Einfuhrabgaben stehen auf %s, ohne Vorsteuer, in der Zeile Waren der Anlage EÜR (#3601)", async (kr, versteuerung, konto) => {
+    await reset(kr, versteuerung);
+    await beleg("zoelle", "2026-06-10", [{ taxRate: 0, net: 45_00, tax: 0 }]);
+
+    const salden = Object.fromEntries(
+      (await sql<{ account: string; saldo: number }[]>`select account, sum(debit - credit)::int as saldo from journal_lines group by account`).map((r) => [
+        r.account,
+        r.saldo,
+      ]),
+    );
+    expect(salden[konto]).toBe(45_00);
+    const vat = await figures.computeVatFigures({ year: 2026, month: 6 });
+    expect(vat.kz66).toBe(0);
+    expect(vat.kz62 ?? 0).toBe(0);
+
+    const euer = await reports.euerForYear(2026);
+    expect(euer.ausgaben.find((l) => l.key === "ausgabe:zoelle")?.amount).toBe(45_00);
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.waren).toBe(45_00);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    expect(anlage.figures.vorsteuer).toBeUndefined();
+    expect(anlage.ausgaben).toBe(euer.totalAusgaben);
+    expect(abgleich.abweichungen((await abgleich.vatAbgleich({ year: 2026, month: 6 })).zeilen)).toEqual([]);
+    expect(abgleich.abweichungen((await abgleich.euerAbgleich(2026)).zeilen)).toEqual([]);
   });
 });

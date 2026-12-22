@@ -91,7 +91,7 @@ export const quoteDraftPatchSchema = z.object(optional(quoteDraftApiFields)).str
 // ── Antworten ─────────────────────────────────────────────────────────────────
 
 /** Stand wie in der Angebotsliste von Haben; satisfies hält die Liste beim Typ aus @haben/core (lebenszyklus.ts) */
-const LIST_STATUS = ["entwurf", "offen", "abgelaufen", "angenommen", "abgelehnt", "abgerechnet"] as const satisfies readonly QuoteListStatus[];
+const LIST_STATUS = ["entwurf", "offen", "abgelaufen", "angenommen", "abgelehnt", "abgerechnet", "ersetzt"] as const satisfies readonly QuoteListStatus[];
 
 const quoteSummaryShape = {
   id: z.uuid(),
@@ -99,7 +99,7 @@ const quoteSummaryShape = {
   listStatus: z
     .enum(LIST_STATUS)
     .describe(
-      "Stand wie in der Angebotsliste von Haben; abgerechnet erst mit der nicht stornierten Rechnung über das ganze Angebot, nach Abschlägen bleibt es angenommen",
+      "Stand wie in der Angebotsliste von Haben; abgerechnet erst mit der nicht stornierten Rechnung über das ganze Angebot, nach Abschlägen bleibt es angenommen; ersetzt, sobald eine neue Revision festgeschrieben ist",
     ),
   number: z.string().nullable().describe("Angebotsnummer, erst ab dem Festschreiben"),
   contactId: z.uuid().nullable(),

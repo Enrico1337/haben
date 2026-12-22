@@ -47,6 +47,84 @@ describe("Papierkram-API (lesender Abruf)", () => {
     });
   });
 
+  it.each([
+    ["invoices", "/income/invoices"],
+    ["vouchers", "/expense/vouchers"],
+    ["companies", "/contact/companies"],
+    ["estimates", "/income/estimates"],
+    ["bankConnections", "/banking/bank_connections"],
+  ] as const)("begrenzt %s nur bei Rechnungen und Belegen auf das Startjahr", async (resource, path) => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(response(1, true, [101]))
+      .mockResolvedValueOnce(response(2, false, [102]));
+    const client = createPapierkramClient({ domain, apiKey, fetch, belegeAbJahr: 2025 });
+
+    await collect(client.list(resource));
+
+    const filter = resource === "invoices" || resource === "vouchers" ? "&document_date_range_start=2025-01-01" : "";
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `https://muster.papierkram.de/api/v1${path}?page=1&page_size=100${filter}`,
+      `https://muster.papierkram.de/api/v1${path}?page=2&page_size=100${filter}`,
+    ]);
+  });
+
+  it.each([0, -1, 999, 10_000, 2025.5, Number.NaN])("weist ungültiges Startjahr %s ab", (belegeAbJahr) => {
+    expect(() => createPapierkramClient({ domain, apiKey, fetch: vi.fn(), belegeAbJahr })).toThrow(/Jahr/);
+  });
+
+  it("liest das Restkontingent der ersten Antwort und liefert den Wert im endgültigen 429", async () => {
+    // Gekürzter, anonymisierter Originalmitschnitt der Rechnungsseite aus #416 (Kommentar 6736346706).
+    // Die Header für den Kontingenttest sind nachgebildet.
+    const first = Response.json(
+      {
+        type: "list",
+        page: 1,
+        page_size: 100,
+        total_pages: 3,
+        total_entries: 250,
+        has_more: true,
+        entries: [{ type: "invoice", id: 400002, document_date: "2026-11-23", invoice_no: null, state: "draft", total_gross: 2571.69 }],
+      },
+      { headers: { "X-Remaining-Quota": "12" } },
+    );
+    const rateLimit = new Response(null, { status: 429, headers: { "Retry-After": "1", "X-Remaining-Quota": "11" } });
+    const quotaLimit = new Response(null, { status: 429, headers: { "X-Remaining-Quota": "0" } });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(first).mockResolvedValueOnce(rateLimit).mockResolvedValueOnce(quotaLimit);
+    const sleep = vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined);
+    const onRemainingQuota = vi.fn();
+    const client = createPapierkramClient({ domain, apiKey, fetch, sleep, onRemainingQuota, belegeAbJahr: 2026 });
+
+    const invoices = client.list("invoices");
+    expect(await invoices.next()).toEqual({
+      done: false,
+      value: { type: "invoice", id: 400002, document_date: "2026-11-23", invoice_no: null, state: "draft", total_gross: 2571.69 },
+    });
+    await invoices.return(undefined);
+    await expect(client.pdf("invoices", 400003)).rejects.toMatchObject({ status: 429, remainingQuota: 0 });
+    expect(onRemainingQuota).toHaveBeenCalledExactlyOnceWith(12);
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(1000);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://muster.papierkram.de/api/v1/income/invoices?page=1&page_size=100&document_date_range_start=2026-01-01",
+      "https://muster.papierkram.de/api/v1/income/invoices/400003/pdf",
+      "https://muster.papierkram.de/api/v1/income/invoices/400003/pdf",
+    ]);
+  });
+
+  it.each([null, "", "-1", "1.5", "9007199254740992"])("ignoriert ungültiges oder fehlendes Restkontingent %s", async (header) => {
+    const first = response(1, true, [101]);
+    if (header !== null) first.headers.set("X-Remaining-Quota", header);
+    const second = response(2, false, [102]);
+    second.headers.set("X-Remaining-Quota", "12");
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const onRemainingQuota = vi.fn();
+    const client = createPapierkramClient({ domain, apiKey, fetch, onRemainingQuota });
+
+    await collect(client.list("invoices"));
+
+    expect(onRemainingQuota).not.toHaveBeenCalled();
+  });
+
   it("bricht einen falschen Seitenumschlag mit Hinweis ab", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(response(1, true, []));
     const client = createPapierkramClient({ domain, apiKey, fetch });

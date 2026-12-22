@@ -131,6 +131,10 @@ export const DURCHLAEUFE = {
   "gestaltung-briefpapier": 92,
   // Abschnitt von gmbh wie gmbh-geschaeftsbrief; 93 und 94 gehören langsame-anfrage und beenden
   "gmbh-abschluss": 95,
+  // Auswahl-Tests aus steuerbefreiung getrennt, damit beide deutlich unter 240 s bleiben (e2e/dauern.ts)
+  "steuerbefreiung-auswahl": 96,
+  // Abgang/Privatnutzung/Leasing/BWA aus belege-steuern-anlagen getrennt, damit beide unter 240 s bleiben (e2e/dauern.ts)
+  "belege-steuern-anlagen-nutzung": 97,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -149,6 +153,7 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "belege-steuern-positionen": "belege-steuern",
   "belege-steuern-vorsteuer": "belege-steuern",
   "belege-steuern-anlagen": "belege-steuern",
+  "belege-steuern-anlagen-nutzung": "belege-steuern",
   "belege-steuern-fremdwaehrung": "belege-steuern",
   "rechnungen-kontakte": "rechnungen",
   "rechnungen-artikel": "rechnungen",

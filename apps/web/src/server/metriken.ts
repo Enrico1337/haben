@@ -15,6 +15,7 @@ export const JOBS = [
   "bank_sync",
   "fints_sync",
   "vivid_sync",
+  "bank_auto_allocation",
   "store_reports",
   "etsy_sync",
   "psp_sync",

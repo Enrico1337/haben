@@ -195,7 +195,14 @@ describe.skipIf(!testDatabaseUrl)("Lastschriften im Bankabgleich: Sammelgutschri
             fee: 300,
             reason: { code: "AM04", text: "Rückgabe mangels Deckung" },
           });
+          // Der Abgleich für rechnung.zahlung (#3551) sieht die Rückgabe als neue Zeile; GET /rechnungen/{id} nennt sie negativ
+          const zeilen = async () => (await sql`select zeilen from webhook_rechnung_zahlung where invoice_id = ${a.id}`)[0]?.zeilen as number;
+          await invoices.zahlungMelden();
+          const vorher = await zeilen();
           await bank.allocateDirectDebitReturn(actor, txId);
+          await invoices.zahlungMelden();
+          expect(await zeilen()).toBeGreaterThan(vorher);
+          expect((await invoices.rechnungZahlungen(a.id)).at(-1)).toMatchObject({ date: "2026-11-20", amount: -29_750, kind: "bank" });
           expect(await open(a.id)).toBe(29_750);
           expect(await open(b.id)).toBe(0);
           const salden = await saldenFuer(txId);

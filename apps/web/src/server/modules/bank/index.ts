@@ -63,6 +63,7 @@ export { allocatePaymentWithFee, zahlungMitGebuehrSchema } from "./zahlung-gebue
 export { documentBankAllocations } from "./document-allocations.ts";
 export { umsatzauswahl } from "./umsatzauswahl.ts";
 export { bestaetigeVorschlaege } from "./bestaetigen.ts";
+export { AUTO_ZUORDNUNG_ACTOR, automatischZuordnen } from "./auto-zuordnung.ts";
 export {
   nachStatusSortieren,
   SORTIERRICHTUNGEN,

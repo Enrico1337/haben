@@ -104,7 +104,7 @@ async function prepareToken(page: Page) {
   const card = await openTokenForm(page);
   const marker = `SSO-TOKEN-${identities}`;
   await card.getByLabel("Name", { exact: true }).fill(marker);
-  await card.locator('input[name="scopes"][value="kontakte:lesen"]').check();
+  await card.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Lesen" }).click();
   return { card, marker };
 }
 

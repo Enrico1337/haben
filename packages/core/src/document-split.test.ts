@@ -425,31 +425,65 @@ describe("Gemischte Vorzeichen (#1976)", () => {
     expect(allocateSplitTax(lines, [{ taxRate: 1900, net: 5_000, tax: 950 }]).map((line) => line.tax)).toEqual([1_900, -950]);
   });
 
-  it("weist einen Satz mit Entnahme und gemischten Vorzeichen ab, statt ihn zu verteilen", () => {
-    // −200,00 € betrieblich und +300,00 € Entnahme zu 19 %, Steuer 19,00 €: der Nenner der Entnahme verrechnet die
-    // Vorzeichen und ergäbe −38,00 € / +57,00 €. Ohne Zuteilung bleibt es bei 0 und splitIssues meldet den Satz.
+  it("mit Entnahme trägt jede Zeile die Steuer ihres eigenen Nettos (#3608); gebucht wird der Satz weiter nicht", () => {
     const amounts = [{ taxRate: 1900, net: 10_000, tax: 1_900 }];
     const lines: DocumentSplitLine[] = [
       { category: "buero", taxRate: 1900, net: -20_000 },
       { category: entnahmeKategorie, taxRate: 1900, net: 30_000 },
     ];
     const allocated = allocateSplitTax(lines, amounts);
-    expect(allocated.map((line) => line.tax)).toEqual([0, 0]);
-    expect(splitIssues(allocated, amounts)).toEqual([
-      "Aufteilung 19 %: Vorsteuer der Zeilen 0,00\u00a0€, Beleg 19,00\u00a0€",
-      "Aufteilung 19 %: Zeilen mit Plus und Minus gemischt; eine Gutschrift hat nur negative Zeilen",
-    ]);
+    expect(allocated.map((line) => line.tax)).toEqual([-3_800, 5_700]);
+    expect(splitIssues(allocated, amounts)).toEqual(["Aufteilung 19 %: Zeilen mit Plus und Minus gemischt; eine Gutschrift hat nur negative Zeilen"]);
   });
 
-  it("hebt sich das Netto des Satzes auf, bleibt es nicht still bei 0", () => {
+  it.each([entnahmeKategorie, "software"] as const)("hebt sich das Netto des Satzes auf, behält jede Zeile ihre Steuer (%s, #3608)", (category) => {
     const amounts = [{ taxRate: 1900, net: 0, tax: 0 }];
     const lines: DocumentSplitLine[] = [
       { category: "buero", taxRate: 1900, net: -20_000 },
-      { category: entnahmeKategorie, taxRate: 1900, net: 20_000 },
+      { category, taxRate: 1900, net: 20_000 },
     ];
     const allocated = allocateSplitTax(lines, amounts);
-    expect(allocated.map((line) => line.tax)).toEqual([0, 0]);
+    expect(allocated.map((line) => line.tax)).toEqual([-3_800, 3_800]);
     expect(splitIssues(allocated, amounts)).toEqual(["Aufteilung 19 %: Zeilen mit Plus und Minus gemischt; eine Gutschrift hat nur negative Zeilen"]);
+  });
+
+  it("lässt der abgespaltenen Entnahme ihre Steuer, auch wenn sie über der Steuer des Satzes liegt (#3608)", () => {
+    // 59,99 € brutto mit 70 % privat (41,99 €: 35,28 € und 6,71 €) neben −30,00 €: Der Satz hat nur 4,79 € Steuer
+    const lines: DocumentSplitLine[] = [
+      { category: "telefon", taxRate: 1900, net: 1_513 },
+      { category: entnahmeKategorie, taxRate: 1900, net: 3_528, tax: 671 },
+      { category: "telefon", taxRate: 1900, net: -2_521 },
+    ];
+    expect(allocateSplitTax(lines, [{ taxRate: 1900, net: 2_520, tax: 479 }]).map((line) => line.tax)).toEqual([287, 671, -479]);
+  });
+
+  it("verteilt nur die Abweichung der Steuer laut Beleg, nach den Beträgen ohne Vorzeichen (#3608)", () => {
+    // Nach Netto gewichtet trüge die erste Zeile 100,00 € × 0,21 € / 1,00 € = 21,00 € Steuer
+    const lines: DocumentSplitLine[] = [
+      { category: "buero", taxRate: 1900, net: 10_000 },
+      { category: "software", taxRate: 1900, net: -9_900 },
+    ];
+    expect(allocateSplitTax(lines, [{ taxRate: 1900, net: 100, tax: 21 }]).map((line) => line.tax)).toEqual([1_901, -1_880]);
+  });
+
+  it.each([[], [0]])("stehen nur Entnahmen mit eigener Steuer im Satz, tragen sie die Abweichung (#3608)", (...weitere) => {
+    const lines: DocumentSplitLine[] = [
+      { category: entnahmeKategorie, taxRate: 1900, net: 1_000, tax: 190 },
+      { category: entnahmeKategorie, taxRate: 1900, net: -500, tax: -95 },
+      ...weitere.map((net) => ({ category: "buero" as const, taxRate: 1900, net })),
+    ];
+    const steuern = allocateSplitTax(lines, [{ taxRate: 1900, net: 500, tax: 80 }]).map((line) => line.tax);
+    expect(steuern).toEqual([180, -100, ...weitere]);
+  });
+
+  it("nimmt eine Steuer der Entnahme mit anderem Vorzeichen oder über ihrem Netto nicht an (#3608)", () => {
+    for (const tax of [-190, 1_001]) {
+      const lines: DocumentSplitLine[] = [
+        { category: "buero", taxRate: 1900, net: -2_000 },
+        { category: entnahmeKategorie, taxRate: 1900, net: 1_000, tax },
+      ];
+      expect(allocateSplitTax(lines, [{ taxRate: 1900, net: -1_000, tax: -190 }]).map((line) => line.tax)).toEqual([-380, 190]);
+    }
   });
 });
 

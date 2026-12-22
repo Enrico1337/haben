@@ -72,14 +72,19 @@ function draftValues(input: QuoteDraftInput, bankverbindungId: string | null) {
   };
 }
 
-/** Legt den Entwurf an; parsed ist schon durch quoteDraftSchema gelaufen */
-export async function insertQuoteDraft(tx: Tx, parsed: z.output<typeof quoteDraftSchema>, reference?: ExternalReference): Promise<Quote> {
+/** Legt den Entwurf an; parsed ist schon durch quoteDraftSchema gelaufen. `revision` nur für die nächste Fassung (quotes.ts) */
+export async function insertQuoteDraft(
+  tx: Tx,
+  parsed: z.output<typeof quoteDraftSchema>,
+  reference?: ExternalReference,
+  revision?: { replacesQuoteId: string; revision: number },
+): Promise<Quote> {
   const personProblem = await contactPersonProblem(tx, parsed.contactId, parsed.contactPersonId);
   if (personProblem) throw new QuoteError(personProblem);
   const bankverbindungId = await bankverbindungFuerEntwurf(tx, parsed.bankverbindungId, parsed.contactId, null, (m) => new QuoteError(m));
   const [quote] = await tx
     .insert(schema.quotes)
-    .values({ ...draftValues(parsed, bankverbindungId), ...reference })
+    .values({ ...draftValues(parsed, bankverbindungId), ...reference, ...revision })
     .returning();
   if (parsed.lines.length > 0) await tx.insert(schema.quoteLines).values(lineRows(quote!.id, parsed));
   return quote!;

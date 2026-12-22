@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lineAmount, type Millis } from "./invoice.ts";
 import { taxOf, type BasisPoints, type Cents } from "./money.ts";
 
-// Geprüft wird im Typecheck (`bun run typecheck`): Kompiliert eine Zeile unter `@ts-expect-error` doch, meldet tsc die
+// Geprüft wird im Typecheck (`bun run typecheck`): Kompiliert eine Zeile unter `@ts-expect-error` doch, meldet er die
 // Direktive als unbenutzt. Zur Laufzeit rechnet jede Zeile wie gewohnt, die Einheit steht nur im Typ (#1132).
 describe("Einheiten von Cent, Basispunkten und Tausendsteln", () => {
   const netto: Cents = 10_000;

@@ -71,7 +71,7 @@ test.beforeEach(async ({ page }) => {
   card = page.getByRole("region", { name: "API-Tokens", exact: true });
   marker = `SSO-STATUS-${identities}`;
   await card.getByLabel("Name", { exact: true }).fill(marker);
-  await card.locator('input[name="scopes"][value="kontakte:lesen"]').check();
+  await card.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Lesen" }).click();
   submit = card.getByRole("button", { name: "Token anlegen", exact: true });
   await sql`update session set sso_expires_at = now() - interval '1 second' where user_id = (select id from "user" where email = ${email})`;
 });

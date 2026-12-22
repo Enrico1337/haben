@@ -107,8 +107,13 @@ umsatzsteuer/<JJJJ-MM>/  Voranmeldung mit den gespeicherten Kennzahlen (anmeldun
                          ERiC-Protokoll (PDF) und gesendetem bzw. empfangenem XML;
                          bei einer Abgabe außerhalb von Haben der Vermerk mit dem
                          Übermittlungsprotokoll aus Mein ELSTER (PDF).
+steuer/gewerbesteuer.csv Werteblatt der gewerblichen GbR, nach Übermittlung oder Vermerk
+                         in der abgegebenen Fassung.
+steuer/gewerbesteuer/    Nach erfolgreicher Übermittlung aus Haben: Erklärung (XML),
+                         Nachweis mit Transferticket (JSON) und, soweit vorhanden,
+                         Antwort (XML) und Übermittlungsprotokoll (PDF).
 steuer/feststellung.csv  Bei einer GbR mit gespeichertem Verteilungsschlüssel: Gewinnanteile,
-                         Einlagen und Entnahmen des Jahres je Gesellschafter, nach dem
+                         Sonderbetrieb, Gesamtanteil, Einlagen und Entnahmen je Gesellschafter, nach dem
                          Vermerk der Anlage EÜR so, wie sie abgegeben wurden.
 stammdaten/              Kontakte (aktueller Stand und alle Versionen), Bankkonten und
                          Firmendaten. Das ELSTER-Zertifikat ist absichtlich nicht enthalten.
@@ -126,14 +131,16 @@ lexoffice/               Nur bei übernommenem Altbestand: Rechnungen und Belege
                          DATEV-Buchungsstapels (datev-buchungen.csv) und die unveränderten
                          Originalexporte des Jahres (originale/: DATEV, IDEA,
                          ELSTER-Protokolle, Kontoauszüge, Finanzberichte der
-                         App-Stores).
+                         App-Stores, Sonstiges wie die Dateiablage aus sevDesk).
                          Belege aus sevDesk tragen in belege.csv die Tags (Spalte Tags).
 sevdesk/                 Nur bei Umzug aus sevDesk: Angebote, Auftragsbestätigungen und
                          Lieferscheine (auftraege.csv, mit Spalte Tags), Mahnungen,
                          Voranmeldungen, der Verlauf der Objekte im Jahr mit Notizen und
                          Einträgen des Systems (verlauf.csv; eine bearbeitete Notiz mit jeder
-                         Fassung), die Notizen je Kontakt als Text (kontaktnotizen.txt) und
-                         die eigenen Kontaktfelder beim Export (kontaktfelder.csv).
+                         Fassung), die Notizen je Kontakt als Text (kontaktnotizen.txt), die
+                         Zeiten des Jahres (zeiten.csv) und beim Export die Kontaktfelder,
+                         die Haben nur archiviert, samt den eigenen (kontaktfelder.csv)
+                         und die Textvorlagen (textvorlagen.csv).
 protokoll/audit.csv      Änderungsprotokoll des Jahres mit altem und neuem Wert, in der
                          Reihenfolge der Hash-Kette mit Vorgänger-Hash und Hash je Eintrag.
 protokoll/pruefwert.txt  Prüfwert (Kopf der Hash-Kette) beim Erstellen des Archivs und am

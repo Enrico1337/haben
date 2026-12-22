@@ -10,6 +10,11 @@ import { datenartVersionFromXml, testmerkerMismatch } from "./xml.ts";
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
 export const DEFAULT_WORKER_PATH = fileURLToPath(new URL("./worker.ts", import.meta.url));
+/**
+ * So lange wartet der Client nach dem Ende des Workers auf close, das auch stderr abschließt. Hält ein Nachkomme des
+ * Worker-Befehls stderr offen, käme close nie, und der Aufruf hinge bis zur Zeitüberschreitung.
+ */
+const CLOSE_NACH_EXIT_MS = 1000;
 
 export interface EricProcessClientOptions extends EricConfig {
   timeoutMs?: number;
@@ -133,11 +138,21 @@ export class EricProcessClient implements ElsterClient {
       let response: WorkerResponse | undefined;
       let settled = false;
       let stderr = "";
+      /**
+       * Fehler aus child.send, gemeldet erst mit dem Ende des Workers; exit: schon beobachtetes Ende; rueckfall: Meldung,
+       * falls close danach ausbleibt
+       */
+      const senden: {
+        fehler?: Error;
+        exit?: { code: number | null; signal: NodeJS.Signals | null };
+        rueckfall?: ReturnType<typeof setTimeout>;
+      } = {};
 
       const finish = (result: ElsterResult, raw?: EricRawResult) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearTimeout(senden.rueckfall);
         resolve(raw ? { result, raw } : { result });
       };
 
@@ -152,8 +167,12 @@ export class EricProcessClient implements ElsterClient {
 
       const timer = setTimeout(() => {
         child.kill("SIGKILL");
-        // Hängt der Prozess erst nach der Antwort (z. B. beim Beenden von ERiC), gilt die Antwort
-        if (!finishWithResponse()) finish(failure(`ERiC-Prozess nach ${Math.round(timeoutMs / 1000)} s abgebrochen (Zeitüberschreitung).`));
+        // Hängt der Prozess erst nach der Antwort (z. B. beim Beenden von ERiC), gilt die Antwort; ist er schon beendet
+        // und wartet nur close auf stderr, gilt sein Ende; ist nur der Sendefehler bekannt, gilt der
+        if (finishWithResponse()) return;
+        if (senden.exit) finish(endeMeldung(senden.exit.code, senden.exit.signal, senden.fehler, stderr));
+        else if (senden.fehler) finish(failure(`Anfrage an ERiC-Prozess fehlgeschlagen: ${senden.fehler.message}`));
+        else finish(failure(`ERiC-Prozess nach ${Math.round(timeoutMs / 1000)} s abgebrochen (Zeitüberschreitung).`));
       }, timeoutMs);
 
       child.stderr?.setEncoding("utf8");
@@ -167,22 +186,36 @@ export class EricProcessClient implements ElsterClient {
         child.kill("SIGKILL");
         finish(failure(`ERiC-Prozess konnte nicht gestartet werden: ${error.message}`));
       });
-      child.on("close", (code, signal) => {
-        if (finishWithResponse()) return;
-        const grund = signal ? `Signal ${signal}` : `Exit-Code ${code}`;
-        const detail = stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" ")}` : "";
-        finish(failure(`ERiC-Prozess abgestürzt (${grund})${detail}`));
+      const ende = (code: number | null, signal: NodeJS.Signals | null) => {
+        if (!finishWithResponse()) finish(endeMeldung(code, signal, senden.fehler, stderr));
+      };
+      child.on("close", ende);
+      child.on("exit", (code, signal) => {
+        senden.exit = { code, signal };
+        // Steht das Ergebnis schon fest (Antwort, Zeitüberschreitung), hielte der Timer den Prozess nur eine Sekunde offen
+        if (settled) return;
+        senden.rueckfall = setTimeout(() => ende(code, signal), CLOSE_NACH_EXIT_MS);
       });
 
       const message: WorkerRequest = { type: "request", config, request };
+      // Den Fehler meldet erst das Ende des Workers: Der Kanal schließt auch, wenn der Worker gerade endet, und das kann vorher ankommen
       child.send(message, (error) => {
-        if (error) {
-          child.kill("SIGKILL");
-          finish(failure(`Anfrage an ERiC-Prozess fehlgeschlagen: ${error.message}`));
-        }
+        if (!error) return;
+        senden.fehler = error;
+        child.kill("SIGKILL");
       });
     });
   }
+}
+
+/** Meldung, wenn der Worker ohne Antwort endet */
+function endeMeldung(code: number | null, signal: NodeJS.Signals | null, sendefehler: Error | undefined, stderr: string): ElsterResult {
+  // Nur wenn wir den Worker wegen des Sendefehlers beendet haben; ein Worker, der schon vorher endete (etwa ein fehlender
+  // Worker-Befehl), schließt damit auch den Kanal, und sein Exit-Code sagt mehr
+  if (sendefehler && signal === "SIGKILL") return failure(`Anfrage an ERiC-Prozess fehlgeschlagen: ${sendefehler.message}`);
+  const grund = signal ? `Signal ${signal}` : `Exit-Code ${code}`;
+  const detail = stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" ")}` : "";
+  return failure(`ERiC-Prozess abgestürzt (${grund})${detail}`);
 }
 
 function toElsterResult(raw: EricRawResult): ElsterResult {

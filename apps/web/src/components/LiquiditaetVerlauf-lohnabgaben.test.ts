@@ -10,6 +10,7 @@ vi.mock("@tanstack/react-router", () => ({
     const query = search ? `?${new URLSearchParams(Object.entries(search).map(([k, v]) => [k, String(v)]))}` : "";
     return createElement("a", { href: `${pfad}${query}` }, children);
   },
+  linkOptions: <T>(options: T) => options,
 }));
 
 // Lohnsteuer und Beiträge (#1381): der Inhaber springt in die Anmeldung bzw. den Monat im SV-Meldeportal, die Steuerberatung sieht den Text

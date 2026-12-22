@@ -193,7 +193,7 @@ test("Aktionen öffnen nur ein Formular: Route „neu“, Formular der Liste, Fo
 
   await (await suche("umsätze importieren")).getByRole("option", { name: /Umsätze importieren/ }).click();
   await page.waitForURL((url) => url.pathname === "/bank" && !url.searchParams.has("neu"));
-  await expect(page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren" })).toBeFocused();
+  await expect(page.locator(".page-head").getByRole("button", { name: "Datei importieren" })).toBeFocused();
 
   // Schon auf der Seite: Die Aktion öffnet das Formular trotzdem und nimmt `neu` danach aus der Adresse
   await gehe(page, "/artikel");

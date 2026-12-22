@@ -2,6 +2,7 @@ import {
   DEFAULT_CUSTOMER_NUMBER_FORMAT,
   DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT,
   DEFAULT_INVOICE_NUMBER_FORMAT,
+  DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT,
   DEFAULT_QUOTE_NUMBER_FORMAT,
   formatDocumentNumber,
   MAX_NUMBER_FORMAT_LENGTH,
@@ -21,7 +22,12 @@ import { nachPruefung } from "../lib/felder-pruefen.ts";
 interface Circle {
   format: string;
   running: boolean;
-  perCustomer: boolean;
+  /** Fehlt bei Auftragsbestätigungen und Lieferscheinen: dort gibt es keinen Zähler je Kunde (#3610) */
+  perCustomer?: boolean;
+}
+
+function circleProblem(c: Circle) {
+  return numberFormatError(c.format.trim(), { requireYear: !c.running, allowCustomer: true, requireCustomer: c.perCustomer ?? false });
 }
 
 /** Zwei Beispiele, beim durchlaufenden Zähler über den Jahreswechsel, sonst aus diesem Monat; {KUNDENNR} wird zur Beispiel-Kundennummer */
@@ -34,9 +40,8 @@ function examples(format: string, running: boolean, date: string): [string, stri
 
 /** Format und Zähler eines Nummernkreises, mit Beispiel oder Fehler darunter */
 function CircleFields({ label, name, value, onChange, date }: { label: string; name: string; value: Circle; onChange: (value: Circle) => void; date: string }) {
-  const format = value.format.trim();
-  const problem = numberFormatError(format, { requireYear: !value.running, allowCustomer: true, requireCustomer: value.perCustomer });
-  const [first, second] = problem ? ["", ""] : examples(format, value.running, date);
+  const problem = circleProblem(value);
+  const [first, second] = problem ? ["", ""] : examples(value.format.trim(), value.running, date);
   return (
     <fieldset className="field-group" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="small">{label}</legend>
@@ -76,100 +81,72 @@ function CircleFields({ label, name, value, onChange, date }: { label: string; n
           </select>
         )}
       </Field>
-      <div className="checkbox-hinted">
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            name={`${name}-perCustomer`}
-            checked={value.perCustomer}
-            onChange={(e) => onChange({ ...value, perCustomer: e.target.checked })}
-            aria-describedby={`${name}-perCustomer-hint`}
-          />
-          <span>Eigener Zähler je Kunde</span>
-        </label>
-        <span id={`${name}-perCustomer-hint`} className="field-hint">
-          Jeder Kunde zählt für sich; das Format braucht dann {"{KUNDENNR}"}.
-        </span>
-      </div>
+      {value.perCustomer !== undefined && (
+        <div className="checkbox-hinted">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              name={`${name}-perCustomer`}
+              checked={value.perCustomer}
+              onChange={(e) => onChange({ ...value, perCustomer: e.target.checked })}
+              aria-describedby={`${name}-perCustomer-hint`}
+            />
+            <span>Eigener Zähler je Kunde</span>
+          </label>
+          <span id={`${name}-perCustomer-hint`} className="field-hint">
+            Jeder Kunde zählt für sich; das Format braucht dann {"{KUNDENNR}"}.
+          </span>
+        </div>
+      )}
     </fieldset>
   );
 }
 
-/** Format der Lieferscheine (#2479): der Zähler beginnt jedes Jahr neu, deshalb ohne Wahl des Zählers */
-function DeliveryNoteField({ value, onChange, date }: { value: string; onChange: (value: string) => void; date: string }) {
-  const format = value.trim();
-  const problem = numberFormatError(format, { allowCustomer: true });
-  const [first, second] = problem ? ["", ""] : examples(format, false, date);
-  return (
-    <fieldset className="field-group" style={{ border: 0, padding: 0, margin: 0 }}>
-      <legend className="small">Lieferscheine</legend>
-      <Field
-        label="Format"
-        error={problem}
-        hint={
-          problem ? undefined : (
-            <>
-              Beispiel: <span className="mono">{first}</span>, <span className="mono">{second}</span>. Der Zähler beginnt jedes Jahr neu.
-            </>
-          )
-        }
-      >
-        {(control) => (
-          <input
-            {...control}
-            name="deliveryNote-format"
-            className="mono"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            maxLength={MAX_NUMBER_FORMAT_LENGTH}
-            required
-          />
-        )}
-      </Field>
-    </fieldset>
-  );
+const DEFAULTS = {
+  invoice: { format: DEFAULT_INVOICE_NUMBER_FORMAT, running: false, perCustomer: false },
+  quote: { format: DEFAULT_QUOTE_NUMBER_FORMAT, running: false, perCustomer: false },
+  orderConfirmation: { format: DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT, running: false },
+  deliveryNote: { format: DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT, running: false },
+};
+
+type Circles = Record<keyof typeof DEFAULTS, Circle>;
+
+/** Die Nummerneinstellungen der Firma, wie sie gespeichert sind */
+export interface SavedNumberFormats {
+  invoiceNumberFormat: string;
+  quoteNumberFormat: string;
+  orderConfirmationNumberFormat: string;
+  deliveryNoteNumberFormat: string;
+  invoiceCounterRunning: boolean;
+  quoteCounterRunning: boolean;
+  orderConfirmationCounterRunning: boolean;
+  deliveryNoteCounterRunning: boolean;
+  invoiceCounterPerCustomer: boolean;
+  quoteCounterPerCustomer: boolean;
 }
 
-/** Aufbau der Rechnungs- und Angebotsnummern, etwa mit eigenem Präfix, ob der Zähler jährlich neu beginnt und ob jeder Kunde einen eigenen Zähler bekommt */
-export function NumberFormatCard({
-  invoice,
-  quote,
-  invoiceRunning,
-  quoteRunning,
-  invoicePerCustomer,
-  quotePerCustomer,
-  deliveryNote,
-  date,
-}: {
-  invoice: string;
-  quote: string;
-  invoiceRunning: boolean;
-  quoteRunning: boolean;
-  invoicePerCustomer: boolean;
-  quotePerCustomer: boolean;
-  deliveryNote: string;
-  date: string;
-}) {
+/**
+ * Aufbau der Nummern von Rechnungen, Angeboten, Auftragsbestätigungen und Lieferscheinen, etwa mit eigenem Präfix, ob
+ * der Zähler jährlich neu beginnt und bei Rechnungen und Angeboten, ob jeder Kunde einen eigenen Zähler bekommt
+ */
+export function NumberFormatCard({ company: c, date }: { company: SavedNumberFormats; date: string }) {
   const router = useRouter();
   const save = useServerFn(saveNumberFormatSettings);
   const { busy, notice, run } = useAction();
-  const [invoiceCircle, setInvoiceCircle] = useState<Circle>({ format: invoice, running: invoiceRunning, perCustomer: invoicePerCustomer });
-  const [quoteCircle, setQuoteCircle] = useState<Circle>({ format: quote, running: quoteRunning, perCustomer: quotePerCustomer });
-  const [deliveryNoteFormat, setDeliveryNoteFormat] = useState(deliveryNote);
-  const valid =
-    [invoiceCircle, quoteCircle].every(
-      (c) => !numberFormatError(c.format.trim(), { requireYear: !c.running, allowCustomer: true, requireCustomer: c.perCustomer }),
-    ) && !numberFormatError(deliveryNoteFormat.trim(), { allowCustomer: true });
-  const isDefault =
-    invoice === DEFAULT_INVOICE_NUMBER_FORMAT &&
-    quote === DEFAULT_QUOTE_NUMBER_FORMAT &&
-    deliveryNote === DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT &&
-    !invoiceRunning &&
-    !quoteRunning &&
-    !invoicePerCustomer &&
-    !quotePerCustomer;
+  const saved: Circles = {
+    invoice: { format: c.invoiceNumberFormat, running: c.invoiceCounterRunning, perCustomer: c.invoiceCounterPerCustomer },
+    quote: { format: c.quoteNumberFormat, running: c.quoteCounterRunning, perCustomer: c.quoteCounterPerCustomer },
+    orderConfirmation: { format: c.orderConfirmationNumberFormat, running: c.orderConfirmationCounterRunning },
+    deliveryNote: { format: c.deliveryNoteNumberFormat, running: c.deliveryNoteCounterRunning },
+  };
+  const [circles, setCircles] = useState<Circles>(saved);
+  const field = (key: keyof Circles) => ({ value: circles[key], onChange: (value: Circle) => setCircles((all) => ({ ...all, [key]: value })) });
+  const valid = Object.values(circles).every((c) => !circleProblem(c));
+  const isDefault = (Object.keys(DEFAULTS) as (keyof Circles)[]).every(
+    (key) => saved[key].format === DEFAULTS[key].format && saved[key].running === DEFAULTS[key].running && (saved[key].perCustomer ?? false) === false,
+  );
 
-  const store = (next: { invoice: Circle; quote: Circle; deliveryNote: string }) =>
+  const store = (next: Circles) =>
     run(async () => {
       await save({
         data: {
@@ -179,18 +156,19 @@ export function NumberFormatCard({
           quoteRunning: next.quote.running,
           invoicePerCustomer: next.invoice.perCustomer,
           quotePerCustomer: next.quote.perCustomer,
-          deliveryNote: next.deliveryNote,
+          orderConfirmation: next.orderConfirmation.format,
+          orderConfirmationRunning: next.orderConfirmation.running,
+          deliveryNote: next.deliveryNote.format,
+          deliveryNoteRunning: next.deliveryNote.running,
         },
       });
-      setInvoiceCircle({ ...next.invoice, format: next.invoice.format.trim() });
-      setQuoteCircle({ ...next.quote, format: next.quote.format.trim() });
-      setDeliveryNoteFormat(next.deliveryNote.trim());
+      setCircles(Object.fromEntries(Object.entries(next).map(([key, c]) => [key, { ...c, format: c.format.trim() }])) as Circles);
       await router.invalidate();
     }, "Nummernformat gespeichert. Es gilt für alles, was ab jetzt festgeschrieben wird.");
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void store({ invoice: invoiceCircle, quote: quoteCircle, deliveryNote: deliveryNoteFormat });
+    void store(circles);
   }
 
   return (
@@ -207,27 +185,17 @@ export function NumberFormatCard({
         . Schon vergebene Nummern bleiben, wie sie sind.
       </p>
       <div className="form-grid">
-        <CircleFields label="Rechnungen" name="invoice" value={invoiceCircle} onChange={setInvoiceCircle} date={date} />
-        <CircleFields label="Angebote" name="quote" value={quoteCircle} onChange={setQuoteCircle} date={date} />
-        <DeliveryNoteField value={deliveryNoteFormat} onChange={setDeliveryNoteFormat} date={date} />
+        <CircleFields label="Rechnungen" name="invoice" {...field("invoice")} date={date} />
+        <CircleFields label="Angebote" name="quote" {...field("quote")} date={date} />
+        <CircleFields label="Auftragsbestätigungen" name="orderConfirmation" {...field("orderConfirmation")} date={date} />
+        <CircleFields label="Lieferscheine" name="deliveryNote" {...field("deliveryNote")} date={date} />
       </div>
       <div className="actions" style={{ flexWrap: "wrap" }}>
         <button type="submit" className="btn" disabled={busy || !valid}>
           Format speichern
         </button>
         {!isDefault && (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() =>
-              void store({
-                invoice: { format: DEFAULT_INVOICE_NUMBER_FORMAT, running: false, perCustomer: false },
-                quote: { format: DEFAULT_QUOTE_NUMBER_FORMAT, running: false, perCustomer: false },
-                deliveryNote: DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT,
-              })
-            }
-          >
+          <button type="button" className="btn" disabled={busy} onClick={() => void store(DEFAULTS)}>
             Auf Standard zurücksetzen
           </button>
         )}

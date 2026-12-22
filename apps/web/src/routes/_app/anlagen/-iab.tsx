@@ -9,12 +9,14 @@ import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { Status, Tag } from "../../../components/Status.tsx";
 import { jahrText, laufendesJahr } from "../../../lib/jahre.ts";
 import { useAction } from "../../../lib/use-action.ts";
-import { assignIabFn, correctIabFn, type getIabFn, saveIabFn, undoIabFn } from "../../../server/functions/assets.ts";
+import { assignIabFn, changeIabBetriebFn, correctIabFn, type getIabFn, saveIabFn, undoIabFn } from "../../../server/functions/assets.ts";
+import { BetriebWahl, betriebGeaendert } from "./-iab-betrieb.tsx";
 import { type IabErfassung, IabErfassungsformular } from "./-iab-erfassen.tsx";
 import { IabZuordnungsformular } from "./-iab-zuordnen.tsx";
 
 type IabDaten = Awaited<ReturnType<typeof getIabFn>>;
 export type Position = IabDaten["bestand"][number];
+export type Betriebe = IabDaten["betriebe"];
 type Zuordnung = IabDaten["zuordnungen"][number];
 export type Anlage = { id: string; name: string; acquisitionDate: string; openingDate: string | null; bookedYears: number[] };
 
@@ -62,6 +64,8 @@ export function IabAnlagen({
       <NoticeBanner notice={notice} />
       <IabAbzuege
         bestand={daten.bestand}
+        betriebe={daten.betriebe}
+        zugeordnet={new Set(daten.zuordnungen.map((z) => z.iabId))}
         busy={busy}
         wj={wj}
         ergaenzen={(row) => {
@@ -74,6 +78,7 @@ export function IabAnlagen({
       <IabErfassen
         id={`${ids}-erfassen`}
         jahr={jahr}
+        betriebe={daten.betriebe}
         wj={wj}
         busy={busy}
         entwurf={entwurf}
@@ -87,6 +92,7 @@ export function IabAnlagen({
           <IabZuordnungsformular
             verfuegbar={verfuegbar}
             anlagen={anlagen}
+            betriebe={daten.betriebe}
             kapitalgesellschaft={kapitalgesellschaft}
             busy={busy}
             speichern={(eingabe, fertig) => aendern(() => zuordnen({ data: eingabe }), "IAB zugeordnet.", fertig)}
@@ -102,18 +108,24 @@ type Aendern = (aktion: () => Promise<unknown>, meldung: string, fertig?: () => 
 /** Je Abzug eine Zeile: Jahr und Betrag, der Stand als Status in der letzten Spalte, danach der Knopf, der ihn löst (DESIGN.md › Status) */
 function IabAbzuege({
   bestand,
+  betriebe,
+  zugeordnet,
   busy,
   wj,
   ergaenzen,
   aendern,
 }: {
   bestand: Position[];
+  betriebe: Betriebe;
+  /** IAB mit Zuordnung zu einer Anlage: ihren Betrieb ändert man nicht mehr */
+  zugeordnet: ReadonlySet<string>;
   busy: boolean;
   wj: WirtschaftsjahrEinstellung;
   ergaenzen: (row: Position) => void;
   aendern: Aendern;
 }) {
   const [rest, setRest] = useState<Position | null>(null);
+  const aendereBetrieb = useServerFn(changeIabBetriebFn);
   if (bestand.length === 0) {
     return (
       <p className="muted" style={{ margin: 0 }}>
@@ -127,6 +139,7 @@ function IabAbzuege({
         <thead>
           <tr>
             <th scope="col">Abzugsjahr</th>
+            {betriebe && <th scope="col">Betrieb</th>}
             <th scope="col" className="num" style={{ width: 130 }}>
               Betrag
             </th>
@@ -145,6 +158,17 @@ function IabAbzuege({
                 {row.jahr} {row.art === "altbestand" && <Tag>Altbestand</Tag>}
                 {row.korrektur > 0 && <div className="small muted">zurückgenommen {formatEuro(row.korrektur)}</div>}
               </td>
+              {betriebe && (
+                <td data-label="Betrieb">
+                  <BetriebWahl
+                    betriebe={betriebe}
+                    row={row}
+                    fest={zugeordnet.has(row.id) || row.korrektur > 0}
+                    busy={busy}
+                    aendern={(betriebId) => aendern(() => aendereBetrieb({ data: { iabId: row.id, betriebId } }), betriebGeaendert(row))}
+                  />
+                </td>
+              )}
               <td data-label="Betrag" className="num">
                 {formatEuro(row.betrag)}
               </td>
@@ -176,6 +200,7 @@ function IabAbzuege({
 function IabErfassen({
   id,
   jahr,
+  betriebe,
   wj,
   busy,
   entwurf,
@@ -186,6 +211,7 @@ function IabErfassen({
 }: {
   id: string;
   jahr: number;
+  betriebe: Betriebe;
   wj: WirtschaftsjahrEinstellung;
   busy: boolean;
   entwurf: Position | null;
@@ -209,6 +235,7 @@ function IabErfassen({
         key={entwurf?.id ?? String(jahr)}
         entwurf={entwurf}
         jahr={jahr}
+        betriebe={betriebe}
         busy={busy}
         speichern={(eingabe: IabErfassung, fertig) =>
           aendern(

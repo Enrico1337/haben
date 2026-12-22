@@ -212,15 +212,15 @@ test("verbindet mit TAN-Verfahren und TAN und holt nur die Umsätze des gewählt
   await gehe(page, "/bank");
   const konten = page.getByRole("navigation", { name: "Konten" });
   await expect(konten.getByRole("link", { name: /Tagesgeld/ })).toHaveCount(0);
-  await expect(konten.getByRole("link", { name: /Testbank Girokonto …2051/ })).toContainText("FinTS · heute");
+  await expect(konten.getByRole("link", { name: /Testbank Girokonto …2051/ })).toContainText(/aktualisiert \d\d:\d\d/);
   await expect(konten.getByRole("link", { name: /Testbank Girokonto …2051/ })).toContainText("1.140,01 €");
   await expect(page.getByText("Mobilfunk").first()).toBeVisible();
 });
 
-test("„Jetzt abrufen“ über der Liste fragt die TAN ab, wenn die Bank sie verlangt", async () => {
+test("„Jetzt abrufen“ im Seitenkopf fragt die TAN ab, wenn die Bank sie verlangt", async () => {
   umsaetze[GIRO]!.push({ tag: tag(-1), betrag: "250,00", name: "Kunde AG", zweck: "RE-2026-0050", ref: "G3" });
   bank.zustand.scaBeiUmsaetzen = true;
-  await page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Jetzt abrufen" }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Jetzt abrufen" }).click();
   await freigabe().getByLabel("TAN", { exact: true }).fill("123456");
   await freigabe().getByRole("button", { name: "TAN senden" }).click();
   await expect(abruf().getByText("Testbank, 1 neue Umsätze.")).toBeVisible();

@@ -296,7 +296,7 @@ test("Originale nutzen das gemeinsame Archiv mit tatsächlicher Quelle und unver
 });
 
 test("Ein geprüfter offener Posten wird über den bestehenden Umzug übernommen", async () => {
-  await page.goto("/einstellungen?bereich=import&stichtag=2026-01-31");
+  await page.goto("/einstellungen/umzug?stichtag=2026-01-31&schritt=offene-posten");
   const section = page.getByRole("region", { name: "Offene Posten übernehmen" });
   const row = section.getByRole("row").filter({ hasText: "ALT-R-2" });
   await expect(row.getByRole("button", { name: "Übernehmen", exact: true })).toBeEnabled();

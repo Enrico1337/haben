@@ -7,7 +7,7 @@
 - **Danach kontrollieren (Schritt 6):**
   - `release.yml` auf dem Tag grün (`checks` übersprungen, wenn `main` schon geprüft war).
   - Docker Hub und GHCR: `:x.y.z` und `:x.y`, `:latest` nur bei fertiger Version; beim RC `:x.y.z-rc.n` und `:next`.
-  - GitHub-Release: Erweiterung „Haben für Mein ELSTER“ als ZIP für Chrome und für Firefox, `haben-sollbestand-X.Y.Z.json` (beim RC `-rc.n.json`) und Zeile „Prüfsumme der Sperren“ (Job `sollbestand`; bei Netz-Fehler wiederholbar, schreibt nicht doppelt).
+  - GitHub-Release: Erweiterung „Haben für Mein ELSTER“ als ZIP für Chrome und für Firefox, `haben-sollbestand-X.Y.Z.json` (beim RC `-rc.n.json`) und Zeile „Prüfsumme der Sperren“ (Job `sollbestand`; bei Netz-Fehler wiederholbar, schreibt nicht doppelt), danach `haben-openapi-X.Y.Z.json` (beim RC `-rc.n.json`) aus demselben Job.
   - Fertige Version, deren Erweiterung sich geändert hat: Job `stores` grün; den Maintainer erinnern, die Version im Chrome Web Store im Dashboard zur Prüfung einzureichen (`docs/entwicklung.md`, „Erweiterung in den Stores“).
   - Discord-Ankündigung (`.github/workflows/discord-release.yml`) geht ohne manuelle Hinweise raus; betrifft ein Hinweis Daten, den Maintainer fragen, ob er *Discord-Release* mit dem Tag erneut starten will.
   - Fertige Version: Job `issues-schliessen` grün, Karten in Project Nr. 3 in „Erledigt“.

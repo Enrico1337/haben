@@ -1,6 +1,7 @@
+import type { InvoiceLineInput } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import { validateForFormat } from "./validate.ts";
-import { sampleDocument, sampleSeller } from "./samples.ts";
+import { sampleBuyer, sampleDocument, sampleSeller } from "./samples.ts";
 
 describe("validateForFormat", () => {
   it("prüft eine Drittlandleistung am ausdrücklich bestätigten tatsächlichen Ort statt am Berliner Kundensitz", () => {
@@ -61,5 +62,71 @@ describe("validateForFormat", () => {
     expect(validateForFormat({ ...doc, currency: "ABC" })).toEqual(["Währung „ABC“ unbekannt"]);
     expect(validateForFormat({ ...doc, buyer: { ...doc.buyer, land: "1A" }, currency: "CHF" })).toEqual([]);
     expect(validateForFormat({ ...doc, buyer: { ...doc.buyer, land: "XI" } })).toEqual([]);
+  });
+});
+
+// § 33 UStDV (https://www.gesetze-im-internet.de/ustdv_1980/__33.html): bis 250 € brutto genügt eine Rechnung ohne Name und
+// Anschrift des Leistungsempfängers; Haben verlangt den Namen weiter, er steht im Empfängerblock und in BT-44
+describe("Kleinbetragsrechnung ohne vollständige Anschrift des Kunden (#3639)", () => {
+  const ohneStrasse = { ...sampleBuyer, strasse: "" };
+  /** 16,80 € netto + 19 % = 19,99 € brutto */
+  const klein: InvoiceLineInput[] = [{ description: "Fachbuch", quantity: 1000, unit: "Stk.", unitPrice: 1680, taxRate: 1900 }];
+  const brutto = (cents: number): InvoiceLineInput[] => [{ description: "Fachbuch", quantity: 1000, unit: "Stk.", unitPrice: cents, taxRate: 0 }];
+
+  it("verlangt bei 19,99 € keine Straße, bei Regelbesteuerung", () => {
+    const doc = sampleDocument({ buyer: ohneStrasse, lines: klein });
+    expect(doc.totals.gross).toBe(1_999);
+    expect(validateForFormat(doc)).toEqual([]);
+  });
+
+  // § 34a Satz 2 UStDV: „Die §§ 33 und 34 bleiben unberührt.“ (https://www.gesetze-im-internet.de/ustdv_1980/__34a.html)
+  it("verlangt bei 19,99 € keine Straße, als Kleinunternehmer", () => {
+    expect(validateForFormat(sampleDocument({ buyer: ohneStrasse, lines: brutto(1_999), taxTreatment: "kleinunternehmer" }))).toEqual([]);
+  });
+
+  it("verlangt auch PLZ und Ort nicht, den Namen weiter", () => {
+    const ohneAnschrift = { ...sampleBuyer, strasse: "", plz: "", ort: "" };
+    expect(validateForFormat(sampleDocument({ buyer: ohneAnschrift, lines: klein }))).toEqual([]);
+    expect(validateForFormat(sampleDocument({ buyer: { ...ohneAnschrift, name: " " }, lines: klein }))).toEqual(["Name des Kunden fehlt"]);
+  });
+
+  it("schließt 250,00 € ein, 250,01 € nicht", () => {
+    expect(validateForFormat(sampleDocument({ buyer: ohneStrasse, lines: brutto(25_000), taxTreatment: "kleinunternehmer" }))).toEqual([]);
+    expect(validateForFormat(sampleDocument({ buyer: ohneStrasse, lines: brutto(25_001), taxTreatment: "kleinunternehmer" }))).toEqual([
+      "Anschrift des Kunden unvollständig",
+    ]);
+  });
+
+  it("gilt auch für das Storno einer Kleinbetragsrechnung", () => {
+    expect(validateForFormat(sampleDocument({ kind: "storno", buyer: ohneStrasse, lines: klein }))).toEqual([]);
+  });
+
+  it("bleibt bei XRechnung bei der Meldung", () => {
+    const doc = sampleDocument({ format: "xrechnung-cii", buyer: ohneStrasse, lines: klein });
+    expect(validateForFormat({ ...doc, seller: sampleSeller })).toContain("Anschrift des Kunden unvollständig");
+  });
+
+  // Die Grenze ist ein Eurobetrag: In Fremdwährung gilt die Ausnahme nicht (kleinbetragsrechnung.ts)
+  it("bleibt bei 19,99 USD bei der Meldung", () => {
+    const doc = { ...sampleDocument({ buyer: ohneStrasse, lines: klein }), currency: "USD" };
+    expect(validateForFormat(doc)).toContain("Anschrift des Kunden unvollständig");
+  });
+
+  // Leistung 1.000,00 € netto + 19 % = 1.190,00 €, abzüglich Abschlag 900,00 € netto + 19 % = 1.071,00 €: bleiben 119,00 €.
+  // Der Gesamtbetrag der Leistung liegt über 250 €, deshalb nie bei einer Schlussrechnung (kleinbetragsrechnung.ts)
+  it("bleibt bei einer Schlussrechnung über 119,00 € (Leistung 1.190,00 €) bei der Meldung", () => {
+    const lines: InvoiceLineInput[] = [
+      { description: "Leistung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 },
+      { description: "Abzüglich Abschlagsrechnung 2026-030", quantity: 1000, unit: "Psch.", unitPrice: -90_000, taxRate: 1900 },
+    ];
+    const doc = { ...sampleDocument({ buyer: ohneStrasse, lines }), variant: "schluss" as const, deducted: [{ number: "2026-030", issueDate: "2026-09-15" }] };
+    expect(doc.totals.gross).toBe(11_900);
+    expect(validateForFormat(doc)).toContain("Anschrift des Kunden unvollständig");
+  });
+
+  // § 33 Satz 3 UStDV: nicht bei innergemeinschaftlicher Lieferung (§ 6a UStG) und Leistungen nach § 13b UStG
+  it.each(["reverse_charge", "bauleistung_13b", "ig_lieferung"] as const)("bleibt bei %s bei der Meldung", (taxTreatment) => {
+    const buyer = { ...ohneStrasse, ustId: "DE123456788" };
+    expect(validateForFormat(sampleDocument({ buyer, lines: brutto(1_999), taxTreatment }))).toContain("Anschrift des Kunden unvollständig");
   });
 });

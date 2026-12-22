@@ -1,6 +1,5 @@
-import type { CSSProperties } from "react";
 import { Field } from "./Field.tsx";
-import type { SelectOption } from "./Select.tsx";
+import { Select, type SelectOption } from "./Select.tsx";
 
 export interface KostenstellenWahlwert {
   id: string;
@@ -8,42 +7,25 @@ export interface KostenstellenWahlwert {
   code: string;
   name: string;
   archivedAt: string | Date | null;
+  /** Sphäre als zweite Zeile des Eintrags, nur mit eingeschalteten Sphären (#3325) */
+  sphaerenText?: string;
 }
 
+/** KOST1 mit Feldnamen; ohne Kostenstellen steht kein Feld da */
 export function KostenstelleWahl({
   kostenstellen,
   value,
   onChange,
-  label = "Kostenstelle",
-  dimension = "kost1",
-  style,
   disabled,
 }: {
   kostenstellen: readonly KostenstellenWahlwert[];
   value: string;
   onChange: (id: string) => void;
-  label?: string;
-  dimension?: KostenstellenWahlwert["dimension"];
-  style?: CSSProperties;
   disabled?: boolean;
 }) {
-  const auswahl = kostenstellenAuswahl(kostenstellen, value, dimension);
-  if (auswahl.length === 0) return null;
-  return (
-    <Field label={label} style={style}>
-      {(control) => (
-        <select {...control} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Ohne Kostenstelle</option>
-          {auswahl.map((k) => (
-            <option key={k.id} value={k.id} disabled={Boolean(k.archivedAt)}>
-              {k.code} {k.name}
-              {k.archivedAt ? " (archiviert)" : ""}
-            </option>
-          ))}
-        </select>
-      )}
-    </Field>
-  );
+  const options = kostenstellenEintraege(kostenstellen, value, "kost1");
+  if (options.length === 1) return null;
+  return <Field label="Kostenstelle">{(control) => <Select {...control} options={options} value={value} disabled={disabled} onChange={onChange} />}</Field>;
 }
 
 /** Kostenstellen eines DATEV-Felds: alle offenen, eine archivierte nur, solange sie gewählt ist */
@@ -52,8 +34,8 @@ function kostenstellenAuswahl(kostenstellen: readonly KostenstellenWahlwert[], v
 }
 
 /**
- * Einträge für eine Auswahl (Select) in einer Zeile, „Ohne Kostenstelle“ zuerst, wie in KostenstelleWahl; eine
- * archivierte ist gesperrt und sagt, was stattdessen geht
+ * Einträge für eine Auswahl (Select), „Ohne Kostenstelle“ zuerst; eine archivierte ist gesperrt und sagt, was
+ * stattdessen geht
  */
 export const kostenstellenEintraege = (
   kostenstellen: readonly KostenstellenWahlwert[],
@@ -64,6 +46,7 @@ export const kostenstellenEintraege = (
   ...kostenstellenAuswahl(kostenstellen, value, dimension).map((k) => ({
     value: k.id,
     label: `${k.code} ${k.name}`,
+    ...(k.sphaerenText ? { description: k.sphaerenText } : {}),
     ...(k.archivedAt
       ? {
           closedLabel: `${k.code} ${k.name} (archiviert)`,

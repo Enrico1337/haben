@@ -1,16 +1,58 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_MODE, MODE_KEY, MODES, readMode, readTheme, THEME_KEY, THEME_SCRIPT, previewTheme } from "./theme.ts";
+import { DEFAULT_MODE, MODE_KEY, MODES, withMode, modeForRedirect, readMode, readTheme, THEME_KEY, THEME_SCRIPT, previewTheme } from "./theme.ts";
 
-/** Führt das Inline-Skript mit nachgebautem window aus und liefert data-theme und data-mode */
-function run(theme: string | null, mode: string | null = null, dark = false, vorgaben: Record<string, string> = {}): { theme?: string; mode?: string } {
-  const dataset = { ...vorgaben };
+describe("modeForRedirect (#3394)", () => {
+  it("nimmt bei einer Weiterleitung genau einen gültigen Modus mit, sonst nichts", () => {
+    expect(modeForRedirect("?modus=dunkel")).toBe("?modus=dunkel");
+    expect(modeForRedirect("?seite=2&modus=system")).toBe("?modus=system");
+    // Den doppelten Parameter reicht der Router als JSON-Liste weiter (searchStr ist neu serialisiert)
+    for (const suche of ["", "?seite=2", "?modus=euer", "?modus=Hell", "?modus=hell&modus=dunkel", "?modus=%5B%22hell%22%2C%22dunkel%22%5D", "?modus="])
+      expect(modeForRedirect(suche), suche).toBe("");
+  });
+});
+
+describe("withMode (#3394)", () => {
+  it("hängt den Modus an, lässt Query und Anker stehen und ersetzt einen vorhandenen", () => {
+    expect(withMode("https://app.example/x?a=1#y", "hell")).toBe("https://app.example/x?a=1&modus=hell#y");
+    expect(withMode("https://app.example/?modus=dunkel", "system")).toBe("https://app.example/?modus=system");
+    expect(withMode("https://app.example/?modus=a&modus=b&c=%20", "dunkel")).toBe("https://app.example/?c=%20&modus=dunkel");
+    expect(withMode("https://app.example/", "dunkel")).toBe("https://app.example/?modus=dunkel");
+  });
+});
+
+/** Die Adresse beim Aufruf (#3394); `gesperrt`: localStorage.setItem wirft wie im privaten Fenster */
+type Aufruf = { search: string; pathname?: string; hash?: string; gesperrt?: boolean };
+
+/** Führt das Inline-Skript mit nachgebautem window aus; mit `aufruf` auch mit location und history */
+function ausfuehren(theme: string | null, mode: string | null, dark: boolean, vorgaben: Record<string, string>, aufruf?: Aufruf) {
+  const dataset: Record<string, string> = { ...vorgaben };
   const window = {
     matchMedia: () => ({ matches: dark, addEventListener: () => {} }),
   } as Record<string, unknown>;
   const stored: Record<string, string | null> = { [THEME_KEY]: theme, [MODE_KEY]: mode };
-  const localStorage = { getItem: (key: string) => stored[key] ?? null };
-  new Function("window", "document", "localStorage", THEME_SCRIPT)(window, { documentElement: { dataset } }, localStorage);
-  return { theme: dataset.theme, mode: dataset.mode };
+  const localStorage = {
+    getItem: (key: string) => stored[key] ?? null,
+    setItem: (key: string, value: string) => {
+      if (aufruf?.gesperrt) throw new DOMException("The operation is insecure.", "SecurityError");
+      stored[key] = value;
+    },
+  };
+  const replaceState = vi.fn();
+  const document = { documentElement: { dataset } };
+  if (aufruf) {
+    const location = { search: aufruf.search, pathname: aufruf.pathname ?? "/pfad", hash: aufruf.hash ?? "" };
+    const history = { state: { id: 1 }, replaceState };
+    new Function("window", "document", "localStorage", "location", "history", THEME_SCRIPT)(window, document, localStorage, location, history);
+  } else {
+    new Function("window", "document", "localStorage", THEME_SCRIPT)(window, document, localStorage);
+  }
+  return { theme: dataset.theme, mode: dataset.mode, stored, replaceState };
+}
+
+/** Führt das Inline-Skript mit nachgebautem window aus und liefert data-theme und data-mode */
+function run(theme: string | null, mode: string | null = null, dark = false, vorgaben: Record<string, string> = {}): { theme?: string; mode?: string } {
+  const { theme: t, mode: m } = ausfuehren(theme, mode, dark, vorgaben);
+  return { theme: t, mode: m };
 }
 
 describe("THEME_SCRIPT", () => {
@@ -56,6 +98,122 @@ describe("THEME_SCRIPT", () => {
 
   it("lässt einen gespeicherten Modus vor dem früheren Theme gelten", () => {
     expect(run("nacht", "hell")).toEqual({ theme: "wald", mode: "light" });
+  });
+});
+
+describe("?modus= in der Adresse (#3394)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["hell", false, "light"],
+    ["dunkel", false, "dark"],
+    ["system", true, "dark"],
+  ])("übernimmt ?modus=%s vor dem ersten Zeichnen und entfernt den Parameter", (modus, dark, erwartet) => {
+    const r = ausfuehren("ozean", modus === "dunkel" ? "hell" : "dunkel", dark, {}, { search: `?modus=${modus}` });
+    expect(r.mode).toBe(erwartet);
+    expect(r.theme).toBe("ozean");
+    expect(r.stored[MODE_KEY]).toBe(modus);
+    expect(r.replaceState).toHaveBeenCalledOnce();
+    expect(r.replaceState).toHaveBeenCalledWith({ id: 1 }, "", "/pfad");
+  });
+
+  it("gilt auch gegen eine Modus-Vorgabe des Betreibers", () => {
+    const r = ausfuehren(null, null, false, { vorgabe: "hell" }, { search: "?modus=dunkel" });
+    expect(r.mode).toBe("dark");
+    expect(r.stored[MODE_KEY]).toBe("dunkel");
+  });
+
+  it("lässt andere Parameter und den Anker stehen", () => {
+    const r = ausfuehren(null, null, false, {}, { pathname: "/rechnungen", search: "?seite=2&modus=dunkel", hash: "#x" });
+    expect(r.replaceState).toHaveBeenCalledWith({ id: 1 }, "", "/rechnungen?seite=2#x");
+    const vorn = ausfuehren(null, null, false, {}, { pathname: "/belege", search: "?modus=hell&q=a%20b" });
+    // Die übrigen Parameter bleiben Zeichen für Zeichen, auch in ihrer Kodierung
+    expect(vorn.replaceState).toHaveBeenCalledWith({ id: 1 }, "", "/belege?q=a%20b");
+  });
+
+  it.each(["?modus=blau", "?modus=hell&modus=dunkel", "?modus=", "?modus=Hell", "?seite=2"])(
+    "ignoriert %s: gespeicherte Wahl und Adresse bleiben",
+    (search) => {
+      const r = ausfuehren("wald", "dunkel", false, {}, { search });
+      expect(r.mode).toBe("dark");
+      expect(r.stored[MODE_KEY]).toBe("dunkel");
+      expect(r.replaceState).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["?modus=euer", "?modus=buchung"])("lässt den Parameter der Auswertungen stehen (%s)", (search) => {
+    const r = ausfuehren("wald", null, false, {}, { pathname: "/auswertungen", search });
+    expect(r.stored[MODE_KEY]).toBeNull();
+    expect(r.replaceState).not.toHaveBeenCalled();
+  });
+
+  it("zeigt den Modus bei gesperrtem Speicher für diesen Aufruf und entfernt den Parameter", () => {
+    const r = ausfuehren(null, null, false, {}, { search: "?modus=dunkel", gesperrt: true });
+    expect(r.mode).toBe("dark");
+    expect(r.stored[MODE_KEY]).toBeNull();
+    expect(r.replaceState).toHaveBeenCalledWith({ id: 1 }, "", "/pfad");
+  });
+
+  it("bei gesperrtem Speicher zeigt auch das Feld den übergebenen Modus, bis man selbst wählt", async () => {
+    vi.resetModules();
+    const theme = await import("./theme.ts");
+    const dataset: Record<string, string> = {};
+    const window = { matchMedia: () => ({ matches: false, addEventListener: () => {} }) } as Record<string, unknown>;
+    const document = { documentElement: { dataset } };
+    const localStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    };
+    vi.stubGlobal("window", window);
+    vi.stubGlobal("document", document);
+    vi.stubGlobal("localStorage", localStorage);
+    const location = { search: "?modus=dunkel", pathname: "/", hash: "" };
+    new Function("window", "document", "localStorage", "location", "history", THEME_SCRIPT)(window, document, localStorage, location, {
+      replaceState: () => {},
+    });
+    expect(theme.readMode()).toBe("dunkel");
+    theme.saveMode("hell");
+    expect(theme.readMode()).toBe("hell");
+    expect(dataset.mode).toBe("light");
+  });
+
+  it("eine spätere eigene Wahl gilt vor dem übergebenen Modus, auch beim Gerätewechsel", async () => {
+    vi.resetModules();
+    const theme = await import("./theme.ts");
+    const dataset: Record<string, string> = {};
+    const device: (() => void)[] = [];
+    let full = true;
+    const values: Record<string, string> = {};
+    const window = {
+      matchMedia: () => ({ matches: false, addEventListener: (_: string, f: () => void) => device.push(f), removeEventListener: () => {} }),
+    } as Record<string, unknown>;
+    const document = { documentElement: { dataset } };
+    const localStorage = {
+      getItem: (key: string) => values[key] ?? null,
+      setItem: (key: string, value: string) => {
+        if (full) throw new DOMException("Quota", "QuotaExceededError");
+        values[key] = value;
+      },
+    };
+    vi.stubGlobal("window", window);
+    vi.stubGlobal("document", document);
+    vi.stubGlobal("localStorage", localStorage);
+    new Function("window", "document", "localStorage", "location", "history", THEME_SCRIPT)(
+      window,
+      document,
+      localStorage,
+      { search: "?modus=dunkel", pathname: "/", hash: "" },
+      { replaceState: () => {} },
+    );
+    expect(dataset.mode).toBe("dark");
+    // Der Speicher nimmt wieder an: Die eigene Wahl „Hell“ gilt, auch wenn das Gerät danach wechselt
+    full = false;
+    theme.saveMode("hell");
+    for (const f of device) f();
+    expect(theme.readMode()).toBe("hell");
+    expect(dataset.mode).toBe("light");
   });
 });
 

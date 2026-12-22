@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { kalenderjahrZeitraum } from "@haben/core";
+import { asc, between, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { csv, type CsvValue, money } from "./csv.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
@@ -11,8 +12,9 @@ export async function* orderConfirmationFiles(year: number, problems: string[]):
   const confirmations = await db
     .select({ id: table.id, number: table.number, issueDate: table.issueDate, document: table.document })
     .from(table)
-    .where(eq(table.numberYear, year))
-    .orderBy(asc(table.issueDate), asc(table.numberCounter));
+    // Kalenderjahr des Belegdatums: Beim durchlaufenden Zähler ist der Kreis 0, nicht das Jahr (#3610)
+    .where(between(table.issueDate, kalenderjahrZeitraum(year).von, kalenderjahrZeitraum(year).bis))
+    .orderBy(asc(table.issueDate), asc(table.createdAt));
   if (!confirmations.length) return;
 
   const paths = new Set<string>();

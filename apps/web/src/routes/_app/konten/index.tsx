@@ -138,7 +138,7 @@ type Data = Awaited<ReturnType<typeof getSaldenliste>>;
 type Group = { klasse: string; rows: Row[]; soll: number; haben: number };
 
 function Kennzahlen({ data, until, beginnMonat }: { data: Data; until: string; beginnMonat: number }) {
-  const k = useMemo(() => kontenkennzahlen(data.rows), [data.rows]);
+  const k = useMemo(() => kontenkennzahlen(data.rows, data.umgebuchteUst), [data.rows, data.umgebuchteUst]);
   const posten = postenKacheln({
     kontenrahmen: kontenrahmenDerZeilen(data.rows, data.kontenrahmen),
     vortrag: data.vortrag,

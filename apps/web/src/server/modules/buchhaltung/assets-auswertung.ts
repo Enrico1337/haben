@@ -8,9 +8,9 @@ import { iabHerabsetzungen } from "./iab.ts";
 import type { AfaBuchenStand } from "../../../lib/offene-afa.ts";
 import { listLeasedVehicles, pendingLeasedVehicles, vehicleWithdrawalsForEuer } from "./leased-vehicles.ts";
 
-/** Abschreibungen eines Jahres für die EÜR, aus dem Plan (gebucht oder nicht) */
-export async function depreciationForEuer(year: number, q: Db | Tx = db): Promise<EuerDepreciation> {
-  const assets = await q.select().from(schema.assets);
+/** Abschreibungen eines Jahres für die EÜR, aus dem Plan (gebucht oder nicht); mit `assetIds` nur die dieser Anlagen (EÜR je Betrieb, #484) */
+export async function depreciationForEuer(year: number, q: Db | Tx = db, assetIds?: ReadonlySet<string>): Promise<EuerDepreciation> {
+  const assets = (await q.select().from(schema.assets)).filter((asset) => !assetIds || assetIds.has(asset.id));
   const company = await loadCompany(q);
   const tax = !nutztHandelsplan(company.rechtsform);
   const beginnMonat = company.wirtschaftsjahrBeginn;
@@ -40,12 +40,13 @@ export async function depreciationForEuer(year: number, q: Db | Tx = db): Promis
 
 /**
  * Privatnutzung (beim Fahrrad nur Umsatzsteuer) und entnommene Anlagen eines Jahres für die EÜR, je mit der Umsatzsteuer
- * darauf; die Privatnutzung schon gebuchter Anlagen wie gebucht, damit EÜR und Abgleich zum Journal passen
+ * darauf; die Privatnutzung schon gebuchter Anlagen wie gebucht, damit EÜR und Abgleich zum Journal passen.
+ * Mit `assetIds` nur die dieser Anlagen und ohne gemietete und geleaste Fahrzeuge (EÜR je Betrieb, #484: sie gehören zum Rückfall-Betrieb).
  */
-export async function withdrawalsForEuer(year: number, q: Db | Tx = db): Promise<EuerWithdrawals> {
-  const assets = await q.select().from(schema.assets);
+export async function withdrawalsForEuer(year: number, q: Db | Tx = db, assetIds?: ReadonlySet<string>): Promise<EuerWithdrawals> {
+  const assets = (await q.select().from(schema.assets)).filter((asset) => !assetIds || assetIds.has(asset.id));
   // Gemietete und geleaste Fahrzeuge (#3085) zählen wie ein Firmenwagen im Anlagenverzeichnis
-  const fahrzeuge = await vehicleWithdrawalsForEuer(year, q);
+  const fahrzeuge = assetIds ? { privateKfz: 0, ustEntnahmen: 0 } : await vehicleWithdrawalsForEuer(year, q);
   const result: EuerWithdrawals = { privateKfz: fahrzeuge.privateKfz, anlagenabgang: 0, ustEntnahmen: fahrzeuge.ustEntnahmen };
   const kleinunternehmer = await kleinunternehmerInYear(year, q);
   const gebucht = await bookedPrivateUse(year, q);

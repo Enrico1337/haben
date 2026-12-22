@@ -159,6 +159,7 @@ function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: Contact
   const [contactPersonId, setContactPersonId] = useState(initial.contactPersonId ?? "");
   /** Zahlungskonto (#1887); leer = Standard aus den Firmendaten */
   const [bankverbindungId, setBankverbindungId] = useState(initial.bankverbindungId ?? "");
+  const [factoring, setFactoring] = useState(initial.factoring ?? null);
   /** Offener Dialog „Neuer Kunde“ mit dem vorgetragenen Namen; null = geschlossen */
   const [newContactName, setNewContactName] = useState<string | null>(null);
   /** Offener Dialog „Neuer Artikel“ und die Position, die ihn danach übernimmt */
@@ -184,6 +185,8 @@ function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: Contact
     setContactPersonId,
     bankverbindungId,
     setBankverbindungId,
+    factoring,
+    setFactoring,
     newContactName,
     setNewContactName,
     newArticle,

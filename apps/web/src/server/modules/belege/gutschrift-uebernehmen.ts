@@ -1,21 +1,21 @@
 import { TAX_RATES } from "@haben/core";
-import { and, eq, isNotNull, ne, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
-import { documentNotCancelled } from "../../db/document-cancelled.ts";
-import { db, schema, type Tx } from "../../db/index.ts";
+import { db, schema } from "../../db/index.ts";
 import { loadFile, sniff } from "../../storage.ts";
-import { gutschriftUebernommen } from "./ablegen.ts";
+import { belegeDerDateiAblegen } from "./ablegen.ts";
 import { DocumentError } from "./document-error.ts";
 import type { Document } from "./documents.ts";
 import { aktualisiereAusBeleg, einliefernAusBeleg, wiederOeffnen, type OutgoingRow } from "./inbox-ausgang.ts";
 import { supplierSuggestion, type SupplierSuggestion } from "./lieferantenvorschlag.ts";
 import { contactIdByName } from "./own-invoice.ts";
-import { inVorlageLautKi } from "./vorlagegrundlage.ts";
+import { rechnungZurDatei } from "./rechnung-zur-datei.ts";
+import { GUTSCHRIFT_GRUND, inVorlageLautKi } from "./vorlagegrundlage.ts";
 
 /*
  * Erhaltene Gutschrift aus einem Beleg übernehmen (#2584): Die Datei liegt schon in Haben; sie wird als wartende
  * Ausgangsrechnung eingeliefert, ohne zweiten Upload, und das Formular „Zu übernehmen“ füllt sich aus der Auslesung.
- * Gebucht wird erst dort nach der Prüfung; danach gilt der Beleg als abgelegt (ablegen.ts, gutschriftUebernommen).
+ * Gebucht wird erst dort nach der Prüfung; danach gilt der Beleg als abgelegt (rechnung-uebernommen.ts).
  */
 
 const RATES = new Set<number>(TAX_RATES);
@@ -52,37 +52,20 @@ export async function einliefernGutschrift(actor: string, documentId: string): P
   const sender = aussteller || doc.filename;
   const { row } = await einliefernAusBeleg(actor, { bytes, filename: doc.filename }, { sender, angaben });
   if (row.status === "uebernommen") {
-    await withActor(actor, (tx) => gutschriftUebernommen(tx, doc.sha256));
-    return { schonUebernommen: true, invoiceId: row.invoiceId };
+    // Nach dem Storno legte ein weiterer Klick den Beleg nur wieder ab und führte zur stornierten Rechnung (#3543)
+    const { rechnungId, rechnungStorniert } = await rechnungZurDatei(doc.sha256);
+    if (rechnungStorniert)
+      throw new DocumentError(
+        "Die Rechnung aus dieser Datei ist storniert, ihre Nummer bleibt vergeben. Unter „Ausgangsrechnung hochladen“ nimmt Haben die Datei nur mit einer anderen Nummer noch einmal an.",
+      );
+    await withActor(actor, (tx) => belegeDerDateiAblegen(tx, doc.sha256, GUTSCHRIFT_GRUND));
+    // Der Eintrag kennt nur seine eigene Übernahme; nach Storno und neuer Übernahme gilt eine andere Rechnung
+    return { schonUebernommen: true, invoiceId: rechnungId ?? row.invoiceId };
   }
   if (row.status === "verworfen") await wiederOeffnen(actor, row.id);
   // Wartet die Datei schon, gilt der jetzige Stand: Die Auslesung oder die Zuordnung zum Kunden kann sich geändert haben
   if (row.status === "offen" || row.status === "verworfen") await aktualisiereAusBeleg(actor, row.id, { sender, angaben });
   return { postfach: row.id };
-}
-
-/**
- * Nach dem Übernehmen einer eingelieferten Beleg-Gutschrift: Der Beleg wird abgelegt. Nur für Dateien, die aus einem Beleg
- * kamen (`herkunft: "beleg"`); eine Rechnung aus Postfach oder API lässt gleichnamige Belege unberührt.
- */
-export async function alsGutschriftUebernommen(tx: Tx, outgoingId: string): Promise<void> {
-  const [row] = await tx
-    .select({ sha256: schema.inboxOutgoing.sha256, herkunft: schema.inboxOutgoing.herkunft })
-    .from(schema.inboxOutgoing)
-    .where(eq(schema.inboxOutgoing.id, outgoingId));
-  if (row?.herkunft !== "beleg") return;
-  // Wurde der Beleg inzwischen als Ausgabe gebucht, entstünde dieselbe Datei zweimal (Beleg und Erlös): Die Übernahme
-  // scheitert dann in ihrer Transaktion, statt still eine zweite Buchung zu lassen. Der Filter fragt direkt nach dem
-  // gebuchten Beleg: Dieselbe Datei kann mehrfach vorliegen, und eine beliebige Zeile wäre die falsche Antwort. Ein
-  // stornierter Beleg bleibt gebucht und gesperrt, gilt aber nicht mehr (#237): Er blockiert die Übernahme nicht.
-  const [beleg] = await tx
-    .select({ id: schema.documents.id })
-    .from(schema.documents)
-    .where(and(eq(schema.documents.sha256, row.sha256), or(ne(schema.documents.status, "neu"), isNotNull(schema.documents.lockedAt)), documentNotCancelled()))
-    .limit(1);
-  if (beleg)
-    throw new DocumentError("Der Beleg wurde inzwischen gebucht; die Gutschrift lässt sich nicht als Ausgangsrechnung übernehmen. Storniere den Beleg zuerst.");
-  await gutschriftUebernommen(tx, row.sha256);
 }
 
 /**

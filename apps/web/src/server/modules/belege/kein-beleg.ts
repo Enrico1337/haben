@@ -1,7 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { parseIso } from "../../../lib/date-input.ts";
 import { db, schema } from "../../db/index.ts";
 import { KEIN_BELEG_HINWEIS, type ExtractedFields } from "./extraction-schema.ts";
+import { type RechnungZurDatei, rechnungZurDatei } from "./rechnung-zur-datei.ts";
 
 /** Status der KI-Auslesung, deren Antwort zählt: nur die fertige, mit `auchLaufend` auch wartende, laufende und gescheiterte */
 const auslesungZaehlt = (d: typeof schema.documents, auchLaufend: boolean) =>
@@ -26,8 +27,11 @@ export async function keinBelegLautKi(id: string, auchLaufend = false): Promise<
   return zeile?.keinBeleg ?? false;
 }
 
-/** Detailseite: kein Beleg laut KI (wie `keinBelegLautKi`, ohne laufende Auslesung), erhaltene Gutschrift (#2584) und die Rechnung zur Datei */
-export async function belegErkennung(id: string): Promise<{ keinBeleg: boolean; gutschrift: boolean; rechnungId: string | null }> {
+/**
+ * Detailseite: kein Beleg laut KI (wie `keinBelegLautKi`, ohne laufende Auslesung), erhaltene Gutschrift (#2584) und die
+ * Rechnung zur Datei, auch eine stornierte (dann lässt sich das Ablegen zurücknehmen, #3543)
+ */
+export async function belegErkennung(id: string): Promise<{ keinBeleg: boolean; gutschrift: boolean } & RechnungZurDatei> {
   const [zeile] = await db
     .select({
       keinBeleg: keinBelegSql(schema.documents),
@@ -36,14 +40,8 @@ export async function belegErkennung(id: string): Promise<{ keinBeleg: boolean; 
     })
     .from(schema.documents)
     .where(eq(schema.documents.id, id));
-  const [rechnung] = zeile
-    ? await db
-        .select({ id: schema.invoices.id })
-        .from(schema.invoices)
-        .where(and(eq(schema.invoices.pdfSha256, zeile.sha256), eq(schema.invoices.status, "final")))
-        .limit(1)
-    : [];
-  return { keinBeleg: zeile?.keinBeleg ?? false, gutschrift: zeile?.gutschrift ?? false, rechnungId: rechnung?.id ?? null };
+  if (!zeile) return { keinBeleg: false, gutschrift: false, rechnungId: null, rechnungStorniert: false };
+  return { keinBeleg: zeile.keinBeleg, gutschrift: zeile.gutschrift, ...(await rechnungZurDatei(zeile.sha256)) };
 }
 
 /**

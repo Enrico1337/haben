@@ -3,6 +3,7 @@ import { type SettingsArea, settingsAreas } from "./settings-areas.ts";
 import { ACCENT_PATTERN, gewinnermittlungImJahr, isKapitalgesellschaft, inkOnAccent, needsEdgeOnNav, type Gewinnermittlungsbeginn } from "@haben/core";
 import type { IconName } from "../components/Icon.tsx";
 import { STEUERBERATUNG_START } from "./rollen.ts";
+import { withMode, type ModeId } from "./theme.ts";
 
 /** Bedingungen, unter denen ein Menüpunkt der Hauptnavigation erscheint */
 export interface NavBedingung {
@@ -217,15 +218,20 @@ export interface SichtbareSeite {
 
 export const vomBetreiber = (seite: EigeneSeiteNav) => seite.id.startsWith("betreiber-");
 
-export type EigeneSeiteNav = Pick<CustomPage, "id" | "name" | "url" | "position" | "openMode">;
+/** `passesMode`: Link des Betreibers mit `mode = true`, er trägt den gewählten Modus in der Adresse (#3394) */
+export type EigeneSeiteNav = Pick<CustomPage, "id" | "name" | "url" | "position" | "openMode"> & { passesMode?: true };
 
-/** Gemeinsames Ziel für Menü, Einstellungen und Schnellsuche. Menü und Suche zeigen dazu ein Symbol (#3242). */
-export function eigeneSeiteZiel(seite: EigeneSeiteNav) {
+/**
+ * Gemeinsames Ziel für Menü, Einstellungen und Schnellsuche. Menü und Suche zeigen dazu ein Symbol (#3242). Mit
+ * `passesMode` hängt ein Link des Betreibers den Modus an; ohne Wahl (`null`, Server-HTML) bleibt die Adresse nackt (#3394).
+ */
+export function eigeneSeiteZiel(seite: EigeneSeiteNav, modus: ModeId | null) {
+  const url = seite.passesMode && modus ? withMode(seite.url, modus) : seite.url;
   switch (seite.openMode) {
     case "new_tab":
-      return { to: seite.url, externalTarget: "_blank", icon: "external" } as const;
+      return { to: url, externalTarget: "_blank", icon: "external" } as const;
     case "same_tab":
-      return { to: seite.url, externalTarget: "_self", icon: "link" } as const;
+      return { to: url, externalTarget: "_self", icon: "link" } as const;
     case "frame":
       return { to: "/seiten/$id", params: { id: seite.id }, icon: "embed" } as const;
   }
@@ -241,7 +247,8 @@ export function sichtbareNavSeiten({
   ausgeblendet,
   eigeneSeiten,
   oidcOnly = false,
-}: NavKontext & { inhaber: boolean; eigeneSeiten: readonly EigeneSeiteNav[]; oidcOnly?: boolean }): SichtbareSeite[] {
+  modus,
+}: NavKontext & { inhaber: boolean; eigeneSeiten: readonly EigeneSeiteNav[]; oidcOnly?: boolean; modus: ModeId | null }): SichtbareSeite[] {
   const gruppen = inhaber ? NAV_GROUPS : STEUERBERATUNG_NAV;
   const seiten: SichtbareSeite[] = [
     {
@@ -260,7 +267,7 @@ export function sichtbareNavSeiten({
     }
   }
   for (const seite of eigeneSeiten) {
-    if (inhaber || vomBetreiber(seite)) seiten.push({ key: `seite-${seite.id}`, label: seite.name, group: "Eigene Seiten", ...eigeneSeiteZiel(seite) });
+    if (inhaber || vomBetreiber(seite)) seiten.push({ key: `seite-${seite.id}`, label: seite.name, group: "Eigene Seiten", ...eigeneSeiteZiel(seite, modus) });
   }
   if (inhaber) {
     seiten.push({

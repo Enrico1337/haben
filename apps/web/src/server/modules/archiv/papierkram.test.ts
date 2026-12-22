@@ -100,6 +100,74 @@ describe.skipIf(!testDatabaseUrl)("Papierkram-Umzug: Zugang, Kontakte und Rechnu
     });
   });
 
+  it("trennt Jahres-ZIP und API-Abruf und lässt Kontakte, Angebote und Bankumsätze vollständig", async () => {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', ${ACTOR}, true)`;
+      const [zip] = await tx`insert into lexoffice_imports (source, status, progress) values ('papierkram-export', 'fertig', '{}') returning id`;
+      await tx`insert into lexoffice_vouchers (import_id, source, lexoffice_id, type, direction, number, date, status, net, tax, gross, taxes, categories, raw)
+        values (${zip!.id}, 'papierkram-export', 'papierkram-export/invoice/2024-1', 'invoice', 'einnahme', '2024-1',
+        '2024-12-31', 'open', 10000, 1900, 11900, '[]', '[]', '{}')`;
+    });
+    const fetch = mockPapierkram(false, "RE-PK-1", true);
+    await papierkram.savePapierkramKey(ACTOR, login, fetch);
+    await papierkram.startPapierkramImport(ACTOR, { wait: true, fetch, belegeAbJahr: 2025 });
+    expect(await papierkram.latestPapierkramImport()).toMatchObject({ status: "fertig", progress: { papierkramAbruf: { belegeAbJahr: 2025 } } });
+    const requests = fetch.mock.calls.map(([url]) => new URL(String(url)));
+    expect(requests.filter((url) => url.searchParams.has("document_date_range_start")).map((url) => url.pathname)).toEqual([
+      "/api/v1/income/invoices",
+      "/api/v1/expense/vouchers",
+    ]);
+    expect(requests.filter((url) => url.searchParams.get("document_date_range_start") === "2025-01-01")).toHaveLength(2);
+    expect(requests.map((url) => url.pathname)).toEqual(
+      expect.arrayContaining(["/api/v1/contact/companies", "/api/v1/contact/companies/11/persons", "/api/v1/income/estimates", "/api/v1/banking/transactions"]),
+    );
+    const { reconciliation } = await import("./umzug-abgleich.ts");
+    const { years } = await reconciliation();
+    expect(years.find(({ year }) => year === 2024)).toMatchObject({ belegzahl: 1, einnahmen: { gross: 11900 } });
+    expect(years.find(({ year }) => year === 2025)).toMatchObject({ belegzahl: 2, einnahmen: { gross: 11900 } });
+    for (const year of years) {
+      expect(year.checks.map((check) => check.label)).not.toContain("Papierkram-Importwege abgeglichen");
+    }
+  });
+
+  it("speichert die erste Restmenge im laufenden Abruf und meldet das 429-Kontingent auch bei null", async () => {
+    const apiFetch = mockPapierkram();
+    const requested = deferred();
+    const allowed = deferred();
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/v1/contact/companies/11/persons") {
+        requested.resolve();
+        await allowed.promise;
+      }
+      if (path === "/api/v1/income/invoices/41/pdf") {
+        return new Response(null, { status: 429, headers: { "X-Remaining-Quota": "0" } });
+      }
+      const response = await apiFetch(input, init);
+      if (path === "/api/v1/contact/companies") response.headers.set("X-Remaining-Quota", "12");
+      return response;
+    });
+    await papierkram.savePapierkramKey(ACTOR, login, fetch);
+    const job = papierkram.startPapierkramImport(ACTOR, { wait: true, fetch, belegeAbJahr: 2025 });
+    try {
+      await Promise.race([
+        requested.promise,
+        job.then(() => {
+          throw new Error("Ansprechpartner wurden nicht abgerufen");
+        }),
+      ]);
+      expect(await papierkram.latestPapierkramImport()).toMatchObject({ status: "laeuft", progress: { papierkramAbruf: { remainingQuota: 12 } } });
+    } finally {
+      allowed.resolve();
+      await job;
+    }
+    expect(await papierkram.latestPapierkramImport()).toMatchObject({
+      status: "fehler",
+      error: expect.stringContaining("API-Restkontingent: 0"),
+      progress: { papierkramAbruf: { belegeAbJahr: 2025, remainingQuota: 0 } },
+    });
+  });
+
   it("holt ein zunächst fehlendes Rechnungs-PDF am selben Archivbeleg nach", async () => {
     const missing = mockPapierkram(true);
     await papierkram.savePapierkramKey(ACTOR, login, missing);

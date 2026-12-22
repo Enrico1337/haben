@@ -6,6 +6,7 @@ import {
   emailText,
   evatrPruefbar,
   formatiereUstId,
+  gespeicherteKontaktVorgabe,
   type KommunikationEintrag,
   kontaktwege,
   parseEuro,
@@ -233,8 +234,8 @@ export function kommunikationStand(liste: readonly KommunikationEintrag[]): stri
   return JSON.stringify(liste.filter((e) => e.wert.trim() !== "").map(({ art, zweck, wert }) => [art, zweck, wert.trim()]));
 }
 
-/** Die Felder zu Beginn: der gespeicherte Kontakt oder, beim Anlegen, die Vorgaben aus prefill */
-function initialValues(contact: Contact | null, prefill: Partial<ContactInput> | undefined): ContactInput {
+/** Die Felder zu Beginn: der gespeicherte Kontakt (eine gesperrte Umsatzsteuer-Vorgabe als keine, #2512) oder, beim Anlegen, prefill */
+export function initialValues(contact: Contact | null, prefill: Partial<ContactInput> | undefined): ContactInput {
   if (!contact) return { ...EMPTY, ...prefill };
   return {
     ...EMPTY,
@@ -242,6 +243,7 @@ function initialValues(contact: Contact | null, prefill: Partial<ContactInput> |
     kundennummer: contact.kundennummer ?? "",
     lieferantennummer: contact.lieferantennummer ?? "",
     defaultFormat: contact.defaultFormat,
+    taxTreatment: gespeicherteKontaktVorgabe(contact.taxTreatment),
   };
 }
 

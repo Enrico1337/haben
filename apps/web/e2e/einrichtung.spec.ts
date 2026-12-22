@@ -497,6 +497,50 @@ test("„Weiß ich noch nicht“ nach „Ja“ oder „Nein“ speichert und lä
   await expect(menue().getByRole("link", { name: "Lastschriften", exact: true })).toBeVisible();
 });
 
+test("Meldungen gibt die Steuerberatung ab: Übersicht ohne ELSTER-Hinweise, dieselbe Auswahl in der Einrichtung (#3248)", async () => {
+  const eric = page.getByText(/^Senden ist noch nicht eingerichtet/);
+  const zeile = page.getByText(/^ELSTER-Zertifikat: /);
+  await gehe(page, "/");
+  await expect(eric).toBeVisible();
+  await expect(zeile).toHaveText("ELSTER-Zertifikat: nicht hinterlegt");
+
+  await gehe(page, "/einstellungen?bereich=elster");
+  const karte = page.getByRole("region", { name: "Wer gibt die Meldungen ab?" });
+  await expect(karte.getByRole("radio", { name: "Ich gebe die Meldungen selbst über Haben ab" })).toBeChecked();
+  await karte.getByRole("radio", { name: "Meldungen gibt die Steuerberatung ab" }).check();
+  await expect(karte.getByText("Die ELSTER-Hinweise sind in der Übersicht ausgeblendet.")).toBeVisible();
+  await page.reload();
+  await expect(karte.getByRole("radio", { name: "Meldungen gibt die Steuerberatung ab" })).toBeChecked();
+
+  // Voranmeldung und Fristen bleiben, nur die Hinweise zu ERiC und Zertifikat fehlen
+  await gehe(page, "/");
+  await expect(page.getByRole("heading", { name: "Letzte Voranmeldungen" })).toBeVisible();
+  await expect(eric).toHaveCount(0);
+  await expect(page.getByText("ELSTER-Zertifikat hinterlegen")).toHaveCount(0);
+  await expect(zeile).toHaveCount(0);
+
+  // Dieselbe Auswahl steht unter Bereiche als Funktion und in der Einrichtung bei der Steuerberatung
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  await expect(page.getByRole("checkbox", { name: "ELSTER-Hinweise in der Übersicht" })).not.toBeChecked();
+  await page.getByRole("link", { name: "Fragen erneut durchgehen" }).click();
+  await page.waitForURL("**/einrichtung");
+  await expect(frage("Arbeitest du mit einer Steuerberatung?").getByRole("radio", { name: "Ja" })).toBeChecked();
+  await expect(frage("Wer gibt die Meldungen ab?").getByRole("radio", { name: "Meldungen gibt die Steuerberatung ab" })).toBeChecked();
+  // Ohne Steuerberatung fehlt die Frage, und die Auswahl wird zurückgenommen
+  await antworten(frage("Arbeitest du mit einer Steuerberatung?"), "Nein");
+  await expect(frage("Wer gibt die Meldungen ab?")).toHaveCount(0);
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(frage("Wer gibt die Meldungen ab?")).toHaveCount(0);
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(frage("Wer gibt die Meldungen ab?")).toHaveCount(0);
+  await page.getByRole("button", { name: "Fertig" }).click();
+  await expect(page).toHaveURL(/\/einstellungen\?bereich=bereiche$/);
+  await expect(page.getByRole("checkbox", { name: "ELSTER-Hinweise in der Übersicht" })).toBeChecked();
+  await gehe(page, "/");
+  await expect(eric).toBeVisible();
+  await expect(zeile).toHaveText("ELSTER-Zertifikat: nicht hinterlegt");
+});
+
 test("Regelbesteuerung ab: in den Firmendaten beim Ausschalten vorgeschlagen, in den Fragen verschiebbar (#2772)", async () => {
   const jahr = new Date().getFullYear();
   const firma = page.getByRole("form", { name: "Firmendaten" });

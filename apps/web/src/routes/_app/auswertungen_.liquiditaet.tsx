@@ -26,14 +26,16 @@ import styles from "../../styles/auswertungen.css?url";
 
 /*
  * Liquiditätsvorschau (#1381): Kontostand heute und was bis zum Ende des Horizonts kommt und geht, als Kurve und als Tabelle
- * je Woche bzw. Monat. Horizont, überfällige Forderungen und der aufgeklappte Zeitraum stehen in der Adresse, damit die
- * Ansicht als Link weitergegeben werden kann.
+ * je Woche bzw. Monat. Horizont, überfällige Forderungen, Skonto-Termin und der aufgeklappte Zeitraum stehen in der
+ * Adresse, damit die Ansicht als Link weitergegeben werden kann.
  */
 
 const search = z.object({
   horizont: z.optional(z.enum(HORIZONT_KEYS)),
   /** false: überfällige Forderungen nicht einrechnen */
   ueberfaellige: z.optional(z.boolean()),
+  /** true: Verbindlichkeiten zum Skonto-Termin (#2538); ab Werk aus, steht nur eingeschaltet in der Adresse */
+  skonto: z.optional(z.boolean()),
   /** Erster Tag des aufgeklappten Zeitraums */
   zeitraum: z.optional(z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/))),
 });
@@ -41,8 +43,9 @@ type Suche = z.infer<typeof search>;
 
 export const Route = createFileRoute("/_app/auswertungen_/liquiditaet")({
   validateSearch: search,
-  loaderDeps: ({ search: { horizont, ueberfaellige } }) => ({ horizont, ueberfaellige }),
-  loader: ({ deps }) => getLiquiditaet({ data: { horizont: deps.horizont ?? STANDARD_HORIZONT, ueberfaellige: deps.ueberfaellige ?? true } }),
+  loaderDeps: ({ search: { horizont, ueberfaellige, skonto } }) => ({ horizont, ueberfaellige, skonto }),
+  loader: ({ deps }) =>
+    getLiquiditaet({ data: { horizont: deps.horizont ?? STANDARD_HORIZONT, ueberfaellige: deps.ueberfaellige ?? true, skonto: deps.skonto ?? false } }),
   head: () => ({ meta: [{ title: tabTitel("Liquiditätsvorschau") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: LiquiditaetPage,
 });
@@ -54,6 +57,7 @@ function LiquiditaetPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const horizont = suche.horizont ?? STANDARD_HORIZONT;
   const ueberfaellige = suche.ueberfaellige ?? true;
+  const skonto = suche.skonto ?? false;
   const neu = (s: Partial<Suche>) => navigate({ search: { ...suche, zeitraum: undefined, ...s } });
 
   return (
@@ -81,6 +85,10 @@ function LiquiditaetPage() {
             <input type="checkbox" checked={ueberfaellige} onChange={(e) => neu({ ueberfaellige: e.target.checked ? undefined : false })} />
             Überfällige Forderungen einrechnen
           </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={skonto} onChange={(e) => neu({ skonto: e.target.checked ? true : undefined })} />
+            Verbindlichkeiten zum Skonto-Termin
+          </label>
         </div>
       </div>
 
@@ -103,17 +111,17 @@ function LiquiditaetPage() {
       <section className="card" aria-labelledby="liq-verlauf-titel">
         <h2 id="liq-verlauf-titel">Verlauf</h2>
         <p className="small muted">
-          Eigene Vorschau aus Kontoständen, offenen Posten, Dauerbelegen, wiederkehrenden Rechnungen, Umsatzsteuer, Vorauszahlungen, Darlehensraten und Löhnen
-          samt Lohnsteuer und Beiträgen; sie bucht nichts. Sicherheit: fest heißt Betrag und Termin stehen, erwartet heißt der Betrag kommt aus Rechnung,
-          Voranmeldung, Vorlage, Abrechnung oder letzter Zahlung, ob und wann er fließt, ist offen, geschätzt heißt Haben hat ihn gerechnet. Ein Zeitraum öffnet
-          seine Posten.
+          Eigene Vorschau aus Kontoständen, offenen Posten, Abschlägen aus Zahlungsplänen, Dauerbelegen, wiederkehrenden Rechnungen, Umsatzsteuer,
+          Vorauszahlungen, Nachzahlungen der Vorjahre, Darlehensraten und Löhnen samt Lohnsteuer und Beiträgen; sie bucht nichts. Sicherheit: fest heißt Betrag
+          und Termin stehen, erwartet heißt der Betrag kommt aus Rechnung, Voranmeldung, Vorlage, Abrechnung oder letzter Zahlung, ob und wann er fließt, ist
+          offen, geschätzt heißt Haben hat ihn gerechnet. Ein Zeitraum öffnet seine Posten.
         </p>
         <LiquiditaetVerlauf vorschau={vorschau} offen={suche.zeitraum} rolle={user.role} />
       </section>
 
       {/* Neu je Ansicht: Die Meldung nach dem Speichern gilt für den Horizont, in dem gespeichert wurde */}
       <MindestbestandKarte
-        key={`${horizont}:${ueberfaellige}`}
+        key={`${horizont}:${ueberfaellige}:${skonto}`}
         mindestbestand={mindestbestand}
         vorschau={konten.bekannt ? vorschau : null}
         aendern={darf(user.role, "inhaber")}
@@ -185,7 +193,8 @@ function Hinweise({ konten, weitere, rolle }: { konten: Kontostaende; weitere: s
   const alt = konten.konten.filter((k) => k.alt && k.datum);
   const offen = konten.konten.reduce((s, k) => s + k.offeneUmsaetze, 0);
   const hinweise = [
-    ...ohne.map((k) => `Für ${k.name} kennt Haben keinen Kontostand; er fehlt im Startwert.`),
+    // Eine Rücklage zählt nie zum Startwert, ohne Stand fehlt sie in der Kennzahl Rücklage
+    ...ohne.map((k) => `Für ${k.name} kennt Haben keinen Kontostand; er fehlt ${k.zweck === "ruecklage" ? "in der Rücklage" : "im Startwert"}.`),
     ...alt.map((k) => `Der Kontostand von ${k.name} ist vom ${formatDate(k.datum!)}.`),
     // Ohne Anfangsbestand fehlt, was vor dem ersten Umsatz schon beim Dienstleister lag (#2503)
     ...konten.konten

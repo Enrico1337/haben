@@ -129,6 +129,8 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: bunx checks pr
       - run: bun run typecheck
+      # Gegenprobe, solange bun check neu ist: tsc muss zum selben Ergebnis kommen
+      - run: bun run typecheck:tsc
       # Ausgabe von /api/metrics mit dem Parser von Prometheus selbst (#1858)
       - run: bun scripts/metriken/beispiel.ts | docker run --rm -i --entrypoint promtool prom/prometheus:v3.5.0 check metrics
       # Alarmregeln für dieselben Metriken mit ihren Unit-Tests (#1871)

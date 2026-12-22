@@ -2,7 +2,7 @@ import { DARLEHEN_KONTEN } from "./darlehen.ts";
 import { KAPG_STEUER_KONTEN } from "./koerperschaft.ts";
 import { ACCOUNT_NAMES } from "./kontennamen.ts";
 import { ACCOUNTS, type Kontenrahmen } from "./kontenplan.ts";
-import { STEUER_KONTEN } from "./steuerzahlung.ts";
+import { nichtAbziehbareNebenleistungen, STEUER_KONTEN } from "./steuerzahlung.ts";
 
 /*
  * Kontoart eines Buchungskontos aus einem Altprogramm, das je Position die Kontonummer nennt (sevDesk, #472): ob die
@@ -16,7 +16,10 @@ import { STEUER_KONTEN } from "./steuerzahlung.ts";
  * - darlehen: Aufnahme und Tilgung, auch eines gewährten Darlehens (Forderung: SKR03 1550, 1551, 1555; SKR04 1360,
  *   1361, 1365); die Zinsen stehen auf eigenen Konten und bleiben Ausgabe bzw. Einnahme.
  * - kapital, gesellschafter, ertragsteuern: Gezeichnetes Kapital, Verbindlichkeiten gegenüber Gesellschaftern,
- *   Körperschaftsteuer, Solidaritätszuschlag und Gewerbesteuer (GmbH und UG).
+ *   Körperschaftsteuer, Solidaritätszuschlag und Gewerbesteuer (GmbH und UG). Zu den Ertragsteuern auch die nicht
+ *   abziehbaren Nebenleistungen zu Steuern (Zinsen nach §§ 233a bis 237 AO, Verspätungszuschläge; SKR03 2102, 2104, 2105,
+ *   2108, 4397; SKR04 7302, 7304, 7306, 7308, 6437): keine Betriebsausgabe (§ 4 Abs. 5b, § 12 Nr. 3 EStG, § 10 Nr. 2
+ *   KStG). Die abziehbaren (zur Umsatzsteuer) bleiben Ausgabe.
  * - umsatzsteuer: Umsatzsteuer-Vorauszahlungen (SKR03 1780, SKR04 3820) und Umsatzsteuer aus Vorjahren (SKR03 1790, 1791;
  *   SKR04 3841, 3845), wie die EÜR von Haben sie einordnet (journal-euer.ts); Zahllast wie Erstattung.
  * - sondervorauszahlung: bei Dauerfristverlängerung (SKR03 1781, SKR04 3830); getrennt, weil der Bankabgleich sie auf ihr
@@ -49,6 +52,7 @@ function accountKinds(kr: Kontenrahmen): Map<string, LegacyAccountKind> {
   const steuer = KAPG_STEUER_KONTEN[kr];
   for (const account of [...steuer.kst, ...steuer.kstVorjahre, ...steuer.soli, ...steuer.soliWeitere, ...steuer.gewst, ...steuer.gewstVorjahre])
     out.set(account, "ertragsteuern");
+  for (const account of nichtAbziehbareNebenleistungen(kr)) out.set(account, "ertragsteuern");
   for (const account of [a.ustVorauszahlung, STEUER_KONTEN[kr].ustVorjahr, STEUER_KONTEN[kr].ustFruehereJahre]) out.set(account, "umsatzsteuer");
   out.set(a.sondervorauszahlung, "sondervorauszahlung");
   return out;
@@ -63,17 +67,16 @@ export function legacyAccountKind(kr: Kontenrahmen, account: string): LegacyAcco
 
 /**
  * Kontoart aus allen gespeicherten Antworten des Kontostamms zu einem Konto (skr03 nach SKR03, skr04 nach SKR04). Jede
- * genannte Nummer muss dieselbe Art ergeben; ohne Nummer oder bei Widerspruch null, die Position bleibt Einnahme bzw. Ausgabe.
+ * genannte Nummer muss dieselbe Art ergeben; eine Antwort ohne Nummer zählt nicht. Ohne jede Nummer oder bei Widerspruch
+ * null, die Position bleibt Einnahme bzw. Ausgabe.
  */
 export function legacyAccountKindOf(answers: readonly { skr03?: string | null; skr04?: string | null }[]): LegacyAccountKind | null {
   const kinds = new Set<LegacyAccountKind | null>();
   for (const answer of answers) {
-    const numbers = (["SKR03", "SKR04"] as const).flatMap((kr) => {
+    for (const kr of ["SKR03", "SKR04"] as const) {
       const value = (kr === "SKR03" ? answer.skr03 : answer.skr04)?.trim() ?? "";
-      return value === "" ? [] : [legacyAccountKind(kr, value)];
-    });
-    if (numbers.length === 0) return null;
-    for (const kind of numbers) kinds.add(kind);
+      if (value !== "") kinds.add(legacyAccountKind(kr, value));
+    }
   }
   return kinds.size === 1 ? [...kinds][0]! : null;
 }

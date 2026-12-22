@@ -1,6 +1,6 @@
 import { tabTitel } from "../../lib/tab-titel.ts";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod/mini";
 import { TransactionStatus } from "../../components/BankStatus.tsx";
 import { UmsatzBetrag, useGebuehrZeilen } from "../../components/BankGebuehr.tsx";
@@ -8,10 +8,10 @@ import { formatDate } from "../../lib/format.ts";
 import { getBankOverview } from "../../server/functions/bank.ts";
 import { BANK_WECHSEL_GRUPPE } from "../../lib/tastenkuerzel.ts";
 import { useTastenkuerzel } from "../../lib/use-tastenkuerzel.ts";
-import { BestaetigenLeiste, useBestaetigen, useLeertasteMarkiert, VorschlagText, ZeilenMarkierung } from "../../components/BankBestaetigen.tsx";
+import { ListenKopf, useBestaetigen, useLeertasteMarkiert, VorschlagText, ZeilenMarkierung } from "../../components/BankBestaetigen.tsx";
 import { BankSortierKopf } from "../../components/BankSortierKopf.tsx";
 import { type Data, nextOpenAfter, umsatzGrenzeText } from "./-bank-daten.ts";
-import { Fortschritt, LeereListe } from "./-bank-fortschritt.tsx";
+import { Fortschritt, LeereListe, useNaechsterOffener } from "./-bank-fortschritt.tsx";
 import { AllocationPanel } from "./-bank-zuordnung.tsx";
 import { useFintsZustand } from "../../components/FintsAbruf.tsx";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
@@ -25,8 +25,8 @@ import { amazonSpEingerichtetFn } from "../../server/functions/amazon.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../lib/use-neu-aus-adresse.ts";
 import bankStyles from "../../styles/bank.css?url";
-import { AbrufStand, type KontoAbruf, KontoHinweis, useKontoAbruf, verbindungsZiel } from "./-bank-abruf.tsx";
-import { Kartenleiste, kartenAktionen, type VonHandAktion } from "./-bank-kartenleiste.tsx";
+import { KontoHinweis, useKontoAbruf, verbindungsZiel } from "./-bank-abruf.tsx";
+import { KontenKacheln, KontoAktionen, kartenAktionen } from "./-bank-kartenleiste.tsx";
 import { useVonHand } from "./-bank-von-hand.tsx";
 
 const searchSchema = z.object({
@@ -177,6 +177,7 @@ function BankPage() {
           <div className="eyebrow">{menueGruppe("/bank")}</div>
           <h1>Bank</h1>
         </div>
+        {data.accounts.length > 0 && <KontoAktionen karte={karte} abruf={abruf} punkte={aktionen(karte ?? "alle")} />}
       </div>
       {datei.zielFeld}
 
@@ -196,7 +197,7 @@ function BankPage() {
         </>
       ) : (
         <>
-          <Kartenleiste data={data} filter={filter} aktionen={aktionen} />
+          <KontenKacheln data={data} filter={filter} />
           <KontoHinweis
             karte={karte}
             alle={data.allAccounts ? data.karten.karten : null}
@@ -207,17 +208,7 @@ function BankPage() {
           />
           {bereich}
 
-          <UmsatzListe
-            data={data}
-            search={search}
-            abruf={abruf}
-            dateiFuer={datei.oeffnenFuer}
-            vonHand={vonHand}
-            karte={karte}
-            hatVerbindungen={hatVerbindungen}
-            gebuehrZeilen={{ zeilen, sichtbar }}
-            bestaetigen={bestaetigen}
-          />
+          <UmsatzListe data={data} search={search} zeilen={zeilen} sichtbar={sichtbar} bestaetigen={bestaetigen} />
         </>
       )}
 
@@ -235,31 +226,6 @@ function BankPage() {
   );
 }
 
-/**
- * Breit füllen Liste und Zuordnung den Rest des Fensters unter Kontenleiste und Hinweisen, damit die Seite nicht rollt,
- * sondern nur die Liste und die Zuordnung, je für sich (bank.css, `.bank-grid`). Die Höhe darüber ändert sich mit
- * Hinweisen und Fenstergröße, deshalb gemessen statt fest; ohne Messung (Server, erstes Zeichnen) gilt die volle Fensterhöhe.
- */
-function useRestHoehe(ref: RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const messen = () => {
-      const unten = Number.parseFloat(getComputedStyle(el.closest(".main") ?? el).paddingBottom) || 0;
-      const oben = el.getBoundingClientRect().top + window.scrollY;
-      el.style.setProperty("--bank-rest", `${Math.max(320, Math.floor(window.innerHeight - oben - unten))}px`);
-    };
-    messen();
-    const beobachter = new ResizeObserver(messen);
-    beobachter.observe(document.body);
-    window.addEventListener("resize", messen);
-    return () => {
-      beobachter.disconnect();
-      window.removeEventListener("resize", messen);
-    };
-  }, [ref]);
-}
-
 function zuordnungsOptionen(data: Data) {
   const { directKinds, steuerarten, steuerPosten, loans, loanParts, kategorien, kleinunternehmer, ownAccounts, gemeldeteMonate, gemeldeteUstJahre } = data;
   return {
@@ -271,53 +237,49 @@ function zuordnungsOptionen(data: Data) {
   };
 }
 
-/** Umsätze links mit Filter, Suche und Stand des Abrufs, Zuordnung rechts */
+/** Bis 1100px steht das Panel unter der Liste: Eine Auswahl rollt zu ihm, sobald seine Angaben da sind */
+function useZumPanel(selectedId: string | undefined) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!gewaehlt || gewaehlt !== selectedId) return;
+    setGewaehlt(null);
+    if (!window.matchMedia("(max-width: 1100px)").matches) return;
+    const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panel.current?.scrollIntoView({ block: "start", behavior: ruhig ? "instant" : "smooth" });
+  }, [gewaehlt, selectedId]);
+  return { panel, setGewaehlt };
+}
+
+type Zeilen = ReturnType<typeof useGebuehrZeilen<Data["transactions"][number]>>;
+
+/** Umsätze links, der gewählte mit seiner Zuordnung im Panel rechts */
 function UmsatzListe({
   data,
   search,
-  abruf,
-  dateiFuer,
-  vonHand,
-  karte,
-  hatVerbindungen,
-  gebuehrZeilen: { zeilen, sichtbar },
+  zeilen,
+  sichtbar,
   bestaetigen,
 }: {
   data: Data;
   search: ReturnType<typeof Route.useSearch>;
-  abruf: KontoAbruf;
-  dateiFuer: (id: string) => void;
-  vonHand: VonHandAktion;
-  karte: Kontokarte | null;
-  hatVerbindungen: boolean;
-  gebuehrZeilen: Pick<ReturnType<typeof useGebuehrZeilen<Data["transactions"][number]>>, "zeilen" | "sichtbar">;
+  zeilen: Zeilen["zeilen"];
+  sichtbar: Zeilen["sichtbar"];
   bestaetigen: ReturnType<typeof useBestaetigen>;
 }) {
-  // Spaltenkopf sortiert: erster Klick absteigend, derselbe Kopf nochmal dreht die Richtung (#681)
-  const sortierung = search.sort ?? "datum";
-  const richtung = search.dir ?? "ab";
-  const selectedId = data.detail?.transaction.id;
-  const liste = useRef<HTMLDivElement>(null);
-  const [detailsFuer, setDetailsFuer] = useState<string | null>(null);
-  const navigate = useNavigate({ from: "/bank" });
-  useEffect(() => {
-    if (!detailsFuer || detailsFuer !== selectedId) return;
-    liste.current?.querySelector<HTMLElement>('[aria-label="Umsatzdetails"]')?.scrollIntoView({
-      block: "start",
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
-    setDetailsFuer(null);
-  }, [detailsFuer, selectedId]);
-  useRestHoehe(liste);
+  const { detail } = data;
+  const selectedId = detail?.transaction.id;
+  const { panel, setGewaehlt } = useZumPanel(selectedId);
+  const naechster = useNaechsterOffener(sichtbar, selectedId, setGewaehlt);
   const accountName = new Map(data.accounts.map((a) => [a.id, a.name]));
   return (
-    <div className="grid-main bank-grid" ref={liste}>
-      <section className="card" style={{ padding: "8px 0 12px" }} aria-label="Umsätze">
-        <AbrufStand karte={karte} alle={data.allAccounts} hatVerbindungen={hatVerbindungen} abruf={abruf} dateiFuer={dateiFuer} vonHand={vonHand} />
+    <div className="bank-grid">
+      <section className="card tx-karte" aria-label="Umsätze">
         <UmsatzFilter data={data} zeilen={zeilen.length} />
-        <Fortschritt data={data} sichtbar={sichtbar} selectedId={selectedId} />
-        <BestaetigenLeiste b={bestaetigen} />
-        <BankSortierKopf sort={sortierung} dir={richtung} />
+        <Fortschritt data={data} />
+        <ListenKopf b={bestaetigen}>
+          <BankSortierKopf sort={search.sort ?? "datum"} dir={search.dir ?? "ab"} />
+        </ListenKopf>
         <LeereListe data={data} />
         {zeilen.map(({ umsatz: tx, gebuehr }) => (
           <div key={tx.id} className="tx-wrap">
@@ -327,54 +289,56 @@ function UmsatzListe({
               to="/bank"
               search={{ ...search, umsatz: tx.id }}
               replace
-              onClick={(event) => {
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !window.matchMedia("(max-width: 1100px)").matches)
-                  return;
-                event.preventDefault();
-                setDetailsFuer(tx.id);
-                void navigate({ search: { ...search, umsatz: tx.id }, replace: true, resetScroll: false });
-              }}
+              resetScroll={false}
+              onClick={() => setGewaehlt(tx.id)}
               className={`table-row tx-cols tx-row${tx.id === selectedId ? " selected" : ""}`}
               aria-current={tx.id === selectedId ? "true" : undefined}
             >
-              <div className="muted small">{formatDate(tx.bookingDate)}</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                <span className="ellipsis" style={{ fontWeight: 500 }}>
-                  {tx.counterpartyName || "–"}
-                </span>
-                <span className="small muted ellipsis">
-                  {[data.allAccounts && accountName.get(tx.bankAccountId), tx.vonHand && "von Hand", tx.purpose].filter(Boolean).join(" · ")}
-                </span>
-                {tx.bestaetigung && <VorschlagText text={tx.bestaetigung.text} />}
-              </div>
+              <span className="muted">{formatDate(tx.bookingDate)}</span>
+              <span className="tx-name">{tx.counterpartyName || "–"}</span>
+              <span className="tx-zweck muted">
+                {[data.allAccounts && accountName.get(tx.bankAccountId), tx.vonHand && "von Hand", tx.purpose].filter(Boolean).join(" · ")}
+              </span>
               <UmsatzBetrag betrag={tx.amount} gebuehr={gebuehr?.amount ?? null} />
-              <div>
-                <TransactionStatus tx={tx} />
-              </div>
+              <span>
+                {tx.bestaetigung ? (
+                  <VorschlagText text={tx.bestaetigung.text} />
+                ) : (
+                  <>
+                    <TransactionStatus tx={tx} />
+                    {tx.automatisch && (
+                      <span className="small muted" style={{ display: "block" }}>
+                        automatisch zugeordnet
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
             </Link>
           </div>
         ))}
         {data.grenze && (
-          <p className="muted small" style={{ margin: 0, padding: "12px var(--card-pad) 0" }}>
+          <p className="muted small" style={{ margin: 0, padding: "12px var(--card-pad)" }}>
             {umsatzGrenzeText(data.transactions.length, data.grenze)}
           </p>
         )}
       </section>
-      {data.detail ? (
-        <AllocationPanel
-          key={`${data.detail.transaction.id}-${data.detail.transaction.open}`}
-          detail={data.detail}
-          {...zuordnungsOptionen(data)}
-          nextOpenId={nextOpenAfter(sichtbar, data.detail.transaction.id)}
-          gebuehr={zeilen.find((z) => z.umsatz.id === selectedId)?.gebuehr ?? null}
-        />
-      ) : (
-        <aside className="card" aria-label="Zuordnung">
-          <p className="muted" style={{ margin: 0 }}>
-            Umsatz links auswählen.
-          </p>
-        </aside>
-      )}
+      <div ref={panel} className="tx-panel">
+        {detail ? (
+          <AllocationPanel
+            key={`${detail.transaction.id}-${detail.transaction.open}`}
+            detail={detail}
+            {...zuordnungsOptionen(data)}
+            nextOpenId={nextOpenAfter(sichtbar, detail.transaction.id)}
+            gebuehr={zeilen.find((z) => z.umsatz.id === selectedId)?.gebuehr ?? null}
+            naechster={naechster}
+          />
+        ) : (
+          <aside className="card" aria-label="Zuordnung">
+            <p className="muted tx-leer">Umsatz auswählen.</p>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

@@ -59,7 +59,9 @@ describe.skipIf(!testDatabaseUrl)("Privatentnahme in einer Aufteilung (Postgres)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', ${versteuerung}, ${kontenrahmen}, false, ${rechtsform})`;
   }
 
-  async function draft(options: { splits?: typeof SPLITS; amounts?: { taxRate: 1900; net: number; tax: number }[]; vorsteuerAnteil?: number | null } = {}) {
+  async function draft(
+    options: { splits?: readonly (typeof SPLITS)[number][]; amounts?: { taxRate: 1900; net: number; tax: number }[]; vorsteuerAnteil?: number | null } = {},
+  ) {
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 71]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `privat-${fileSeq}.jpg` });
@@ -288,6 +290,25 @@ describe.skipIf(!testDatabaseUrl)("Privatentnahme in einer Aufteilung (Postgres)
       }),
     ).toContain("Einen Privatanteil gibt es nur im Einzelunternehmen");
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/nur im Einzelunternehmen/);
+  });
+
+  it("speichert eine Minus-Position neben einem Privatanteil mit der Steuer jeder Position, bucht den Satz aber nicht (#3608)", async () => {
+    await reset("SKR03", "ist");
+    // 59,99 € brutto mit 70 % privat und −30,00 € zu 19 %
+    const splits = [
+      { category: "telefon" as const, taxRate: 1900 as const, net: 1_513 },
+      { category: "privatentnahme" as const, taxRate: 1900 as const, net: 3_528, tax: 671, parentId: 1 },
+      { category: "telefon" as const, taxRate: 1900 as const, net: -2_521 },
+    ];
+    const id = await draft({ splits, amounts: [{ taxRate: 1900, net: 2_520, tax: 479 }] });
+    const saved = (await documents.getDocument(id))!;
+    expect(saved.positionen.map(({ net, tax }) => [net, tax])).toEqual([
+      [1_513, 287],
+      [3_528, 671],
+      [-2_521, -479],
+    ]);
+    await expect(documents.bookDocument(actor, id)).rejects.toThrow(/Plus und Minus gemischt/);
+    expect(await entryLines(id)).toEqual([]);
   });
 
   it("weist Skonto auf einem Beleg mit Entnahmezeile ab (#1975)", async () => {

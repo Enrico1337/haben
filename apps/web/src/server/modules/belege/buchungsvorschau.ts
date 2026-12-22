@@ -8,7 +8,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenDerAbrechnung, positionenDerEingabe } from "./beleg-eingabe.ts";
 import { euroAmounts } from "./belegbetraege.ts";
 import { belegbuchungPlanen, belegBuchungstagIn, leistungNochNichtAusgefuehrt, totalsOf, wirksameVorsteuer } from "./belegbuchung.ts";
-import { zahlungGetrennt } from "./belegzahlung.ts";
+import { belegZahlungstag, zahlungGetrennt } from "./belegzahlung.ts";
 import { betriebeDerPositionen } from "./beleg-betriebe.ts";
 import { pruefeBuchungsreife } from "./buchungsreife.ts";
 import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
@@ -106,9 +106,10 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
         const problem = (await datumGesperrt(tx, firma, buchungstag)) ?? datevKostenstellenProblem(firma, { date: buchungstag, description: "", lines });
         if (problem) return { problem };
         const buchungen: VorschauBuchung[] = [{ datum: buchungstag, art: "beleg", zeilen: vorschauZeilen(firma, buchungstag, "document", lines) }];
-        // Bar oder privat bezahlt und früher gebucht: die Zahlung als eigene Buchung zum Belegdatum (#2147)
+        // Bar oder privat bezahlt und früher gebucht, oder privat mit „Bezahlt am“: die Zahlung als eigene Buchung zum
+        // Tag der Zahlung (#2147, #3625)
         if (zahlungGetrennt(doc, buchungstag)) {
-          const datum = doc.documentDate!;
+          const datum = belegZahlungstag(doc);
           const gesperrt = await datumGesperrt(tx, firma, datum);
           if (gesperrt) return { problem: gesperrt };
           const zahlung = belegZahlungPosting(doc.gross, doc.payment, firma.kontenrahmen, firma.rechtsform);

@@ -47,10 +47,13 @@ export function NameUndZweckDialog({
   const [marketplace, setMarketplace] = useState(account.marketplace ?? "");
   const [bankLedgerIndex, setBankLedgerIndex] = useState(account.bankLedgerIndex);
   const [kostenwahl, setKostenwahl] = useState<BankKostenwahl>({});
+  const [autoAllocationEnabled, setAutoAllocationEnabled] = useState(account.autoAllocationEnabled);
   const dienstleister = account.purpose === "zahlungsdienstleister";
   const anfangsbestand = useAnfangsbestand(account);
   // Ein Privatkonto zeigt keinen Stand; der Server lehnt ihn dort ab
   const mitAnfangsbestand = account.anfangsbestandMoeglich && purpose !== "privat";
+  // Ein Privatkonto bucht keine Rechnungen, ein Zahlungsdienstleister hat eigene Regeln für Zahlung und Gebühr
+  const mitAutomatik = !dienstleister && purpose !== "privat";
   const { busy, notice, run } = useAction();
   const { form, error, check } = useSubmitCheck({
     name: name.trim() === "" ? "Trag einen Namen ein." : null,
@@ -72,6 +75,8 @@ export function NameUndZweckDialog({
           anfangsbestand: mitAnfangsbestand ? anfangsbestand.wert : undefined,
           defaultKost1Id: kostenwahl.kost1Id,
           defaultKost2Id: kostenwahl.kost2Id,
+          // Nur am Bankkonto; der Server schaltet sie am Privatkonto aus
+          autoAllocationEnabled: mitAutomatik ? autoAllocationEnabled : undefined,
         },
       });
       await router.invalidate();
@@ -147,6 +152,7 @@ export function NameUndZweckDialog({
           onChange={setKostenwahl}
         />
         {mitAnfangsbestand && <AnfangsbestandFelder a={anfangsbestand} dienstleister={dienstleister} error={error} />}
+        {mitAutomatik && <AutomatikFeld checked={autoAllocationEnabled} onChange={setAutoAllocationEnabled} />}
         {!dienstleister && (
           <span className="small muted">
             Der Name ist nur Anzeige; Umsätze und Import über die IBAN bleiben, wie sie sind. Der Zweck steuert Vorschläge im Bankabgleich (Geldtransit zwischen
@@ -165,6 +171,24 @@ export function NameUndZweckDialog({
         </div>
       </form>
     </FormDialog>
+  );
+}
+
+/** Haken der Zuordnung ohne Klick (auto-zuordnung.ts) mit dem Hinweis, wann sie bucht */
+function AutomatikFeld({ checked, onChange }: { checked: boolean; onChange: (ein: boolean) => void }) {
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-describedby="auto-zuordnung-hinweis" />
+        <span>Eindeutige Zahlungseingänge automatisch zuordnen</span>
+      </label>
+      <span id="auto-zuordnung-hinweis" className="field-hint">
+        Haben bucht einen Eingang in Euro ohne Klick auf seine Rechnung, wenn der Betrag genau dem offenen Betrag entspricht, der Verwendungszweck die
+        vollständige Rechnungsnummer oder den Verwendungszweck der Rechnung nennt, keine andere Rechnung in Frage kommt und sein Zeitraum noch nicht gemeldet
+        ist. Alles andere bleibt ein Vorschlag, ebenso Umsätze aus einer externen Quelle der REST-API und alles nach dem Stilllegen des Kontos. Die IBAN des
+        Zahlers hinterlegt Haben dabei nicht am Kontakt. Jede Zuordnung steht im Änderungsprotokoll und lässt sich aufheben.
+      </span>
+    </div>
   );
 }
 

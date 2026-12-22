@@ -52,6 +52,9 @@ export function datevKostenstellenProblem(firma: { kontenrahmen: Kontenrahmen },
     splitEntry({ ...buchung, lines, voucher: "", locked: false }, firma.kontenrahmen);
     return null;
   } catch (error) {
+    // Zeilen auf beiden Seiten, etwa eine Position mit Minus: Die Meldung aus dem Export nennt nur den DATEV-Satz (#3325)
+    if (error instanceof Error && error.message.includes("Verschiedene KOST"))
+      return `${error.message} Gib den Positionen mit Plus und Minus dieselbe Kostenstelle oder erfasse sie in getrennten Belegen.`;
     return error instanceof Error ? error.message : "Die Aufteilung mit Kostenstellen lässt sich nicht nach DATEV exportieren.";
   }
 }

@@ -8,7 +8,7 @@ import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten, kontrasteInThemes, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { waehleKategorie } from "./kategorie.ts";
 import { pickOption } from "./pick-option.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { aufgeklappt, gehe, warteAufSeite } from "./warten.ts";
 
 /*
  * Mehrere Betriebe eines Einzelunternehmers (#484, Stufe 1) in eigener Firma und Datenbank (Durchlauf „betriebe“): einschalten,
@@ -16,6 +16,7 @@ import { gehe, warteAufSeite } from "./warten.ts";
  * und Bankbuchungen gibt es noch nicht), die Umsatzsteuer je Betrieb (#484, 2a-3) mit Buchungen mit Steuer aus der Datenbank, ausschalten.
  */
 test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder ausschalten (#484)", async ({ browser }) => {
+  test.setTimeout(180_000);
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
   await gehe(page, "/einstellungen?bereich=konten");
@@ -244,6 +245,26 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
       ]);
     await erloes("Einspeisung mit Steuer", 10_000, "PV1");
     await erloes("Honorar mit Steuer", 4_000, "LEHRE");
+    // Eine Zahlung ans Finanzamt ohne Bezug auf eine Voranmeldung: Sie gehört im Jahr ganz dem Betrieb für Buchungen ohne KOST1 (#484, 2b)
+    const [konto] = await sqlSteuer<{ id: string }[]>`insert into bank_accounts (name, iban) values ('Geschäftskonto', 'DE89370400440532013000') returning id`;
+    const [abruf] = await sqlSteuer<
+      { id: string }[]
+    >`insert into bank_imports (bank_account_id, filename, sha256, format, period_from, period_to, added, skipped)
+      values (${konto!.id}, 'ust.csv', ${"e".repeat(64)}, 'csv', ${`${currentYear()}-02-01`}, ${`${currentYear()}-02-28`}, 1, 0) returning id`;
+    const [umsatz] = await sqlSteuer<
+      { id: string }[]
+    >`insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+      values (${konto!.id}, ${abruf!.id}, ${`${currentYear()}-02-20`}, -5000, 'Finanzamt', 'Umsatzsteuer', 'e2e-ust') returning id`;
+    await sqlSteuer.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e', true)`;
+      const [zuordnung] = await tx<
+        { id: string }[]
+      >`insert into allocations (transaction_id, kind, amount) values (${umsatz!.id}, 'ustVorauszahlung', -5000) returning id`;
+      const [e] = await tx<{ id: string }[]>`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
+        values (${`${currentYear()}-02-20`}, 'Umsatzsteuer an das Finanzamt', 'allocation', ${zuordnung!.id}, ${kr}) returning id`;
+      await tx`insert into journal_lines (entry_id, account, debit, credit) values (${e!.id}, ${ACCOUNTS[kr].ustVorauszahlung}, 5000, 0), (${e!.id}, ${konten.bank}, 0, 5000)`;
+      await tx`update journal_entries set locked_at = now() where id = ${e!.id}`;
+    });
     await buchenSteuer("Material", [
       { konto: konten.aufwand, soll: 5_000, haben: 0, code: "VSt19", kost: null },
       { konto: ACCOUNTS[kr].vorsteuer[1900], soll: 950, haben: 0, code: "VSt19", kost: null },
@@ -320,12 +341,52 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
   // Die Pfeile blättern um ein Quartal
   await page.getByRole("link", { name: /^Folgequartal/ }).click();
   await expect(page.getByRole("region", { name: /^Umsatzsteuer je Betrieb · 2\. Quartal/ })).toBeVisible();
+  // Jahr: Zahlungen ans Finanzamt je Betrieb mit den Zeilen der Anlage EÜR (#484, 2b); ohne Bezug auf eine Voranmeldung trägt sie der Betrieb für Buchungen ohne KOST1
+  await page.getByLabel("Zeitraum", { exact: true }).selectOption("19");
+  const jahr = page.getByRole("region", { name: new RegExp(`^Umsatzsteuer je Betrieb · ${currentYear()}`) });
+  await expect(jahr.getByRole("columnheader", { name: `An das Finanzamt gezahlt (Zeile ${currentYear() >= 2026 ? 59 : 58})` })).toBeVisible();
+  await expect(jahr.getByRole("columnheader", { name: "Erstattet (Zeile 18)" })).toBeVisible();
+  await expect(jahr.getByRole("row", { name: /Hauptbetrieb.*9,50 €.*50,00 €.*0,00 €/ })).toBeVisible();
+  await expect(jahr.getByRole("row", { name: /Lehrtätigkeit.*7,60 €.*0,00 €.*0,00 €/ })).toBeVisible();
+  await expect(jahr.getByRole("row", { name: /Saldo der gemeinsamen Anlage EÜR.*50,00 €/ })).toBeVisible();
+  await expect(page.getByText("Die Aufteilung ist eine Vorgabe von Haben")).toBeVisible();
+  const zahlungen = jahr.getByRole("button", { name: /Zahlung von Hauptbetrieb/ });
+  await zahlungen.click();
+  const zahlungenDialog = page.getByRole("dialog", { name: new RegExp(`^Zahlungen ans Finanzamt von Hauptbetrieb · ${currentYear()}`) });
+  await expect(zahlungenDialog.getByRole("row", { name: /Ohne Bezug auf eine Voranmeldung.*50,00 €.*50,00 €/ })).toBeVisible();
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(zahlungenDialog).toBeHidden();
   await kontrasteInThemes(page, [page.url().replace(/^https?:\/\/[^/]+/, "")]);
   // Von der Voranmeldung führt ein Link in dieselbe Ansicht; ohne Betriebe gibt es ihn nicht (unten)
   await gehe(page, `/umsatzsteuer/${februar}`);
   await page.getByRole("link", { name: "Je Betrieb aufschlüsseln" }).click();
   await expect(page.getByRole("region", { name: /^Umsatzsteuer je Betrieb · Februar/ }).getByRole("row", { name: /Gesamt.*17,10 €/ })).toBeVisible();
   const adresseUst = page.url();
+
+  // IAB je Betrieb (#484, 3-3): 150.000 € in zwei Betrieben gehen, ein dritter Abzug im selben Betrieb überschreitet dessen Grenze
+  await gehe(page, "/anlagen");
+  const iab = page.getByRole("region", { name: "Investitionsabzugsbeträge" });
+  await iab.getByRole("heading", { name: "IAB erfassen" }).click();
+  await aufgeklappt(iab.locator("details", { has: page.getByRole("heading", { name: "IAB erfassen" }) }));
+  const abzugErfassen = async (betrieb: string, betrag: string, kosten: string) => {
+    await pickOption(iab.getByRole("combobox", { name: "Betrieb", exact: true }), betrieb);
+    await iab.getByLabel("Abzugsbetrag in Euro", { exact: true }).fill(betrag);
+    await iab.getByLabel("Voraussichtliche Kosten in Euro").fill(kosten);
+    await iab.getByLabel("Steuerlicher Gewinn des Betriebs vor IAB in Euro").fill("50.000,00");
+    await iab.getByRole("checkbox", { name: "Offene IAB sind vollständig erfasst" }).check();
+    await iab.getByRole("button", { name: "IAB speichern" }).click();
+  };
+  await abzugErfassen("Hauptbetrieb", "150.000,00", "300.000,00");
+  await expect(iab.getByText("IAB gespeichert.")).toBeVisible();
+  await abzugErfassen("Lehrtätigkeit", "150.000,00", "300.000,00");
+  await expect(iab.getByRole("table", { name: "Abzüge" }).getByRole("row")).toHaveCount(3);
+  await abzugErfassen("Lehrtätigkeit", "100.000,00", "200.000,00");
+  await expect(iab.getByText(/Bestandsgrenze/)).toBeVisible();
+  await expect(iab.getByRole("table", { name: "Abzüge" }).getByRole("row")).toHaveCount(3);
+  await iab.getByRole("heading", { name: "IAB einer Anlage zuordnen" }).click();
+  await expect(iab.getByText(/Rz\. 45/)).toBeVisible();
+  expect(await axeVerstoesse(page)).toEqual([]);
 
   // Ausschalten blendet nur aus: Zuordnungen bleiben, ein gespeicherter Berichtslink führt zur Übersicht
   await gehe(page, "/einstellungen?bereich=konten");

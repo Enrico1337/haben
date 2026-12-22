@@ -1,4 +1,4 @@
-import { describeExchangeRate, formatEuro, TAX_TREATMENTS } from "@haben/core";
+import { describeExchangeRate, formatEuro, gruppierteIban, TAX_TREATMENTS } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { LockedAndArchived } from "../../../components/ArchiveStatus.tsx";
 import { BuchungLinks } from "../../../components/Ledger.tsx";
@@ -11,6 +11,7 @@ import type { Detail } from "./-rechnung-daten.ts";
 /** Angaben einer festgeschriebenen Rechnung: Kunde, Daten, Beträge, Bezüge und Archiv */
 export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: Detail["correctedBy"][number] | undefined }) {
   const { invoice, corrects } = data;
+  const { factoring } = invoice;
   const buyer = invoice.buyer as { name: string } | null;
   const schreiben = useBereichAktiv("rechnungserstellung");
   return (
@@ -35,6 +36,20 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
               <dd>{formatDate(invoice.dueDate)}</dd>
             </>
           ))}
+        {factoring && (
+          <>
+            <dt style={{ maxWidth: "12em" }}>Abweichender Zahlungsempfänger</dt>
+            <dd style={{ overflowWrap: "anywhere" }}>{factoring.name}</dd>
+            <dt>IBAN</dt>
+            <dd className="mono">{gruppierteIban(factoring.iban)}</dd>
+            {factoring.accountHolder && (
+              <>
+                <dt>Kontoinhaber</dt>
+                <dd style={{ overflowWrap: "anywhere" }}>{factoring.accountHolder}</dd>
+              </>
+            )}
+          </>
+        )}
         <dt>Netto</dt>
         <dd className="amount">{formatEuro(invoice.net)}</dd>
         <dt>Umsatzsteuer</dt>

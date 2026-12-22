@@ -1,13 +1,14 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { formatDate, formatDateTime } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { createMcpTokenFn, reactivateMcpTokenFn, revokeMcpTokenFn, setMcpEnabledFn, type getMcpSettings } from "../server/functions/mcp.ts";
 import { Field } from "./Field.tsx";
-import { TokenAnlegen } from "./McpTokenAnlegen.tsx";
+import { kurzLabelFuerScope } from "./mcp-token-rechte.ts";
+import { TokenAnlegen, type NeuesTokenEingabe } from "./McpTokenAnlegen.tsx";
 import { Status, type StatusLook } from "./Status.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
 
@@ -42,23 +43,14 @@ export function McpCard({ data }: { data: Data }) {
   useEffect(() => setOrigin(window.location.origin), []);
   const endpoint = `${origin}/api/mcp`;
   const apiBase = `${origin}/api/v1`;
-  const label = (scope: string) => data.scopes.find((s) => s.id === scope)?.label ?? scope;
 
-  async function onCreate(event: FormEvent<HTMLFormElement>): Promise<boolean> {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const name = String(values.get("name") ?? "").trim();
-    const scopes = values.getAll("scopes").map(String) as Data["scopes"][number]["id"][];
-    const finalizeSource = scopes.includes("rechnungen:festschreiben") ? String(values.get("finalizeSource") ?? "") : null;
-    const success = await run(async () => {
-      const { token } = await create({ data: { name, days: Number(values.get("days")) as 30 | 90 | 365, scopes, finalizeSource } });
+  async function onCreate(eingabe: NeuesTokenEingabe): Promise<boolean> {
+    return run(async () => {
+      const { token } = await create({ data: eingabe });
       setCopied(false);
-      setCreated({ name, token, scopes });
+      setCreated({ name: eingabe.name, token, scopes: eingabe.scopes });
       await router.invalidate();
     });
-    if (success) form.reset();
-    return success;
   }
 
   const command = created ? `claude mcp add --transport http haben ${endpoint} --header "Authorization: Bearer ${created.token}"` : "";
@@ -132,10 +124,17 @@ export function McpCard({ data }: { data: Data }) {
             </p>
           ) : (
             data.tokens.map((token) => (
-              <TokenZeile key={token.id} token={token} label={label} busy={busy} onTakeOver={() => setTakingOver(token)} onRevoke={() => setRevoking(token)} />
+              <TokenZeile
+                key={token.id}
+                token={token}
+                label={kurzLabelFuerScope}
+                busy={busy}
+                onTakeOver={() => setTakingOver(token)}
+                onRevoke={() => setRevoking(token)}
+              />
             ))
           )}
-          <TokenAnlegen scopes={data.scopes} quellen={data.quellen} busy={busy} onCreate={onCreate} />
+          <TokenAnlegen quellen={data.quellen} busy={busy} onCreate={onCreate} />
         </section>
       )}
 
@@ -157,7 +156,8 @@ function McpIntro() {
         Über die REST-API legen eigene Werkzeuge und Automationen Kontakte und Rechnungsentwürfe an, etwa aus Bestellungen bei Etsy oder eBay, und liefern
         Belege, etwa aus einem Dokumentenarchiv; sie landen unter Belege als „Zu prüfen“. Die API bucht nichts und schreibt nichts fest, mit einer Ausnahme: Ein
         Token mit dem Recht <span className="mono">rechnungen:festschreiben</span> schreibt bereits bezahlte Entwürfe der Quelle, die du beim Anlegen wählst,
-        fest (samt Buchung) und versendet sie auf Wunsch per E-Mail. <NewTabLink href={API_DOCS}>Anleitung zur API</NewTabLink>
+        fest (samt Buchung) und versendet sie auf Wunsch per E-Mail, unbezahlte nur mit dem Haken dafür.{" "}
+        <NewTabLink href={API_DOCS}>Anleitung zur API</NewTabLink>
       </p>
       <div className="banner banner-info" style={{ maxWidth: 760 }}>
         Was der Assistent liest, geht an den Anbieter des Modells, bei Claude also an die Server von Anthropic, auch wenn Haben nur im Heimnetz läuft. Ganz
@@ -272,6 +272,7 @@ function TokenZeile({
         {token.finalizeSource && (
           <span className="small muted">
             Festschreiben nur für die Quelle <span className="mono">{token.finalizeSource}</span>
+            {token.finalizeUnpaid ? ", auch unbezahlte Entwürfe" : ", nur „Bereits bezahlt“"}
           </span>
         )}
       </div>

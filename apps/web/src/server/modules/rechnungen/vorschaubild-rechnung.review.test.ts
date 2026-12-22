@@ -4,11 +4,15 @@ import type { LeseAnfrage } from "../../lese-route.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
-vi.mock("../../rollen.ts", () => ({ pruefeZugriff: async () => ({ role: "inhaber" }) }));
+const gross = vi.hoisted(() => ({ ausgelastet: false }));
+vi.mock("../../rollen.ts", () => ({ pruefeZugriff: async () => ({ id: "nutzer-1", role: "inhaber" }) }));
 // Statt des Bildes gibt die Umwandlung das PDF zurück, das sie bekommt: So zeigt die Antwort, welche Datei sie gelesen hat
 vi.mock("../belege/index.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../belege/index.ts")>()),
   vorschaubild: async (_schluessel: string, laden: () => Promise<Uint8Array>) => laden(),
+  // Die lesbare erste Seite (?gross) nennt davor, für wen sie erzeugt wurde
+  ersteSeite: async (nutzer: string, _schluessel: string, laden: () => Promise<Buffer>) =>
+    gross.ausgelastet ? "ausgelastet" : { typ: "image/webp", bytes: Buffer.concat([Buffer.from(`${nutzer}:`), await laden()]) },
 }));
 
 /*
@@ -56,7 +60,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschaubild einer Rechnung aus dem Dokumente
     contactId = contact.id;
   });
 
-  it("liefert das Bild einer neu festgeschriebenen Rechnung aus ihrem PDF im Dokumentenspeicher", async () => {
+  async function festgeschrieben() {
     const draft = await invoices.createDraft(actor, {
       contactId,
       issueDate: "2026-09-01",
@@ -67,16 +71,42 @@ describe.skipIf(!testDatabaseUrl)("Vorschaubild einer Rechnung aus dem Dokumente
       note: "",
       lines: [{ description: "Beratung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }],
     });
-    const final = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
-    expect(final.pdf).toBeNull();
-
+    return { draft, finalize: () => invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand) };
+  }
+  async function hole(id: string, suche = "") {
     const { Route } = await import("../../../routes/api/vorschaubild/$art.$id.ts");
     const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"art" | "id">) => Promise<Response> } };
-    const response = await handlers.GET({
-      request: new Request(`http://localhost/api/vorschaubild/rechnung/${final.id}`),
-      params: { art: "rechnung", id: final.id },
-    });
+    return handlers.GET({ request: new Request(`http://localhost/api/vorschaubild/rechnung/${id}${suche}`), params: { art: "rechnung", id } });
+  }
+
+  it("liefert das Bild einer neu festgeschriebenen Rechnung aus ihrem PDF im Dokumentenspeicher", async () => {
+    const final = await (await festgeschrieben()).finalize();
+    expect(final.pdf).toBeNull();
+    const response = await hole(final.id);
     expect(response.status).toBe(200);
     expect(Buffer.from(await response.arrayBuffer()).equals(await storage.loadFile(final.pdfSha256!))).toBe(true);
+  });
+
+  it("mit ?gross dieselbe Seite lesbar groß, erzeugt für den angemeldeten Nutzer, mit denselben Schutzangaben", async () => {
+    const final = await (await festgeschrieben()).finalize();
+    const response = await hole(final.id, "?gross");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/webp");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Content-Security-Policy")).toBe("sandbox; default-src 'none'");
+    const pdf = await storage.loadFile(final.pdfSha256!);
+    expect(Buffer.from(await response.arrayBuffer()).equals(Buffer.concat([Buffer.from("nutzer-1:"), pdf]))).toBe(true);
+  });
+
+  it("mit ?gross: ein Entwurf hat kein Bild, ein voller Leser bittet zu warten", async () => {
+    const { draft, finalize } = await festgeschrieben();
+    expect((await hole(draft.id, "?gross")).status).toBe(404);
+    const final = await finalize();
+    gross.ausgelastet = true;
+    try {
+      expect((await hole(final.id, "?gross")).status).toBe(429);
+    } finally {
+      gross.ausgelastet = false;
+    }
   });
 });

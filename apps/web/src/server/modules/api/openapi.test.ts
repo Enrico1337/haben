@@ -200,6 +200,14 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(contact.required).toEqual(["name"]);
   });
 
+  it("nennt 409 mit existingId, wenn die externe Referenz eine stornierte Rechnung trifft (#1315)", () => {
+    for (const path of ["/rechnungen", "/angebote/{id}/rechnung", "/auftragsbestaetigungen/{id}/rechnung"]) {
+      const responses = (doc.paths[path] as { post: { responses: Record<string, { description: string }> } }).post.responses;
+      expect(responses["200"]!.description, path).toMatch(/nicht stornierte Rechnung/);
+      expect(responses["409"]!.description, path).toMatch(/Referenz ist storniert.*existingId/);
+    }
+  });
+
   it("beschreibt den Beleg-Upload als multipart/form-data mit genau einer Datei", () => {
     const post = (doc.paths["/belege"] as Record<string, { requestBody: { content: Record<string, { schema: { $ref: string } }> }; responses: object }>).post!;
     expect(Object.keys(post.requestBody.content)).toEqual(["multipart/form-data"]);
@@ -283,10 +291,59 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     }
   });
 
+  it("beschreibt Lastschriftmandate mit eigenen Rechten, Stichtag und Wiederholung (#2637)", () => {
+    expect(doc.paths["/kontakte/{id}/mandate"]).toMatchObject({
+      get: { security: [{ token: ["mandate:lesen"] }], tags: ["Lastschriftmandate"] },
+      post: {
+        security: [{ token: ["mandate:schreiben"] }],
+        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateCreate" } } } },
+        responses: {
+          201: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateCreated" } } } },
+          200: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateCreated" } } } },
+          409: { description: expect.stringContaining("existingId") },
+        },
+      },
+    });
+    const list = (doc.paths["/kontakte/{id}/mandate"] as { get: { parameters: { name: string }[] } }).get;
+    expect(list.parameters.map((p) => p.name)).toEqual(expect.arrayContaining(["id", "am", "limit", "offset"]));
+    expect(doc.paths["/mandate/{id}"]).toMatchObject({ get: { security: [{ token: ["mandate:lesen"] }] } });
+    expect(doc.paths["/mandate/{id}/widerruf"]).toMatchObject({
+      post: {
+        security: [{ token: ["mandate:schreiben"] }],
+        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateRevocation" } } } },
+        responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateRevoked" } } } } },
+      },
+    });
+    expect(doc.components.schemas.MandateCreate).toMatchObject({
+      additionalProperties: false,
+      required: expect.arrayContaining(["reference", "signedOn", "scheme", "firstSequence", "debtorName", "debtorIban"]),
+    });
+    expect(doc.components.securitySchemes.token.description).toContain("mandate:schreiben");
+  });
+
   it("Listen haben Query-Parameter mit Grenzen", () => {
     const list = (doc.paths["/rechnungen"] as { get: { parameters: { name: string; in: string; schema: Record<string, unknown> }[] } }).get;
     const names = list.parameters.map((p) => p.name);
     expect(names).toEqual(expect.arrayContaining(["status", "externalSource", "externalId", "limit", "offset"]));
     expect(list.parameters.find((p) => p.name === "limit")!.schema).toMatchObject({ type: "integer", minimum: 1, maximum: 500, default: 100 });
+  });
+
+  it("nennt Schadensersatz bei der Umsatzsteuer-Vorgabe des Kontakts nicht als erlaubten Wert (#2512)", () => {
+    for (const name of ["ContactCreate", "ContactPatch"]) {
+      const feld = JSON.stringify((doc.components.schemas[name] as { properties: Record<string, unknown> }).properties.taxTreatment);
+      expect(feld, name).toContain("bauleistung_13b");
+      expect(feld, name).not.toContain("nicht_steuerbar");
+    }
+  });
+
+  it("Kontakte nennen ihre Rollen und lassen sich nach role filtern (#3507)", () => {
+    const list = (doc.paths["/kontakte"] as { get: { parameters: { name: string; in: string; required?: boolean; schema: Record<string, unknown> }[] } }).get;
+    const role = list.parameters.find((p) => p.name === "role")!;
+    expect(role).toMatchObject({ in: "query", schema: { type: "string", enum: ["kunde", "lieferant"] } });
+    expect(role.required).toBeFalsy();
+    const contact = doc.components.schemas.Contact as { required: string[]; properties: Record<string, { type: string }> };
+    expect(contact.properties.isCustomer!.type).toBe("boolean");
+    expect(contact.properties.isSupplier!.type).toBe("boolean");
+    expect(contact.required).toEqual(expect.arrayContaining(["isCustomer", "isSupplier"]));
   });
 });

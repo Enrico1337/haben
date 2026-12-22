@@ -152,6 +152,8 @@ export interface SevPaymentItem {
   accountId: string | null;
   date: string;
   amount: Cents;
+  /** Eintrag der Zuordnung in sevDesk */
+  create?: string | null;
 }
 
 const LOG_OBJECTS: Record<string, string> = { Invoice: "invoice", CreditNote: "creditnote", Voucher: "voucher" };
@@ -177,6 +179,7 @@ export function mapSevPaymentLogs(logs: SevCheckAccountTransactionLog[]): Map<st
       accountId: refId(tx?.checkAccount),
       date,
       amount: cents(log.amountPaid),
+      create: log.create ?? null,
     };
     const key = `${kind}/${objectId}`;
     out.set(key, [...(out.get(key) ?? []), item]);
@@ -326,6 +329,8 @@ export function isSevVoucherImportable(v: SevVoucher): boolean {
  * Beleg aus der Buchhaltung. creditDebit D ist eine Einnahme, C eine Ausgabe: Die OpenAPI nennt nur „credit (C) or
  * debit (D)“, echte Antworten tragen bei C Aufwandskonten, bei D Erlöse und Erstattungen (#472). Negative Summen sind
  * Gutschriften und bleiben negativ, wie beim Lexoffice-Import.
+ * Trinkgeld (`tip`) führt sevDesk außerhalb der Positionen in `sumGross` (#3629): Auf Ausgabebelegen als 0-%-Kategorie
+ * auf dem Konto der Hauptposition (R 4.10 Abs. 5 EStR / § 4 Abs. 5 S. 1 Nr. 2 EStG); bei Einnahmen steuerpflichtig (UStAE 10.1 Abs. 5).
  */
 export function mapSevVoucher(v: SevVoucher, positions: SevVoucherPos[]): SevMappedVoucher {
   const id = String(v.id);
@@ -345,8 +350,10 @@ export function mapSevVoucher(v: SevVoucher, positions: SevVoucherPos[]): SevMap
       rate: lexToBasisPoints(sevNumber(p.taxRate)),
     };
   });
+  const tip = income ? null : tipCategory(categories, cents(v.tip), gross);
+  if (tip) categories.push(tip);
   const taxes = taxesFromPositions(
-    categories.map((c) => ({ rate: c.rate, net: c.net, tax: c.tax })),
+    categories.map(({ rate, net: n, tax: t }) => ({ rate, net: n, tax: t })),
     net,
     tax,
   );
@@ -380,4 +387,13 @@ export function mapSevVoucher(v: SevVoucher, positions: SevVoucherPos[]): SevMap
     },
     payment: payments(status, gross, v.paidAmount, v.payDate),
   };
+}
+
+type VoucherCategory = LegacyVoucher["categories"][number];
+
+/** Trinkgeld als Kategorie mit 0 % auf dem Konto der Hauptposition, mit dem Vorzeichen des Belegs; ohne Trinkgeld null */
+function tipCategory(categories: readonly VoucherCategory[], tip: Cents, gross: Cents): VoucherCategory | null {
+  if (tip === 0 || categories.length === 0) return null;
+  const main = categories.reduce((best, c) => (Math.abs(c.net) > Math.abs(best.net) ? c : best));
+  return { categoryId: main.categoryId, net: gross < 0 ? -Math.abs(tip) : Math.abs(tip), tax: 0, rate: 0 };
 }

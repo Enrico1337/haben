@@ -1,3 +1,4 @@
+import { ebilanzZuordnung, kontenkennzahlen } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -6,6 +7,7 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
   let sql: postgres.Sql;
   let manual: typeof import("./manual.ts");
   let ledger: typeof import("./ledger.ts");
+  let ustUmbuchung: typeof import("./ust-umbuchung.ts");
   let cash: typeof import("../bank/cash.ts");
   const actor = "test-user";
   const today = "2026-10-04";
@@ -14,6 +16,7 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
     sql = await setupTestDb();
     manual = await import("./manual.ts");
     ledger = await import("./ledger.ts");
+    ustUmbuchung = await import("./ust-umbuchung.ts");
     cash = await import("../bank/cash.ts");
   }, 30_000);
 
@@ -40,6 +43,12 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
         lines: lines.map(([account, debit, credit]) => ({ account, debit, credit, taxCode: null })),
       }),
     );
+  }
+
+  /** Kachel „Umsatzsteuer“ wie auf der Seite „Konten“ (getSaldenliste) */
+  async function ustKachel(jahr: number, period?: "q1") {
+    const range = ledger.ledgerRange({ beginnMonat: 1 }, jahr, period);
+    return kontenkennzahlen(await ledger.saldenliste(range), await ustUmbuchung.umgebuchteUst(range)).umsatzsteuer;
   }
 
   const row = (rows: Awaited<ReturnType<typeof ledger.saldenliste>>, account: string) => rows.find((r) => r.account === account);
@@ -97,6 +106,79 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
       const rows = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
       expect(rows).toEqual([]);
     });
+
+    // Abschluss einer Kanzlei im übernommenen Journal, danach Zahlung der Umsatzsteuer für das Vorjahr (#2949)
+    it.each([
+      ["gmbh", [190_00, 0]],
+      ["einzelunternehmen", [0, 0]],
+    ] as const)(
+      "%s: „Umsatzsteuer laufendes Jahr“ steht in Kachel und E-Bilanz, bis die Zahlung im Folgejahr sie tilgt",
+      async (rechtsform, folgejahr) => {
+        await setup(rechtsform, kontenrahmen);
+        const [ust, ustLaufend, ustVorjahr] = kontenrahmen === "SKR03" ? ["1776", "1789", "1790"] : ["3806", "3840", "3841"];
+        await book("2025-06-01", [
+          [k.bank, 190_00, 0],
+          [ust, 0, 190_00],
+        ]);
+        expect(await ustKachel(2025)).toBe(190_00);
+        await book("2025-12-31", [
+          [ust, 190_00, 0],
+          [ustLaufend, 0, 190_00],
+        ]);
+        expect(await ustKachel(2025)).toBe(190_00);
+        const { zuordnung } = ebilanzZuordnung(kontenrahmen, await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2025)));
+        expect(zuordnung).toContainEqual({ account: ustLaufend, saldo: -190_00, position: "bs.eqLiab.liab.other.theroffTax.vat" });
+
+        expect(await ustKachel(2026)).toBe(folgejahr[0]);
+        await book("2026-03-10", [
+          [ustVorjahr, 190_00, 0],
+          [k.bank, 0, 190_00],
+        ]);
+        expect(await ustKachel(2026)).toBe(folgejahr[1]);
+      },
+      30_000,
+    );
+
+    // Ohne Saldenvortrag steht die Schuld des Vorjahres nicht im Jahr; ihre Umbuchung oder Zahlung ist keine Erstattung (#2949)
+    it("EÜR-Jahr: was im übernommenen Journal zum Vorjahr gehört, zählt in der Kachel nicht", async () => {
+      await setup("einzelunternehmen", kontenrahmen);
+      const [ust, vorauszahlung, ustLaufend, ustVorjahr] = kontenrahmen === "SKR03" ? ["1776", "1780", "1789", "1790"] : ["3806", "3820", "3840", "3841"];
+      await book("2026-01-01", [
+        [ustLaufend, 190_00, 0],
+        [ustVorjahr, 0, 190_00],
+      ]);
+      expect(await ustKachel(2026)).toBe(0);
+      await book("2026-01-01", [
+        ["9000", 190_00, 0],
+        [ustLaufend, 0, 190_00],
+      ]);
+      expect(await ustKachel(2026)).toBe(0);
+      await book("2026-03-10", [
+        [ustLaufend, 50_00, 0],
+        [k.bank, 0, 50_00],
+      ]);
+      expect(await ustKachel(2026)).toBe(0);
+
+      await book("2026-06-01", [
+        [k.bank, 380_00, 0],
+        [ust, 0, 380_00],
+      ]);
+      await book("2026-07-10", [
+        [vorauszahlung, 100_00, 0],
+        [k.bank, 0, 100_00],
+      ]);
+      expect(await ustKachel(2026)).toBe(280_00);
+      // Abschluss in einer Sammelbuchung, die zugleich einen Rest vom Vorjahr umbucht
+      await book("2026-12-31", [
+        [ust, 380_00, 0],
+        [vorauszahlung, 0, 100_00],
+        [ustVorjahr, 30_00, 0],
+        [ustLaufend, 0, 310_00],
+      ]);
+      expect(await ustKachel(2026)).toBe(280_00);
+      // Bis Ende März steht noch nichts vom laufenden Jahr in den Büchern
+      expect(await ustKachel(2026, "q1")).toBe(0);
+    }, 30_000);
 
     it("Eröffnung: am 1. Januar, als Eröffnung in der Saldenliste, danach nichts mehr davor", async () => {
       await setup("gmbh", kontenrahmen);

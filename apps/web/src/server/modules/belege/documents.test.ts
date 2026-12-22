@@ -160,6 +160,31 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
     expect(document.supplierContactId).toBeNull();
   });
 
+  it("erneutes Auslesen setzt ein ungültig gewordenes „Bezahlt am“ zurück (#3625)", async () => {
+    const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 94]), filename: "bezahlt-am.jpg" });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Softwarehaus Nord GmbH",
+        supplierUstId: "",
+        invoiceNumber: "SN-2",
+        documentDate: "2026-08-01",
+        dueDate: null,
+        category: "software",
+        payment: "privat",
+        paidAt: "2026-09-15",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
+      }),
+    );
+    expect((await documents.getDocument(id))!.document.paidAt).toBe("2026-09-15");
+    // Die Auslesung (Mock) liest den 29.09.2026: Damit läge „Bezahlt am“ vor dem Belegdatum und gilt nicht mehr
+    await (await documents.queueExtraction(actor, [id], { first: true })).work;
+    const { document } = (await documents.getDocument(id))!;
+    expect({ documentDate: document.documentDate, paidAt: document.paidAt }).toEqual({ documentDate: "2026-09-29", paidAt: null });
+  });
+
   it("erneutes Auslesen mit anderer Kategorie setzt das eigene Konto zurück (#270)", async () => {
     const konten = await import("../eigene-konten/index.ts");
     await leeren(sql)`truncate own_accounts cascade`;

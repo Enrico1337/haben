@@ -129,6 +129,7 @@ async function authorized(route: ApiRoute, access: McpAccess, params: Record<str
     baseUrl: env().BETTER_AUTH_URL.replace(/\/$/, ""),
     today: today(),
     finalizeSource: access.finalizeSource,
+    finalizeUnpaid: access.finalizeUnpaid,
     tokenId: access.tokenId,
     scopes: access.scopes,
   });

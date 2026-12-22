@@ -70,6 +70,8 @@ Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du
 
 **Versionen.** Jede Änderung erhöht die Versionsnummer, der vorige Stand bleibt als Version erhalten. Die Detailseite listet alle Versionen mit Zeitpunkt.
 
+**Externe Referenz.** Legt ein Dienst Kontakte über die [REST-API](api.md#externe-referenz-am-kontakt) an, kann er an jedem eine eigene Kennung hinterlegen und den Kontakt darüber wiederfinden. In Haben selbst ist sie nicht zu sehen.
+
 **Aus einer Liste übernehmen.** **Einstellungen › Import** übernimmt mit **CSV importieren** Kunden und Lieferanten aus einer CSV-Datei, etwa dem Kontakt-Export von Lexware Office, mit Vorschau und ohne Dubletten ([CSV-Import](csv-import.md#kontakte)), auch Debitoren und Kreditoren aus einem DATEV-Export ([Kontakte aus DATEV](csv-import.md#kontakte-aus-datev)).
 
 **Archivieren.** Kontakte lassen sich nicht löschen, nur mit **Archivieren** ausblenden und mit **Wiederherstellen** zurückholen. Archivierte Kontakte stehen nicht in der Kundenauswahl des Editors; in der Liste zeigst du sie mit **Archivierte zeigen**.
@@ -78,7 +80,7 @@ Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du
 
 Haben gibt Kontakte und Ansprechpartner als Adressbuch heraus (CardDAV, nur zum Lesen). Im Handy steht es neben den eigenen Kontakten: Ruft ein Kunde oder Lieferant an, zeigt das Telefon seinen Namen, und ein neuer Kontakt in Haben kommt beim nächsten Abgleich an.
 
-1. Unter **Einstellungen › KI-Assistenten und API** den Zugang einschalten und ein Token anlegen: nur **Adressbuch (CardDAV)** anhaken, das vorausgewählte **KI-Assistent (MCP)** abwählen, Gültigkeit **1 Jahr**.
+1. Unter **Einstellungen › KI-Assistenten und API** den Zugang einschalten und ein Token anlegen: **KI-Assistent (MCP)** auf **Aus** stellen, unter **Weitere Rechte** nur **Adressbuch (CardDAV)** anhaken, Gültigkeit **1 Jahr**.
 2. Das Konto im Handy anlegen, überall mit beliebigem Benutzernamen und dem Token als Passwort:
     - iPhone: **Einstellungen › Apps › Kontakte › Kontakteaccounts › Account hinzufügen › Anderen Account hinzufügen › CardDAV-Account hinzufügen** (unter iOS 18 heißt der vorletzte Punkt **Andere**). Server ist die Adresse von Haben ohne `https://`, etwa `haben.example.de`.
     - Android: eine App für CardDAV wie DAVx⁵, Anmeldung mit URL und Benutzername, URL `https://haben.example.de`.
@@ -163,4 +165,4 @@ Ziehst du Rechnungen per Lastschrift ein, hinterlegst du das Mandat des Kunden, 
 
 **Verfall nach 36 Monaten.** Ein Mandat, auf das 36 Monate lang keine Lastschrift eingereicht wurde, darf nicht mehr genutzt werden, gezählt ab dem letzten Einzug, auch wenn er zurückgegeben wurde ([SDD Core Rulebook](https://www.europeanpaymentscouncil.eu/sites/default/files/kb/file/2026-09/EPC016-06%202025%20SDD%20Core%20Rulebook%20version%201.2.pdf), [SDD B2B Rulebook](https://www.europeanpaymentscouncil.eu/sites/default/files/kb/file/2026-09/EPC222-07%202025%20SDD%20B2B%20Rulebook%20version%201.2.pdf)). Als Einzug zählt der letzte Einzug vor Haben und jede nicht stornierte Rechnung per [Lastschrift](rechnungen-zahlung.md#lastschrift) mit ihrem Fälligkeitstag; ohne Einzug zählt Haben ab der Unterschrift. Der Status neben jedem Mandat zeigt, bis wann es gilt oder seit wann es abgelaufen ist; für einen neuen Einzug braucht es dann ein neues Mandat.
 
-**Nichts wird überschrieben.** Mandate, ihre PDFs und Widerrufe lassen sich nur anlegen, nicht ändern oder löschen; jede Änderung steht im Änderungsprotokoll. Ändert sich etwas am Mandat, etwa die Bankverbindung, legst du ein neues an. **PDF hinterlegen** speichert das unterschriebene Mandat; ein späteres PDF ersetzt es in der Anzeige, das frühere bleibt gespeichert. **Widerrufen** beendet ein Mandat ab heute, nach einer Rückfrage.
+**Nichts wird überschrieben.** Mandate, ihre PDFs und Widerrufe lassen sich nur anlegen, nicht ändern oder löschen; jede Änderung steht im Änderungsprotokoll. Ändert sich etwas am Mandat, etwa die Bankverbindung, legst du ein neues an. **PDF hinterlegen** speichert das unterschriebene Mandat; ein späteres PDF ersetzt es in der Anzeige, das frühere bleibt gespeichert. **Widerrufen** beendet ein Mandat ab heute, nach einer Rückfrage. Ein eigenes System, etwa eine Abo-Plattform, legt Mandate über die [REST-API](api.md#lastschriftmandate) an, liest sie mit Status und widerruft sie.

@@ -43,6 +43,7 @@ Kategorie und Zahlungsstatus kommen aus dem Sheet „Ausgaben“ in `Daten.xlsx`
 | --- | --- | --- |
 | 0490 | Elektronik/IT | Hardware (GWG bis 800 € netto); darüber je Buchung Anlagegut (wird abgeschrieben) |
 | 3800, 5800 | | Bezugsnebenkosten (Fracht und Versand beim Wareneinkauf) |
+| 3850, 5840 | | Zölle und Einfuhrabgaben |
 | 0420, 4280, 4930 | Büroeinrichtung, Dekoration, Büromaterial | Bürobedarf (Haben hat keine eigene für Möbel) |
 | 4288 | Miete/Nebenkosten häusliches Arbeitszimmer | Arbeitszimmer, eigene Zeile der Anlage EÜR, siehe unten |
 | 4635 | | Geschenke an Geschäftspartner über 50 €, nicht abziehbar ([Kategorien](belege.md#kategorien)) |

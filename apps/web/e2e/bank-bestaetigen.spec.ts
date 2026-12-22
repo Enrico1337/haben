@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { erwarteOffen, filtern, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
@@ -128,6 +129,38 @@ async function auszahlungSonstigeAnlegen() {
   await anlegen(konto.id, 75_00, "Auszahlung", "konto");
 }
 
+/** Eine festgeschriebene, offene Rechnung über 595,00 € (#3561), angelegt wie im Modul; gibt die Rechnungsnummer zurück */
+async function offeneRechnungAnlegen(): Promise<string> {
+  const contacts = await import("../src/server/modules/stammdaten/contacts.ts");
+  const invoices = await import("../src/server/modules/rechnungen/index.ts");
+  const { kleinunternehmerStand } = await import("../src/server/modules/auswertungen/test-umsatz-stand.ts");
+  const kunde = await contacts.createContact(ACTOR, {
+    kundennummer: "",
+    name: "Lindenhof Studio GmbH",
+    strasse: "Lindenweg 3",
+    plz: "10115",
+    ort: "Berlin",
+    land: "DE",
+    email: "buchhaltung@lindenhof.example",
+    ustId: "",
+    iban: "",
+    leitwegId: "",
+    defaultFormat: null,
+  });
+  const entwurf = await invoices.createDraft(ACTOR, {
+    contactId: kunde.id,
+    issueDate: "2026-10-05",
+    serviceFrom: null,
+    serviceTo: null,
+    paymentTermDays: 14,
+    format: "zugferd",
+    note: "",
+    lines: [{ description: "Fotoproduktion", quantity: 1000, unit: "Psch.", unitPrice: 50_000, taxRate: 1900 }],
+  });
+  const rechnung = await invoices.finalizeInvoice(ACTOR, entwurf.id, kleinunternehmerStand);
+  return rechnung.number ?? "";
+}
+
 test.afterAll(async () => {
   const { closeDatabase } = await import("../src/server/db/index.ts");
   await closeDatabase();
@@ -137,11 +170,12 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
   await einrichten(page);
   await umsaetzeAnlegen();
 
-  // Fortschritt (#1253): drei Umsätze offen; im Filter „Offen“ steht die Zahl im Chip, nicht noch einmal über der Liste
-  // (#1974). „Nächsten offenen“ springt vom gewählten zum folgenden
-  const offenChip = (anzahl: number) => page.getByRole("group", { name: "Filter" }).getByRole("link", { name: `Offen · ${anzahl}`, exact: true });
+  // Fortschritt (#1253): drei Umsätze offen; die Zahl steht am Filter, nicht noch einmal über der Liste (#1974).
+  // „Nächsten offenen“ springt vom gewählten zum folgenden
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  const offenGilt = (anzahl: number) => page.getByRole("button", { name: `Filter: Offen · ${anzahl}`, exact: true });
   await gehe(page, "/bank");
-  await expect(offenChip(3)).toHaveAttribute("aria-current", "page");
+  await expect(offenGilt(3)).toBeVisible();
   await expect(page.getByText(/noch offen$/)).toHaveCount(0);
   await expect(page.locator(".tx-row.selected")).toContainText("Etwas anderes");
   // J und K wechseln den Umsatz und nehmen den Fokus mit; die Übersicht nennt Enter, solange „Zuordnen“ dasteht (#2453)
@@ -156,31 +190,44 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
   await expect(kuerzel.getByText("Umsatz zuordnen")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(kuerzel).toBeHidden();
-  await page.getByRole("link", { name: "Nächsten offenen" }).click();
+  await wegWaehlen(panel, "Nächsten offenen");
   await expect(page.locator(".tx-row.selected")).toContainText("Reparatur vier");
   await expect(page.locator(".tx-row.selected")).toBeFocused();
 
-  // Noch bevor die Tipp-Pause endet, wechselt der Link den Filter. Die Suche war schon vorher leer (#2242).
+  // Noch bevor die Tipp-Pause endet, wechselt der Knopf den Filter. Die Suche war schon vorher leer (#2242).
   await gehe(page, "/bank?filter=zugeordnet");
   const jetzt = Date.now();
   await page.clock.install({ time: jetzt });
   await page.clock.pauseAt(jetzt + 1000);
   await page.getByLabel("Umsätze durchsuchen").fill("Rheinpixel");
-  await page.getByRole("link", { name: "Nächsten offenen" }).click();
+  await panel.getByRole("button", { name: "Nächsten offenen" }).click();
   await page.clock.runFor(350);
   await page.clock.resume();
-  await expect(offenChip(3)).toHaveAttribute("aria-current", "page");
+  await expect(offenGilt(3)).toBeVisible();
   await expect(page.getByLabel("Umsätze durchsuchen")).toHaveValue("");
   await expect(page).not.toHaveURL(/suche=/);
 
-  // Suche mit nur einem Treffer im Filter „Offen“: Der Zähler gilt für alle, also führt der Knopf zurück zu allen offenen
+  // Suche mit nur einem Treffer im Filter „Offen“: Offen sind drei, also führt der Weg zurück zu allen offenen
   await gehe(page, "/bank?suche=Unbekannt");
-  await expect(offenChip(3)).toBeVisible();
-  await page.getByRole("link", { name: "Nächsten offenen" }).click();
+  await expect(offenGilt(1)).toBeVisible();
+  await erwarteOffen(page, 3);
+  await wegWaehlen(panel, "Nächsten offenen");
   await expect(page).not.toHaveURL(/suche=/);
   // Das Suchfeld ist mit geleert, sonst setzte es die Suche kurz darauf wieder ein
   await expect(page.getByLabel("Umsätze durchsuchen")).toHaveValue("");
-  await expect(page.locator(".tx-wrap")).toHaveCount(3);
+  await expect(page.locator(".tx-row")).toHaveCount(3);
+
+  // Schmales Handy: Mit langem Filtertext weichen Suche und Text, der Kalender bleibt frei und nichts rollt waagrecht
+  const breite = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await gehe(page, "/bank?filter=alle");
+  await filtern(page, "Abgänge");
+  const filter = page.getByRole("button", { name: /^Filter: Alle, Abgänge/ });
+  const rechts = await filter.evaluate((e) => e.getBoundingClientRect().right);
+  const kalender = await page.getByRole("button", { name: "Zeitraum wählen" }).evaluate((e) => e.getBoundingClientRect().left);
+  expect(rechts).toBeLessThanOrEqual(kalender);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  if (breite) await page.setViewportSize(breite);
 
   await gehe(page, "/bank?filter=alle");
 
@@ -192,13 +239,17 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
   await expect(zeile("Reparatur vier")).toContainText("Vorschlag: Erlöse 19 %");
   await expect(zeile("Etwas anderes")).not.toContainText("Vorschlag:");
   await expect(markierfeld("Etwas anderes")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Markierte bestätigen" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /bestätigen$/ })).toHaveCount(0);
 
   // Ein Umsatz mit Klick, der andere mit der Leertaste auf der Zeile
   await markierfeld("Reparatur drei").check();
+  // Ein Teil markiert: „alle markieren“ steht dazwischen, mit allen ist es an
+  const alle = page.locator(".tx-kopf").getByRole("checkbox");
+  await expect(alle).toBeChecked({ indeterminate: true });
   await zeile("Reparatur vier").getByRole("link").focus();
   await page.keyboard.press("Space");
   await expect(markierfeld("Reparatur vier")).toBeChecked();
+  await expect(alle).toBeChecked();
   await expect(page.getByRole("button", { name: "2 bestätigen" })).toBeEnabled();
 
   // Gebucht wird erst mit dem Klick auf „bestätigen“
@@ -210,29 +261,20 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
   await expect(zeile("Etwas anderes")).not.toContainText("Zugeordnet");
   await expect(page.getByRole("button", { name: /bestätigen/ })).toHaveCount(0);
 
-  // Ohne Markierfeld bleiben die Trennlinien zwischen den Zeilen (sie liegen sonst am Umschlag der Zeile)
-  const linien = await page
-    .locator(".tx-wrap")
-    .evaluateAll((wraps) =>
-      wraps.map(
-        (w) =>
-          Number.parseFloat(getComputedStyle(w).borderTopWidth) + Number.parseFloat(getComputedStyle(w.querySelector(".tx-row") as Element).borderTopWidth),
-      ),
-    );
-  expect(linien.length).toBeGreaterThan(0);
-  expect(linien.every((breite) => breite === 1)).toBe(true);
-
   // Ein Umsatz bleibt offen: Der gewählte ist der einzige, also gibt es keinen „nächsten“
   await gehe(page, "/bank");
-  await expect(offenChip(1)).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "Nächsten offenen" })).toHaveCount(0);
+  await expect(offenGilt(1)).toBeVisible();
+  await panel.getByRole("button", { name: "Weitere Möglichkeiten" }).click();
+  await expect(page.getByRole("menuitem", { name: "Aufteilen" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Nächsten offenen" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // Alles zugeordnet: kein Zähler mehr, dafür der nächste Schritt
   await erloeseBuchen("Etwas anderes", 42_00);
   await gehe(page, "/bank");
   await expect(page.getByText("Alles zugeordnet.")).toBeVisible();
   await expect(page.getByText("noch offen")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Nächsten offenen" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nächsten offenen" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Belege prüfen" })).toHaveAttribute("href", "/belege?status=pruefen");
   await expect(page.getByRole("link", { name: "Voranmeldung prüfen" })).toHaveAttribute("href", "/umsatzsteuer");
 
@@ -251,6 +293,35 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     await expect(page).toHaveURL(/konto=(%22)?1200/);
     await expect(konto).toHaveValue("1200");
     await expect(text).toHaveValue("Reparatur");
+  });
+
+  await test.step("Eindeutigen Zahlungseingang ohne Klick zuordnen, wenn am Konto eingeschaltet (#3561)", async () => {
+    const nummer = await offeneRechnungAnlegen();
+    // Noch gibt es nur das Girokonto; nach dem Übertrag im nächsten Schritt hieße ein zweites Konto genauso
+    await gehe(page, "/bank?filter=alle");
+    await page.getByRole("button", { name: "Aktionen für Girokonto" }).click();
+    await page.getByRole("menuitem", { name: "Name und Zweck …" }).click();
+    const dialog = page.getByRole("dialog", { name: "Name und Zweck" });
+    const automatik = dialog.getByRole("checkbox", { name: "Eindeutige Zahlungseingänge automatisch zuordnen" });
+    await expect(automatik).not.toBeChecked();
+    await automatik.check();
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(dialog).toBeHidden();
+
+    // Der Import ordnet den Eingang gleich zu: Betrag genau offen, vollständige Rechnungsnummer im Verwendungszweck. Der
+    // Tag liegt vor dem Übertrag vom 20.10., den der nächste Schritt importiert
+    const bank = await import("../src/server/modules/bank/index.ts");
+    await bank.importStatement(ACTOR, dkbCsv([["17.10.26", "Lindenhof Studio GmbH", `Rechnung ${nummer}`, "595,00"]]), null);
+    await gehe(page, "/bank?filter=alle");
+    const eingang = zeile(`Rechnung ${nummer}`);
+    await expect(eingang).toContainText("automatisch zugeordnet");
+    // Das Kennzeichen steht ganz da und verschwindet nicht hinter dem gekürzten Verwendungszweck
+    const kennzeichen = eingang.getByText(/automatisch zugeordnet/);
+    await expect(kennzeichen).toBeVisible();
+    expect(await kennzeichen.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(eingang).toContainText("Zugeordnet");
+    await eingang.locator(".tx-row").click();
+    await expect(page.getByRole("complementary", { name: "Zuordnung" }).getByText(/· automatisch zugeordnet/)).toBeVisible();
   });
 
   await test.step("Geldtransit zwischen eigenen Konten sammelweise bestätigen (#2856)", async () => {
@@ -277,7 +348,6 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     // Das Konto hat kein Muster für die Gegenpartei: kein Vorschlag, die Wahl steht am Umsatz
     await expect(seiten.first()).not.toContainText("Vorschlag:");
     await seiten.first().locator(".tx-row").click();
-    const panel = page.getByRole("complementary", { name: "Zuordnung" });
     await expect(panel.getByText("Geldtransit mit eigenem Konto")).toBeVisible();
     // Ohne Wahl meldet der Druck, was fehlt, statt zu buchen
     await panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" }).click();

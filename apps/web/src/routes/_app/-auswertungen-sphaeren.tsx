@@ -1,4 +1,6 @@
-import type { WirtschaftsjahrEinstellung } from "@haben/core";
+import { formatEuro, type WirtschaftsjahrEinstellung } from "@haben/core";
+import { Link } from "@tanstack/react-router";
+import { Icon } from "../../components/Icon.tsx";
 import type { getSphaerenBericht } from "../../server/functions/reports.ts";
 import { Kost1Ansicht, type Kost1Texte } from "./-auswertungen-kost1.tsx";
 
@@ -31,6 +33,7 @@ export function SphaerenAnsicht({
   gruppe?: Gruppe;
   seite: number;
 }) {
+  const saldo = data.gruppen.find((g) => g.gruppe === "sammelposten")?.ergebnis ?? 0;
   return (
     <Kost1Ansicht<Gruppe>
       data={data}
@@ -40,6 +43,20 @@ export function SphaerenAnsicht({
       monat={monat}
       gruppe={gruppe}
       seite={seite}
+      hinweis={
+        monat === undefined &&
+        saldo !== 0 && (
+          <div className="banner banner-info" role="note">
+            <Icon name="info" />
+            <span>
+              Prüfe zum Jahresende, ob noch Kosten auf die Sphären zu verteilen sind. Der Saldo des Sammelpostens beträgt {formatEuro(saldo)}.{" "}
+              <Link to="/auswertungen" search={{ jahr, sphaeren: "ja", gruppe: "sammelposten" }} hash="kost1-einzelbuchungen">
+                Buchungen des Sammelpostens ansehen
+              </Link>
+            </span>
+          </div>
+        )
+      }
       suche={(angaben) => ({ sphaeren: "ja", ...angaben })}
     />
   );

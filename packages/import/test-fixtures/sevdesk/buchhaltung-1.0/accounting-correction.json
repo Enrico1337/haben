@@ -1,0 +1,42 @@
+{
+  "objects": [
+    {
+      "id": "7001",
+      "objectName": "AccountingCorrection",
+      "additionalInformation": null,
+      "create": "2025-09-19T21:53:21+02:00",
+      "update": "2025-09-19T21:53:21+02:00",
+      "sevClient": { "id": "1", "objectName": "SevClient" },
+      "object": { "id": "9101", "objectName": "Voucher" },
+      "accountingType": { "id": "20", "objectName": "AccountingType" },
+      "ammount": "0.01",
+      "enshrined": null,
+      "correctionType": "O"
+    },
+    {
+      "id": "7002",
+      "objectName": "AccountingCorrection",
+      "additionalInformation": null,
+      "create": "2024-02-09T17:30:27+01:00",
+      "update": "2024-02-09T17:30:27+01:00",
+      "sevClient": { "id": "1", "objectName": "SevClient" },
+      "object": { "id": "9102", "objectName": "Voucher" },
+      "ammount": "0",
+      "enshrined": null,
+      "correctionType": "MTC"
+    },
+    {
+      "id": "7003",
+      "objectName": "AccountingCorrection",
+      "additionalInformation": null,
+      "create": "2025-11-09T13:03:22+01:00",
+      "update": "2025-11-09T13:03:22+01:00",
+      "sevClient": { "id": "1", "objectName": "SevClient" },
+      "object": { "id": "9103", "objectName": "Voucher" },
+      "accountingType": { "id": "20", "objectName": "AccountingType" },
+      "ammount": "0",
+      "enshrined": null,
+      "correctionType": "MTC"
+    }
+  ]
+}

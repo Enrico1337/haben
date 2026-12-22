@@ -13,6 +13,8 @@ import {
   listAssets,
   listLeasedVehicles,
   iabBestand,
+  iabBetriebAendern,
+  iabBetriebe,
   iabErfassen,
   iabErfassungSchema,
   iabRestZuruecknehmen,
@@ -79,8 +81,8 @@ export const bookDepreciationFn = createServerFn({ method: "POST" })
 export const getIabFn = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    const [bestand, zuordnungen] = await Promise.all([iabBestand(), iabZuordnungen()]);
-    return { bestand, zuordnungen };
+    const [bestand, zuordnungen, betriebe] = await Promise.all([iabBestand(), iabZuordnungen(), iabBetriebe()]);
+    return { bestand, zuordnungen, betriebe };
   });
 
 export const saveIabFn = createServerFn({ method: "POST" })
@@ -92,6 +94,11 @@ export const assignIabFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ assetId: z.uuid(), zuordnung: iabZuordnungSchema }))
   .handler(async ({ data, context }) => iabZuordnen(context.user.id, data.assetId, data.zuordnung));
+
+export const changeIabBetriebFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ iabId: z.uuid(), betriebId: z.uuid() }))
+  .handler(async ({ data, context }) => iabBetriebAendern(context.user.id, data.iabId, data.betriebId));
 
 export const undoIabFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

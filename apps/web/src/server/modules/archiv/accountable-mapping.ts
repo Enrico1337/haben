@@ -50,6 +50,8 @@ const CATEGORY_BY_ACCOUNT: Record<string, ExpenseCategory> = {
   "3200": "wareneinkauf",
   "3800": "bezugsnebenkosten", // #3374
   "5800": "bezugsnebenkosten",
+  "3850": "zoelle", // #3601
+  "5840": "zoelle",
   "3100": "fremdleistung",
 };
 

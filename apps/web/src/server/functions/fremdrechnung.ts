@@ -3,7 +3,7 @@ import { z } from "zod";
 import { UserError } from "../errors.ts";
 import { authMiddleware } from "../middleware.ts";
 import { kleinunternehmerStand as kleinunternehmerAenderungen, listContactChoices, loadCompany } from "../modules/stammdaten/index.ts";
-import { alsGutschriftUebernommen, angabenFuerAusBeleg, assertOutgoingOpen, markOutgoingAdopted, outgoingEntry } from "../modules/belege/index.ts";
+import { angabenFuerAusBeleg, assertOutgoingOpen, outgoingEntry, rechnungUebernommen } from "../modules/belege/index.ts";
 import { kleinunternehmerStand, startInHaben } from "../modules/auswertungen/index.ts";
 import { archiveKorrekturVorStart } from "../modules/archiv/index.ts";
 import { voranmeldungDesTags } from "../modules/umsatzsteuer/index.ts";
@@ -67,23 +67,13 @@ function fileWithJson(data: unknown, feld: string): { file: File; parsed: unknow
   }
 }
 
-/** Kommt die Datei aus dem Postfach, steht im Feld `postfach` der Eintrag, der danach als übernommen gilt */
-/** Der wartende Eintrag unter „Zu übernehmen“, aus dem die Datei kommt; ohne Eintrag null */
+/** Der wartende Eintrag unter „Zu übernehmen“, aus dem die Datei kommt und der danach als übernommen gilt; ohne Eintrag null */
 function postfachOf(data: unknown): string | null {
   const postfach = (data as FormData).get("postfach");
   if (postfach === null || postfach === "") return null;
   const parsed = z.uuid().safeParse(postfach);
   if (!parsed.success) throw new UserError("Unbekannter Eintrag unter „Zu übernehmen“.");
   return parsed.data;
-}
-
-/** Der Eintrag im Postfach wird in derselben Transaktion erledigt, die bucht; kam er aus einem Beleg, wird dieser abgelegt */
-function erledigen(actor: string, postfach: string | null) {
-  if (!postfach) return undefined;
-  return async (tx: Parameters<typeof alsGutschriftUebernommen>[0], id: string) => {
-    await markOutgoingAdopted(actor, postfach, id, tx);
-    await alsGutschriftUebernommen(tx, postfach);
-  };
 }
 
 /** Legt die geprüfte Rechnung an: Datei als Original, Angaben als JSON im Feld `rechnung` */
@@ -93,17 +83,18 @@ export const adoptForeignInvoiceFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const bytes = new Uint8Array(await data.file.arrayBuffer());
     if (data.postfach) await assertOutgoingOpen(data.postfach);
+    const rechnung = data.parsed as ForeignInvoiceInput;
     try {
       const { id } = await adoptForeignInvoiceFile(
         context.user.id,
-        data.parsed as ForeignInvoiceInput,
+        rechnung,
         {
           bytes,
           filename: data.file.name,
           mimeType: data.file.type,
         },
         kleinunternehmerStand,
-        erledigen(context.user.id, data.postfach),
+        rechnungUebernommen(context.user.id, { postfach: data.postfach, art: rechnung?.art }),
       );
       return { status: "final" as const, id };
     } catch (error) {
@@ -129,7 +120,7 @@ export const adoptForeignCancellationFn = createServerFn({ method: "POST" })
       context.user.id,
       data.parsed as ForeignCancellationInput,
       { bytes, filename: data.file.name, mimeType: data.file.type },
-      erledigen(context.user.id, data.postfach),
+      rechnungUebernommen(context.user.id, { postfach: data.postfach }),
     );
   });
 
@@ -144,7 +135,7 @@ export const adoptForeignCorrectionFn = createServerFn({ method: "POST" })
       context.user.id,
       data.parsed as ForeignCorrectionInput,
       { bytes, filename: data.file.name, mimeType: data.file.type },
-      erledigen(context.user.id, data.postfach),
+      rechnungUebernommen(context.user.id, { postfach: data.postfach }),
     );
   });
 
@@ -183,7 +174,7 @@ export const adoptKorrekturVorStartFn = createServerFn({ method: "POST" })
       { contactId, number, issueDate, bezahlt },
       file,
       startInHaben,
-      erledigen(context.user.id, data.postfach),
+      rechnungUebernommen(context.user.id, { postfach: data.postfach }),
     );
     return { status: "final" as const, id };
   });

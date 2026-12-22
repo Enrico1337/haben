@@ -28,6 +28,12 @@ Unter **Bezahlung** am Beleg wählst du, wie er bezahlt wurde:
 
 In der GbR fragt **Buchen** bei einem privat bezahlten Beleg und bei einem mit [Privatanteil](belege.md#privatanteil), welcher Gesellschafter ihn bezahlt hat bzw. den Anteil trägt. Einlage und Entnahme zählen dann bei ihm, in der [Feststellung](jahreserklaerung.md#feststellung-für-die-gbr) und im [Kapitalkonto](gbr-kapitalkonten.md#kapitalkonten-und-privatkonten); ein Storno folgt ihm.
 
+Bei **Privat bezahlt (Privateinlage)** – in GmbH und UG **Vom Gesellschafter ausgelegt (Verrechnungskonto)** – steht darunter das optionale Feld **Bezahlt am**, vorbelegt mit dem Belegdatum, nicht davor und nicht nach heute; ein Tag in der Zukunft wird abgelehnt. Leer oder das Belegdatum bucht wie bisher.
+
+Ein abweichender Tag bucht den Beleg am Belegdatum gegen Verbindlichkeiten (bei § 13b und Erwerb an dem Tag, an dem die Steuer entsteht) und die Zahlung an Privateinlagen – in GmbH und UG an das Gesellschafter-Verrechnungskonto (SKR03 0730, SKR04 3510) – an diesem Tag. In der EÜR (Einzelunternehmen, GbR) zählt die Ausgabe im Jahr der Zahlung (§ 11 Abs. 2 Satz 1 EStG).
+
+Die Vorsteuer zählt im Monat des Belegdatums, soweit die Leistung bis dahin ausgeführt ist (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), und mit abweichendem „Bezahlt am“ vor der Ausführung im Monat dieser Zahlung (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG). Liegt die Leistung danach, steht sie unter [Vorsteuer (Kz 66)](umsatzsteuer.md#vorsteuer-kz-66), greift § 13b, unter [§ 13b als Leistungsempfänger](umsatzsteuer.md#-13b-als-leistungsempfänger) (Vorsteuer in Kz 67). Das Feld gibt es nur bei dieser Zahlungsart; Pauschalen, Fahrten und Sacheinlagen haben keine Belegzahlung.
+
 Unter **Zahlungen** stehen an einem gebuchten, nicht stornierten Beleg, der über das Geschäftskonto oder bar bezahlt wird, seine Zahlungen mit Datum und Betrag, jede einzeln, auch Teilzahlungen und mehrere Umsätze zu einem Beleg:
 
 - „Bank“ für eine Zuordnung im [Bankabgleich](bank.md); der Link öffnet den Umsatz, auch wenn er ganz zugeordnet ist.
@@ -104,6 +110,8 @@ Skonto bietet Haben nur an, wenn die E-Rechnung es in ihren Zahlungsbedingungen 
 - **Stufen:** Bei mehreren gilt die höchste, deren Frist am Ausführungsdatum noch läuft; die Frist zählt ab dem Rechnungsdatum.
 - **Kein Haken** ohne Skontoangabe, bei schon teilweise bezahlten Belegen und dort, wo der Bankabgleich kein erhaltenes Skonto buchen kann (§ 13b, Privatanteil, Anlagegut).
 - **Nach der Abbuchung** buchst du den Rest im Bankabgleich mit **Rest … als erhaltenes Skonto** aus ([Rest ausbuchen](bank.md#rest-ausbuchen-skonto-und-forderungsausfall)).
+
+Die [Liquiditätsvorschau](liquiditaet.md#skonto) nimmt dieselben Stufen, wenn du dort „Verbindlichkeiten zum Skonto-Termin“ einschaltest.
 
 ## Überweisen per GiroCode
 

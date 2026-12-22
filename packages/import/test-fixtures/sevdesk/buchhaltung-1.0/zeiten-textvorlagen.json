@@ -1,0 +1,189 @@
+{
+  "ContactTimeTracking": {
+    "objects": [
+      {
+        "additionalInformation": null,
+        "billable": "1",
+        "contact": {
+          "id": "7011",
+          "objectName": "Contact"
+        },
+        "create": "2025-02-24T16:18:58+01:00",
+        "date": "2025-02-24T16:18:28+01:00",
+        "description": "<anon>",
+        "employee": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "hourlyGross": "0",
+        "hourlyNet": "0",
+        "hourlyTax": "0",
+        "id": "4001",
+        "objectName": "ContactTimeTracking",
+        "precision": "PT1M",
+        "quantity": "0",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "400",
+        "sumGross": "0",
+        "sumNet": "0",
+        "sumTax": "0",
+        "taxRate": "19",
+        "tracking": {
+          "id": "5001",
+          "objectName": "Tracking"
+        },
+        "update": "2025-02-24T16:18:58+01:00",
+        "usedAt": null
+      },
+      {
+        "additionalInformation": null,
+        "billable": "1",
+        "contact": {
+          "id": "7011",
+          "objectName": "Contact"
+        },
+        "create": "2025-02-24T16:19:55+01:00",
+        "date": "2025-02-24T16:19:13+01:00",
+        "description": null,
+        "employee": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "hourlyGross": "0",
+        "hourlyNet": "0",
+        "hourlyTax": "0",
+        "id": "4002",
+        "objectName": "ContactTimeTracking",
+        "precision": "PT1M",
+        "quantity": "0.016666666666667",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "400",
+        "sumGross": "0",
+        "sumNet": "0",
+        "sumTax": "0",
+        "taxRate": "19",
+        "tracking": {
+          "id": "5002",
+          "objectName": "Tracking"
+        },
+        "update": "2025-02-24T17:31:09+01:00",
+        "usedAt": null
+      },
+      {
+        "additionalInformation": null,
+        "billable": "1",
+        "contact": {
+          "id": "7002",
+          "objectName": "Contact"
+        },
+        "create": "2026-01-05T09:00:00+01:00",
+        "date": "2026-01-05T08:00:00+01:00",
+        "description": "<anon>",
+        "employee": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "hourlyGross": "95.2",
+        "hourlyNet": "80",
+        "hourlyTax": "15.2",
+        "id": "4003",
+        "objectName": "ContactTimeTracking",
+        "precision": "PT1M",
+        "quantity": "1.5",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "500",
+        "sumGross": "142.8",
+        "sumNet": "120",
+        "sumTax": "22.8",
+        "taxRate": "19",
+        "tracking": {
+          "id": "5003",
+          "objectName": "Tracking"
+        },
+        "update": "2026-01-12T10:00:00+01:00",
+        "usedAt": "2026-01-12T10:00:00+01:00"
+      }
+    ]
+  },
+  "TextTemplate": {
+    "objects": [
+      {
+        "additionalInformation": null,
+        "category": "MAIL",
+        "create": "2023-07-04T23:27:25+02:00",
+        "id": "5101",
+        "main": "1",
+        "name": "<anon>",
+        "objectName": "TextTemplate",
+        "objectType": "ALL",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "text": "<anon>",
+        "textType": "SIGNATURE",
+        "update": "2025-10-10T16:23:45+02:00"
+      },
+      {
+        "additionalInformation": null,
+        "category": "DOCUMENT",
+        "create": "2023-06-10T14:13:04+02:00",
+        "id": "5102",
+        "main": "1",
+        "name": "<anon>",
+        "objectName": "TextTemplate",
+        "objectType": "RE",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "text": "<anon>",
+        "textType": "HEAD",
+        "update": "2023-06-10T14:13:04+02:00"
+      },
+      {
+        "additionalInformation": null,
+        "category": "DOCUMENT",
+        "create": "2023-06-10T14:13:04+02:00",
+        "id": "5103",
+        "main": "0",
+        "name": "<anon>",
+        "objectName": "TextTemplate",
+        "objectType": "RE",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "text": "<anon>",
+        "textType": "FOOT",
+        "update": "2024-04-07T11:25:21+02:00"
+      },
+      {
+        "additionalInformation": null,
+        "category": "MAIL",
+        "create": "2023-06-10T14:13:04+02:00",
+        "id": "5104",
+        "main": "1",
+        "name": "<anon>",
+        "objectName": "TextTemplate",
+        "objectType": "PAYMENT_CONFIRMATION",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "text": "<anon>",
+        "textType": "TEXT",
+        "update": "2025-10-10T16:24:29+02:00"
+      }
+    ]
+  }
+}

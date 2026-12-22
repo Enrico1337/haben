@@ -116,18 +116,20 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
   async function testinstanz() {
     await sql`insert into company(id, name, strasse, plz, ort, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, email, steuernummer, ust_id, iban, bic, kontenrahmen, versteuerung, payment_term_days,
         invoice_number_format, quote_number_format, delivery_note_number_format, invoice_counter_running, customer_number_format, customer_number_next, datev_berater_nr, datev_mandant_nr,
-        taxpayer, nav_color, archive_search, mcp_enabled, firmendaten_gespeichert_at, mindestbestand, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn)
+        taxpayer, nav_color, archive_search, mcp_enabled, firmendaten_gespeichert_at, mindestbestand, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn,
+        order_confirmation_number_format, order_confirmation_counter_running)
       values (1, 'Muster Design', 'Lindenstraße 4', '04109', 'Leipzig', 'c/o Musterbüro#12', 'Brühl 1', '04109', 'Leipzig', 'rechnung@muster.example', '231/815/08150', 'DE123456789', 'DE89370400440532013000',
         'COBADEFFXXX', 'SKR04', 'soll', 21, 'RE-{NNNN}', 'AN-{JJJJ}-{NNN}', 'LI-{JJ}-{NNNN}', true, 'K-{NNNN}', 42, '12345', '678',
-        ${JSON.stringify({ a: ERIKA })}::jsonb, '#1D4ED8', false, true, now(), 500000, 'Bitte zahle bis {faellig}.', 'Gilt bis {gueltig}.', false)`;
+        ${JSON.stringify({ a: ERIKA })}::jsonb, '#1D4ED8', false, true, now(), 500000, 'Bitte zahle bis {faellig}.', 'Gilt bis {gueltig}.', false,
+        'AB{NNNN}', true)`;
     await sql`insert into einrichtung(id, ausgeblendete_bereiche, fragen_at) values (1, ${JSON.stringify(["personal"])}::jsonb, now())`;
     // Weitere Zahlungskonten (#1887): eins als bevorzugtes des Kunden, eins ohne Kontakt
     await sql`insert into bankverbindungen(id, bezeichnung, iban, bank) values (${NORD}, 'Objekt Nord', 'DE02120300000000202051', 'Deutsche Kreditbank')`;
     await sql`insert into bankverbindungen(bezeichnung, iban) values ('Rücklage', 'DE75512108001245126199')`;
-    await sql`insert into contacts(id, kundennummer, name, adresszusatz, ort, email, kommunikation, debitor_nr, lexoffice_id, bankverbindung_id, lieferanschriften, vat_territory, tax_treatment, tax_exemption, is_sammelkontakt)
+    await sql`insert into contacts(id, kundennummer, name, adresszusatz, ort, email, kommunikation, debitor_nr, lexoffice_id, bankverbindung_id, lieferanschriften, vat_territory, tax_treatment, tax_exemption, is_sammelkontakt, external_source, external_id)
       values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Abteilung Einkauf', 'Helgoland', 'einkauf@nordwerk.example',
         '[{"art":"email","zweck":"allgemein","wert":"einkauf@nordwerk.example"}]'::jsonb, 10041, 'lx-41', ${NORD}, ${JSON.stringify([LAGER])}::jsonb, 'helgoland',
-        'steuerfrei', '{"number":"21"}'::jsonb, true)`;
+        'steuerfrei', '{"number":"21"}'::jsonb, true, 'abo', 'K-4711')`;
     await sql`insert into contacts(id, is_customer, is_supplier, name, archived_at) values (${LIEFERANT}, false, true, 'Altlieferant KG', now())`;
     await sql`insert into contact_persons(contact_id, name, funktion, anrede, created_by) values (${KUNDE}, 'Jana Peters', 'Einkauf', 'Sehr geehrte Frau Peters', 'test-user')`;
     await sql`insert into text_blocks(name, kind, text, contact_id) values ('Rahmenvertrag', 'kopf', 'Gemäß Rahmenvertrag RV-17 berechnen wir:', ${KUNDE})`;
@@ -181,6 +183,10 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       invoice_number_format: "RE-{NNNN}",
       // Nummernformat der Lieferscheine (#2479)
       delivery_note_number_format: "LI-{JJ}-{NNNN}",
+      delivery_note_counter_running: false,
+      // Auftragsbestätigungen (#3610)
+      order_confirmation_number_format: "AB{NNNN}",
+      order_confirmation_counter_running: true,
       invoice_counter_running: true,
       customer_number_format: "K-{NNNN}",
       customer_number_next: 42,
@@ -210,10 +216,14 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     ]);
     expect(
       (
-        await sql`select bankverbindung_id, adresszusatz, lieferanschriften, vat_territory, tax_treatment, tax_exemption, is_sammelkontakt from contacts where id = ${KUNDE}`
+        await sql`select bankverbindung_id, adresszusatz, lieferanschriften, vat_territory, tax_treatment, tax_exemption, is_sammelkontakt,
+          external_source, external_id from contacts where id = ${KUNDE}`
       )[0],
     ).toEqual({
       bankverbindung_id: NORD,
+      // Referenz eines Dienstes (#3500): Er findet den Kontakt nach dem Umzug wieder
+      external_source: "abo",
+      external_id: "K-4711",
       // Sammelkontakt (#3442)
       is_sammelkontakt: true,
       adresszusatz: "Abteilung Einkauf",
@@ -244,6 +254,15 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       { name: "Wiki", url: "https://wiki.example.org/", position: "before", open_mode: "same_tab" },
     ]);
     expect((await sql`select verantwortlich from procedure_details`)[0]!.verantwortlich).toBe("Erika Mustermann");
+  });
+
+  it("übernimmt einen Kontakt, an dem schon Schadensersatz als Vorgabe gespeichert ist, ohne diese Vorgabe (#2512)", async () => {
+    await testinstanz();
+    // So konnte es die API vor der Sperre speichern; die Vorgabe wirkte nie, die Übernahme lässt sie weg
+    await sql`update contacts set tax_treatment = 'nicht_steuerbar', tax_exemption = null where id = ${KUNDE}`;
+    const zip = await exportierenUndNeu();
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+    expect(await sql`select name, tax_treatment from contacts where id = ${KUNDE}`).toEqual([{ name: "Nordwerk GmbH", tax_treatment: null }]);
   });
 
   it("ergibt nach dem Übernehmen wieder dieselbe Datei, bis auf neue IDs und Zeitpunkte", async () => {
@@ -705,6 +724,20 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     const alt = withChecksum({ ...inhalt, version: 27, contacts: kontakte });
     await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
     expect(await sql`select tax_treatment, tax_exemption from contacts where id = ${KUNDE}`).toEqual([{ tax_treatment: null, tax_exemption: null }]);
+  });
+
+  it("liest eine Datei der Version 30: Kontakte ohne externe Referenz bekommen keine (#3500)", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    expect(inhalt.contacts).toContainEqual(expect.objectContaining({ externalSource: "abo", externalId: "K-4711" }));
+    const kontakte = inhalt.contacts.map(({ externalSource: _q, externalId: _k, ...rest }: Record<string, unknown>) => rest);
+    const alt = withChecksum({ ...inhalt, version: 30, contacts: kontakte });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select name, external_source, external_id from contacts order by name`).toEqual([
+      { name: "Altlieferant KG", external_source: null, external_id: null },
+      { name: "Nordwerk GmbH", external_source: null, external_id: null },
+    ]);
   });
 
   it("übernimmt eigene Seiten der Version 21 hinter der Navigation und behält das Öffnen bei (#3242)", async () => {

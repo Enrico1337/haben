@@ -10,7 +10,7 @@ description: >-
 | --- | --- | --- |
 | Rechnung ohne Umsatzsteuer für eine Dienstleistung aus dem Ausland (Software, Cloud, Beratung) oder eine Bauleistung im Inland | **Umsatzsteuer**: **§ 13b, EU-Leistung**, **§ 13b, Drittland-Leistung** oder **§ 13b, Bauleistung im Inland** | [Reverse Charge](#reverse-charge-als-leistungsempfänger--13b) |
 | Rechnung ohne Umsatzsteuer für Ware, die aus einem anderen EU-Land zu dir kommt | **Umsatzsteuer**: **§ 1a, Erwerb aus der EU** | [Innergemeinschaftlicher Erwerb](#innergemeinschaftlicher-erwerb--1a-ustg) |
-| Einfuhrabgabenbescheid des Zolls | Kategorie **Einfuhrumsatzsteuer (Bescheid des Zolls)** | [Einfuhrumsatzsteuer](#einfuhrumsatzsteuer) |
+| Einfuhrabgabenbescheid des Zolls | Kategorie **Einfuhrumsatzsteuer (Bescheid des Zolls)**; der Zoll desselben Bescheids als eigener Beleg mit **Zölle und Einfuhrabgaben** | [Einfuhrumsatzsteuer](#einfuhrumsatzsteuer) |
 | Rechnung in US-Dollar, Pfund oder einer anderen Währung | **Währung** unter **Steuer und Währung** | [Fremdwährung](#fremdwährung) |
 
 Was Haben bei § 13b, beim innergemeinschaftlichen Erwerb und bei Fremdwährung nicht abdeckt, steht unter [Grenzen](#grenzen).
@@ -32,10 +32,11 @@ Nachweis, dass du selbst nachhaltig Bauleistungen erbringst, ist die Bescheinigu
 Ohne Wahl bleibt es bei **Vom Lieferanten ausgewiesen**, mit oder ohne deutsche Umsatzsteuer auf der Rechnung, auch bei der Rechnung eines Kleinunternehmers oder bei 0 %. Die Kennzahlen der Voranmeldung stehen eingeklappt unter **Details zur Voranmeldung**.
 
 - **Netto eintragen,** wie auf der Rechnung, und den deutschen Steuersatz wählen (19 % oder 7 %). Die Summen unter den Positionen zeigen die berechnete Steuer („USt 19 %, von dir geschuldet“).
+- **Positionen zu 0 %** stellt Haben auf 19 %, auch beim [Erwerb](#innergemeinschaftlicher-erwerb--1a-ustg). Wählst du vor dem Speichern wieder **Vom Lieferanten ausgewiesen**, stehen sie wieder auf 0 %, außer du hast den Satz inzwischen selbst geändert.
 - **Leistungszeitraum** unter **Leistung** eintragen; danach richtet sich der Monat der Meldung (siehe [Wann gemeldet wird](#wann-gemeldet-wird)).
 - **Bezahlt wird netto;** der Bankabgleich erwartet den Nettobetrag.
 - **Hinweis:** Hat der Lieferant eine USt-IdNr. aus einem anderen EU-Land und steht keine Steuer auf dem Beleg, weist Haben darauf hin.
-- **Vorschlag der KI:** Erkennt die [KI-Auslesung](belege.md#ki-auslesung) einen Reverse-Charge-Hinweis, schlägt sie § 13b oder den Erwerb vor und setzt 19 % statt der ausgewiesenen 0 %. Gebucht wird erst, wenn du bestätigst.
+- **Vorschlag der KI:** Erkennt die [KI-Auslesung](belege.md#ki-auslesung) einen Reverse-Charge-Hinweis, schlägt sie § 13b oder den Erwerb vor und setzt 19 % statt der ausgewiesenen 0 %. Passt der Vorschlag nicht, wählst du **Vom Lieferanten ausgewiesen** und stellst den Satz selbst wieder auf 0 %. Gebucht wird erst, wenn du bestätigst.
 
 ??? info "Vereinigtes Königreich und Nordirland"
 
@@ -137,7 +138,7 @@ Der innergemeinschaftliche Erwerb und § 13b für eine EU-Leistung setzen voraus
 Bei der Einfuhr von Waren aus dem Drittland erhebt der Zoll die Einfuhrumsatzsteuer. Sie ist als Vorsteuer abziehbar (§ 15 Abs. 1 Satz 1 Nr. 2 UStG) und steht in der Voranmeldung in Kz 62.
 
 1. Den Bescheid des Zolls (Einfuhrabgabenbescheid) als Beleg hochladen und die Kategorie **Einfuhrumsatzsteuer (Bescheid des Zolls)** wählen.
-2. Nur die Steuer eintragen, als **ein Betrag zu 0 %**. Zölle und andere Abgaben auf demselben Bescheid gehören nicht in diesen Beleg, sondern zu den Kosten der Ware.
+2. Nur die Steuer eintragen, als **ein Betrag zu 0 %**. Den Zoll und andere Abgaben desselben Bescheids buchst du als eigenen Beleg mit der Kategorie **Zölle und Einfuhrabgaben** ([Kategorien](belege.md#kategorien)), nicht in diesem Beleg.
 3. Die Rechnung des Lieferanten über die Ware getrennt buchen, ohne Vorsteuer, mit der Kategorie der Ware.
 
 | Konto SKR03 | Konto SKR04 | Soll | Haben |
@@ -164,7 +165,7 @@ Beispiel: 100,00 USD netto zu 19 % bei 1 EUR = 1,0812 USD ergibt 92,49 € netto
 > [!NOTE]
 > Das BMF veröffentlicht die Kurse eines Monats [regelmäßig am ersten Werktag des Folgemonats](https://www.bundesfinanzministerium.de/Datenportal/Daten/offene-daten/steuern-zoelle/umsatzsteuer-umrechnungskurse/umsatzsteuer-umrechnungskurse.html). Ein vorläufig von Hand eingetragener Tabellenkurs rechnet wartende Belege um, bucht sie aber nicht. Erst ein abgerufener oder hochgeladener BMF-Kurs löst die automatische Buchung aus. Einen gebuchten Beleg ändert ein später abgerufener oder geänderter Kurs nicht.
 
-- **Kurs fehlt noch:** Buchst du den Beleg, prüft Haben alles andere und setzt ihn auf **Wartend** (blauer Punkt, darunter „Kurs 11/26“). Das gilt für jeden Monat, dessen Kurs fehlt, auch für einen länger zurückliegenden; Haben setzt nie einen Ersatzkurs. Mit dem Kurs bucht Haben den Beleg so, wie du ihn freigegeben hast, mit dem Datum, das er auch sonst bekäme, und mit dir als Akteur.
+- **Kurs fehlt noch:** Buchst du den Beleg, prüft Haben alles andere und setzt ihn auf **Wartend** (blauer Punkt, darunter „Kurs 11/26“). Das gilt für jeden Monat, dessen Kurs fehlt, auch für einen länger zurückliegenden; Haben setzt nie einen Ersatzkurs. Mit dem Kurs bucht Haben den Beleg so, wie du ihn freigegeben hast, mit dem Datum, das er auch sonst bekäme, und mit dir als Akteur. Fehlt bei eingeschalteten [Sphären](buchhaltung.md#sphären) eine KOST1 mit Sphäre, wartet er nicht, sondern nennt gleich die Position.
 - **Bis dahin ist er nicht festgeschrieben:** Jede Änderung am Beleg nimmt die Freigabe zurück, auch ein neues Auslesen mit der KI, und er ist wieder „Zu prüfen“. Lehnt das Buchen mit dem Kurs ab, etwa weil sich die Firmendaten geändert haben oder die Kasse leer wäre, bleibt er umgerechnet, aber ungebucht „Zu prüfen“. Der Beleg zeigt den Grund und die verfallene Freigabe, bis er erneut gebucht oder freigegeben wird.
 - **Kurs überfällig:** Fehlt der Kurs mehr als sieben Tage nach Monatsende, warnt der Beleg mit Währung und Monat. **Einstellungen › Fremdwährung** zeigt dazu die Zahl der Belege. Die sieben Tage sind eine Warnschwelle von Haben, keine gesetzliche Frist; gebucht wird deshalb nicht anders. Rufe die Kurse ab oder lade die CSV-Datei des BMF hoch.
 - **Voranmeldung:** Ein wartender Beleg fehlt in den Zahlen, bis er gebucht ist. Entwurf und Prüfung bleiben möglich. Für **Senden** bereitet Haben Zahlen und Wartendprüfung aus demselben Datenstand vor. Wartet darin ein Beleg, den Haben in diesem Zeitraum buchen würde, lehnt Haben das Senden ab. Brauchst du die Voranmeldung, bevor das BMF den Kurs bekanntgibt, trag am Beleg den Kurs ein und buche ihn selbst; das nimmt die Freigabe zurück. Spätere Freigaben oder Buchungen ändern die vorbereitete oder gesendete Anmeldung nicht; gegebenenfalls gibst du eine berichtigte Anmeldung ab.

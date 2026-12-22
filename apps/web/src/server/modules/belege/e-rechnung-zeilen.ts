@@ -1,4 +1,4 @@
-import { CUSTOM_RATE_MAX, formatEuro, formatTaxRate, type BasisPoints, type Cents } from "@haben/core";
+import { CUSTOM_RATE_MAX, formatEuro, formatTaxRate, gemischteVorzeichen, type BasisPoints, type Cents } from "@haben/core";
 import type { IncomingLine } from "@haben/dokumente";
 
 /*
@@ -10,7 +10,7 @@ import type { IncomingLine } from "@haben/dokumente";
  * - Sätze über 25 % kennt document_amounts nicht (dieselbe Filterung wie bei den Beträgen je Satz, #696).
  * - Das Netto der Zeilen muss je Satz dem Netto laut Steuerübersicht entsprechen. Ein Gesamtrabatt (BG-20) oder Zuschlag
  *   (BG-21) steht nicht auf einer Zeile, und eine verlorene Zeile fiele erst beim Buchen auf (satzIssues).
- * - Ein Satz mit Plus- und Minuszeilen lässt sich nicht verteilen (satzIssues weist ihn ab).
+ * - Ein Satz mit Plus- und Minuszeilen lässt sich nicht buchen (satzIssues weist ihn ab).
  */
 
 /** Steuersätze, die Haben bucht (document_amounts): die Vorgaben und ein eigener Satz bis 25 % (#696) */
@@ -49,9 +49,8 @@ export function positionenAusRechnungszeilen(
   const betraege = nettoJeSatz(amounts);
   const gelesen = nettoJeSatz(zeilen);
   for (const [satz, netto] of gelesen) {
-    const zeilenDesSatzes = zeilen.filter((zeile) => zeile.taxRate === satz);
-    if (zeilenDesSatzes.some((zeile) => zeile.net > 0) && zeilenDesSatzes.some((zeile) => zeile.net < 0))
-      return abweichend(`${satz / 100} % hat Plus- und Minuszeilen`);
+    const nettos = zeilen.filter((zeile) => zeile.taxRate === satz).map((zeile) => zeile.net);
+    if (gemischteVorzeichen(nettos)) return abweichend(`${satz / 100} % hat Plus- und Minuszeilen`);
     const betrag = betraege.get(satz) ?? 0;
     if (netto !== betrag) return abweichend(`bei ${satz / 100} % Zeilen ${formatEuro(netto)} netto, Rechnung ${formatEuro(betrag)}`);
   }

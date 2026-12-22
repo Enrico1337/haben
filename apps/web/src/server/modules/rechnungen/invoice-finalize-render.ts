@@ -47,12 +47,15 @@ export async function renderFinal(
     ),
     company,
   );
-  const letterhead = await loadLetterhead();
+  const letterhead = await loadLetterhead(tx);
   // Der Nachweis entsteht vor dem XML, damit er mit „Anhänge in die E-Rechnung“ hineinkommt (#1279)
   const timesheet = await renderTimesheet(tx, invoice.id, doc, letterhead);
   const supportingDocuments = invoice.attachmentsInEInvoice ? await eRechnungUnterlagen(tx, invoice.id, timesheet) : [];
-  const rendered = await withCustomLayout("rechnung", letterhead, (lh) =>
-    buildEInvoice({ ...doc, ...lh, ...(supportingDocuments.length > 0 ? { supportingDocuments } : {}) }),
+  const rendered = await withCustomLayout(
+    "rechnung",
+    letterhead,
+    (lh) => buildEInvoice({ ...doc, ...lh, ...(supportingDocuments.length > 0 ? { supportingDocuments } : {}) }),
+    tx,
   );
   const zuGross = eRechnungZuGross(Buffer.byteLength(rendered.xml, "utf8"));
   if (zuGross) throw new InvoiceError(zuGross);

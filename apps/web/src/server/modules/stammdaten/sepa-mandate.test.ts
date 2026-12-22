@@ -114,6 +114,35 @@ describe.skipIf(!testDatabaseUrl)("SEPA-Lastschriftmandate am Kontakt (Postgres,
     await expect(mandates.revokeMandate(actor, id, { revokedOn: "2026-11-10", reason: "" })).rejects.toThrow("Das Mandat ist schon widerrufen.");
   });
 
+  it("nennt bei einer vergebenen Referenz das vorhandene Mandat; ob die Angaben gleich sind, sagt sameMandate (#2637)", async () => {
+    const id = await mandates.createMandate(actor, contactId, input(), "2026-11-09");
+    const error: unknown = await mandates.createMandate(actor, contactId, input(), "2026-11-09").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(mandates.MandateReferenceError);
+    expect(error).toMatchObject({
+      existingId: id,
+      existingContactId: contactId,
+      message: "Die Mandatsreferenz KD-1042-01 gibt es schon (Nordwerk Software GmbH).",
+    });
+    const [vorhanden] = await mandates.listMandates(contactId, "2026-11-09");
+    expect(mandates.sameMandate(vorhanden!, input())).toBe(true);
+    // Verglichen wird wie gespeichert: IBAN ohne Leerzeichen, BIC in Großbuchstaben, Text ohne Leerzeichen am Rand
+    expect(mandates.sameMandate(vorhanden!, input({ debtorIban: "DE02120300000000202051", debtorName: " Nordwerk Software GmbH " }))).toBe(true);
+    expect(mandates.sameMandate(vorhanden!, input({ scheme: "B2B" }))).toBe(false);
+    expect(mandates.sameMandate(vorhanden!, input({ debtorBic: "COBADEFFXXX" }))).toBe(false);
+    expect(mandates.sameMandate(vorhanden!, input({ reference: "kd-1042-01" }))).toBe(false);
+    expect(await mandates.listMandates(contactId, "2026-11-09")).toHaveLength(1);
+  });
+
+  it("ein zweiter Widerruf nennt den vorhandenen (#2637)", async () => {
+    const id = await mandates.createMandate(actor, contactId, input(), "2026-11-09");
+    await mandates.revokeMandate(actor, id, { revokedOn: "2026-11-09", reason: "Bankwechsel" });
+    const error: unknown = await mandates.revokeMandate(actor, id, { revokedOn: "2026-11-09", reason: "Bankwechsel" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(mandates.MandateRevokedError);
+    expect(error).toMatchObject({ message: "Das Mandat ist schon widerrufen.", revocation: { revokedOn: "2026-11-09", reason: "Bankwechsel" } });
+    const rows = await sql`select count(*)::int as n from sepa_mandate_revocations where mandate_id = ${id}`;
+    expect(rows[0]!.n).toBe(1);
+  });
+
   it("PDF des Mandats: nur PDF, das jüngste gilt, das ältere bleibt erhalten", async () => {
     const id = await mandates.createMandate(actor, contactId, input(), "2026-11-09");
     await expect(mandates.addMandateFile(actor, id, { filename: "scan.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) })).rejects.toThrow(

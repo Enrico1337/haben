@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { postenOf } from "./hgb.ts";
-import { GEWST_HINZURECHNUNG_STANDARDKONTEN, KAPG_STEUER_KONTEN, kapgSteuern, mindestHebesatz } from "./koerperschaft.ts";
+import { GEWST_HINZURECHNUNG_STANDARDKONTEN, mindestHebesatz } from "./gewerbesteuer.ts";
+import { KAPG_STEUER_KONTEN, kapgSteuern } from "./koerperschaft.ts";
 import { EXPENSE_CATEGORIES } from "./posting.ts";
 
 const ohneVortrag = { hebesatz: 400, verlustvortragKst: 0, verlustvortragGewst: 0 };

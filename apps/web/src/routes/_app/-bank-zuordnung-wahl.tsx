@@ -32,6 +32,7 @@ export function KandidatWahl({
   return (
     <Field
       label="Rechnung, Beleg oder Voranmeldung"
+      hideLabel
       hint={candidates.length === 0 && "Keine offenen Rechnungen, gebuchten Belege oder Voranmeldungen in dieser Richtung."}
       error={error}
     >
@@ -46,7 +47,7 @@ export function KandidatWahl({
             )
           }
         >
-          <option value="">Bitte wählen</option>
+          <option value="">Rechnung oder Beleg wählen</option>
           {candidates.map((c) => (
             <option key={`${c.type}:${c.id}`} value={`${c.type}:${c.id}`}>
               {itemLabel(c)} · {c.partyName} · offen {formatEuro(Math.abs(c.open))}

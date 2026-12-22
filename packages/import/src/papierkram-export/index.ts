@@ -36,6 +36,7 @@ export {
   matchInvoicePdf,
   matchOfferPdf,
 } from "./pdfs.ts";
+export { papierkramCategoryAccountKind, papierkramCategoryKind, type PapierkramCategoryKind } from "./kategorie.ts";
 export { mergePapierkramContacts, papierkramContactNameKey } from "./kontakte.ts";
 export { mapExpense, mapInvoice, paymentsForExpense, paymentsForInvoice } from "./map.ts";
 export { papierkramExportSummary, papierkramExportYear, readPapierkramExport } from "./source.ts";

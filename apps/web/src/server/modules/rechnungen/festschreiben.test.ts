@@ -46,6 +46,17 @@ describe.skipIf(!testDatabaseUrl)("Festschreiben: PDF und XML vor der Sperre der
     lines: [{ description: "Beratung", quantity: 1000, unit: "Std." as const, unitPrice: 10_000, taxRate: 1900 as const }],
   });
 
+  const angebotsentwurf = () =>
+    invoices.createQuoteDraft(actor, {
+      contactId,
+      issueDate: `${year}-03-02`,
+      validUntil: `${year}-04-30`,
+      serviceFrom: null,
+      serviceTo: null,
+      note: "",
+      lines: draft().lines,
+    });
+
   beforeAll(async () => {
     sql = await setupTestDb();
     other = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
@@ -62,7 +73,7 @@ describe.skipIf(!testDatabaseUrl)("Festschreiben: PDF und XML vor der Sperre der
   beforeEach(async () => {
     rendering.hook = null;
     await leeren(sql)`truncate quote_lines, quotes, quote_number_counters, journal_lines, journal_entries, invoice_lines, invoices,
-      invoice_number_counters, contact_versions, contacts, company, beleg_layouts, letterhead_profiles cascade`;
+      invoice_number_counters, contact_versions, contacts, company, beleg_layouts, custom_fonts, letterhead_profiles cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
               'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank')`;
@@ -266,6 +277,56 @@ describe.skipIf(!testDatabaseUrl)("Festschreiben: PDF und XML vor der Sperre der
     expect((await invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand)).number).toBe(`${year}-001`);
   }, 60_000);
 
+  /** Ergebnis von `vorgang`, während neun der zehn Verbindungen des Pools belegt sind; „haengt“, wenn er auf eine zweite wartet */
+  async function mitEinerVerbindung<T>(vorgang: () => Promise<T>): Promise<T | "haengt"> {
+    const { db } = await import("../../db/index.ts");
+    let freigeben!: () => void;
+    const freigabe = new Promise<void>((r) => (freigeben = r));
+    let belegt = 0;
+    const halter = Array.from({ length: 9 }, () =>
+      db.transaction(async (tx) => {
+        await tx.execute("select 1");
+        belegt++;
+        await freigabe;
+      }),
+    );
+    try {
+      await expect.poll(() => belegt).toBe(9);
+      return await Promise.race([vorgang(), new Promise<"haengt">((r) => setTimeout(() => r("haengt"), 10_000))]);
+    } finally {
+      freigeben();
+      await Promise.all(halter);
+    }
+  }
+
+  // Holte es sich eine zweite aus dem Pool (10), warteten zehn gleichzeitige Aufrufe für immer aufeinander (#3589)
+  it.each(["eingebaut", "eigen", "eigen mit neuer Schrift"] as const)(
+    "kommt mit der Verbindung seiner Transaktion aus, Layout %s",
+    async (kind) => {
+      if (kind !== "eingebaut") {
+        const { startvorlage } = await import("@haben/dokumente");
+        const layouts = await import("../stammdaten/layouts.ts");
+        const created = await layouts.createLayout(actor, { name: "Eigenes", art: "beleg", source: startvorlage("beleg") });
+        if (!("id" in created)) throw new Error("Rückfrage statt Anlegen");
+        await layouts.assignLayout(actor, "rechnung", { kind: "eigen", id: created.id });
+      }
+      if (kind === "eigen mit neuer Schrift") {
+        // Der Prozess hat die Datei noch nicht gelesen, wie nach einem Neustart
+        const { testschrift } = await import("@haben/dokumente/testschrift");
+        const { saveFont } = await import("../stammdaten/schriften.ts");
+        await saveFont(actor, { filename: "Testschrift-Regular.ttf", data: testschrift(), licenseConfirmed: true });
+      }
+      const entwurf = await invoices.createDraft(actor, draft());
+      expect(await mitEinerVerbindung(() => invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand))).toMatchObject({ number: `${year}-001` });
+    },
+    60_000,
+  );
+
+  it("ein Angebot festzuschreiben kommt mit der Verbindung seiner Transaktion aus", async () => {
+    const entwurf = await angebotsentwurf();
+    expect(await mitEinerVerbindung(() => quotes.finalizeQuote(actor, entwurf.id))).toMatchObject({ status: "final" });
+  }, 60_000);
+
   it("die nächste Nummer festzulegen wartet auf ein laufendes Festschreiben und sieht danach dessen Nummer", async () => {
     const created = await invoices.createDraft(actor, draft());
     let change: Promise<string> | undefined;
@@ -331,17 +392,7 @@ describe.skipIf(!testDatabaseUrl)("Festschreiben: PDF und XML vor der Sperre der
   }, 60_000);
 
   it("Angebote: Nummer erst nach dem PDF geschrieben, lückenlos auch gleichzeitig", async () => {
-    const make = () =>
-      invoices.createQuoteDraft(actor, {
-        contactId,
-        issueDate: `${year}-03-02`,
-        validUntil: `${year}-04-30`,
-        serviceFrom: null,
-        serviceTo: null,
-        note: "",
-        lines: draft().lines,
-      });
-    const drafts = await Promise.all([make(), make(), make()]);
+    const drafts = await Promise.all([angebotsentwurf(), angebotsentwurf(), angebotsentwurf()]);
     const finals = await Promise.all(drafts.map((d) => quotes.finalizeQuote(actor, d.id)));
     expect(finals.map((f) => f.numberCounter).sort()).toEqual([1, 2, 3]);
     for (const f of finals) expect((await pdfOf(f)).subarray(0, 5).toString()).toBe("%PDF-");

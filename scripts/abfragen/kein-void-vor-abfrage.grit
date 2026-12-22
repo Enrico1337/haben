@@ -1,0 +1,12 @@
+language js(typescript, jsx);
+
+// Kein `void` vor einer Abfrage von Drizzle (docs/entwicklung.md, Konventionen, Server, Module und Abfragen): Drizzle schickt
+// sie erst bei `await`, `.then(…)`, `.catch(…)` oder `.finally(…)` an die Datenbank. `void db.update(…)` sieht nach „ohne zu
+// warten“ aus, speichert aber nie etwas, und weder tsc noch ein Test, der das Gespeicherte nicht liest, merkt es. Gemeint sind
+// Abfragen über `db` und `tx`; `db.transaction(…)` und `.execute()` am Ende starten sofort. Einen anderen Namen für die
+// Verbindung sieht das Muster nicht.
+`void $abfrage` as $ausdruck where {
+    $abfrage <: r"(?s)^(?:db|tx)\s*\..*",
+    $abfrage <: not or { `$_.then($...)`, `$_.catch($...)`, `$_.finally($...)`, `$_.execute()`, `$_.transaction($...)` },
+    register_diagnostic(span=$ausdruck, message="void vor einer Abfrage: Drizzle schickt sie erst bei await, .then(…) oder .catch(…) ab, so läuft sie nie. Mit await warten oder, wenn der Aufrufer nicht warten kann, .catch(…) mit console.error anhängen (docs/entwicklung.md, Server, Module und Abfragen).", severity="error")
+}

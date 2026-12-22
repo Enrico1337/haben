@@ -73,12 +73,6 @@
    eine Textzeile mit Luft (mindestens 24px Tippfläche) */
 .punkte-liste > .trimmed-more { min-height: 32px; }
 .punkte-liste > .trimmed-more:hover { background: none; text-decoration: underline; }
-/* Umzug im Dialog (UmzugStart.tsx): wie .form-dialog, breiter für die Tabellen des Abgleichs; nur die Karten rollen, Titel und Schließen stehen */
-.umzug-dialog { width: min(1040px, calc(100vw - 32px)); }
-.umzug-dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px var(--dialog-pad); background: var(--ground); }
-.umzug-dialog > .actions { flex: none; justify-content: flex-end; margin: 0; padding: 16px var(--dialog-pad); border-top: 1px solid var(--line); }
-/* Der Titel nimmt beim Öffnen nur den Fokus, damit der Screenreader dort beginnt; er ist kein Bedienelement */
-.umzug-dialog > h2:focus { outline: none; }
 /* Schritte des Umzugs (Migration.tsx): Leiste wie .tab, der aktuelle mit aria-current="step"; die Karten tragen ihre eigene Nummer, die Leiste keine */
 .umzug-schritte { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
 .umzug-schritt { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }

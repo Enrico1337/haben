@@ -15,7 +15,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     sql = await setupTestDb();
     rechnungen = await import("./index.ts");
     const { createContact } = await import("../stammdaten/index.ts");
-    const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("../api/contacts-schemas.ts");
     await sql`insert into "user"(id, name, email, role) values (${actor}, 'Testkonto', 'konto@example.test', 'inhaber')`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
       values (1, 'Belegtest Alpha', 'Prüfweg 1', '00001', 'Testort', 'firma@example.test', '123/456/78901', 'DE136695976', 'BY',
@@ -149,7 +149,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
   });
 
   it("übernimmt das ausdrücklich bestätigte Sondergebiet in eine direkte Ausfuhr-Auftragsbestätigung", async () => {
-    const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("../api/contacts-schemas.ts");
     const { createContact } = await import("../stammdaten/index.ts");
     const contact = await createContact(actor, {
       ...CONTACT_DEFAULTS,
@@ -235,7 +235,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
 
   it("findet in der Liste nach Nummer, Kunde und Bestellnummer", async () => {
     const { createContact } = await import("../stammdaten/index.ts");
-    const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("../api/contacts-schemas.ts");
     const delta = (await createContact(actor, { ...CONTACT_DEFAULTS, name: "Belegtest Delta", strasse: "Prüfweg 5", plz: "00005", ort: "Testort" })).id;
     const byNumber = (await festschreiben(direct("2041-01-01"))).confirmation;
     const byCustomer = (await festschreiben({ ...direct("2041-01-02"), contactId: delta })).confirmation;

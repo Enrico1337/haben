@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // bestaetigungFuer liest nichts aus der Datenbank; die Module daneben brauchen sie nur für mitHinweisen
 vi.mock("../../db/index.ts", () => ({}));
+vi.mock("../kostenstellen/index.ts", () => ({}));
 vi.mock("../lohn/index.ts", () => ({}));
 vi.mock("../stammdaten/index.ts", () => ({}));
 vi.mock("./accounts.ts", () => ({}));
@@ -48,4 +49,14 @@ describe("Bestätigen einer Privatbuchung je Rechtsform", () => {
     const gebuehren = { kind: "gebuehren" as const, reasons: ["gelernt"] };
     expect(bestaetigungFuer(zeile, undefined, null, gebuehren, "gbr", "SKR03", geschaeft)).toMatchObject({ input: { kind: "gebuehren" } });
   });
+});
+
+it("bestätigt eine gelernte Bankgebühr mit der angezeigten KOST1 statt der Kontovorgabe", () => {
+  const gebuehr = { kind: "gebuehren" as const, reasons: ["gelernt"], kost1Ids: ["verein"] };
+  const stellen = new Map([
+    ["verein", { id: "verein", code: "1", name: "Verein" }],
+    ["laden", { id: "laden", code: "4", name: "Laden" }],
+  ]);
+  const vorschlag = bestaetigungFuer(zeile, undefined, null, gebuehr, "gmbh", "SKR04", geschaeft, { stellen, standardKost1Id: "laden" });
+  expect(vorschlag).toMatchObject({ input: { kind: "gebuehren", kost1Id: "verein" }, text: "Kontoführung und Bankgebühren · KOST1 1 Verein" });
 });

@@ -2,19 +2,19 @@ import { formatHundredths } from "@haben/core";
 import { kleinunternehmerStand, runDueFileCheck, runDuePruefwertMail } from "./modules/auswertungen/index.ts";
 import { runDueArchiveDeliveries } from "./modules/ablage/index.ts";
 import { erklaerteAbweichungsZeilen } from "./modules/jahreserklaerung/index.ts";
-import { runDueBankSyncs, runDueFintsSyncs, runDueVividSyncs, runExistingDuplicateCheck } from "./modules/bank/index.ts";
+import { automatischZuordnen, runDueBankSyncs, runDueFintsSyncs, runDueVividSyncs, runExistingDuplicateCheck } from "./modules/bank/index.ts";
 import { elsterClient, elsterMode } from "./modules/elster/index.ts";
 import { env } from "./env.ts";
 import { withLogComponent } from "./log-kontext.ts";
 import { type Job, recordJobRun } from "./metriken.ts";
 import { abgelaufeneUploadsEntfernen } from "./teil-upload.ts";
-import { applyPublishedRates, runDueDauerbelege, runDueInboxFetch } from "./modules/belege/index.ts";
+import { applyPublishedRates, belegBezahltMelden, runDueDauerbelege, runDueInboxFetch } from "./modules/belege/index.ts";
 import { runDueTextebene } from "./modules/textebene/index.ts";
 import { runDueExchangeRates } from "./modules/stammdaten/index.ts";
 import { runDueFristenMails, runDuePostfachFetch } from "./modules/finanzamt/index.ts";
 import { runDueAmazonAbruf } from "./modules/amazon/index.ts";
 import { mindestbestandHinweis } from "./modules/liquiditaet/index.ts";
-import { applyPublishedRatesToDrafts, bezahltMelden, runDueBaseRate, runDueRecurring } from "./modules/rechnungen/index.ts";
+import { applyPublishedRatesToDrafts, bezahltMelden, runDueBaseRate, runDueRecurring, zahlungMelden } from "./modules/rechnungen/index.ts";
 import { aufraeumen, zustellerStarten } from "./modules/webhooks/index.ts";
 import { runDueEtsySyncs } from "./modules/etsy/index.ts";
 import { runDueStoreSyncs } from "./modules/stores/index.ts";
@@ -125,6 +125,17 @@ const JOBS: ScheduledJob[] = [
       const result = await runDueVividSyncs();
       if (result.synced > 0) console.log(`Vivid-Abruf: ${result.synced} Verbindungen, ${result.added} neue Umsätze`);
       return warnAll(result.errors);
+    },
+  },
+  {
+    // Nach den Abrufen und den wiederkehrenden Rechnungen: auch ein Eingang, dessen Rechnung erst jetzt festgeschrieben ist
+    task: "bank_auto_allocation",
+    label: "Automatische Zuordnung",
+    run: async () => {
+      // Ein Eingang, der sich nicht buchen lässt, warnt einmal, nicht jede Stunde
+      const result = await automatischZuordnen({ einmalMelden: true });
+      if (result.gebucht > 0) console.log(`Automatische Zuordnung: ${result.gebucht} Zahlungseingänge zugeordnet`);
+      return warnAll(result.fehler);
     },
   },
   {
@@ -348,5 +359,5 @@ export function startScheduler(): void {
   setTimeout(() => void runScheduledJobs(), 30_000).unref();
   setInterval(() => void runScheduledJobs(), HOUR).unref();
   // Webhooks in eigenem Takt (15 Sekunden), damit ein langsamer Empfänger die Buchhaltungsjobs nicht aufhält
-  zustellerStarten(bezahltMelden);
+  zustellerStarten(() => Promise.all([bezahltMelden(), zahlungMelden(), belegBezahltMelden()]));
 }

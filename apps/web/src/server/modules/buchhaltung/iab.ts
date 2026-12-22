@@ -1,10 +1,20 @@
-import { AssetError, depreciationSchedule, germanDay, iabAbgangZuFrueh, iabAbzug, iabAnlagenbasis, nutztHandelsplan, wirtschaftsjahrZu } from "@haben/core";
+import {
+  AssetError,
+  betriebeAktiv,
+  depreciationSchedule,
+  germanDay,
+  iabAbgangZuFrueh,
+  iabAbzug,
+  iabAnlagenbasis,
+  nutztHandelsplan,
+  wirtschaftsjahrZu,
+} from "@haben/core";
 import { and, asc, eq, getTableColumns, gte, inArray, lte, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
-import { loadCostCenterCodes } from "../kostenstellen/index.ts";
+import { listBetriebe, loadCostCenterCodes, type Betrieb } from "../kostenstellen/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
 export class IabError extends UserError {}
@@ -14,7 +24,8 @@ const zuordnung = schema.iabZuordnungen;
 const iabSperre = sql`select pg_advisory_xact_lock(hashtext('haben.iab'))`;
 const betrag = z.number().int().min(1).max(20_000_000);
 const abzugsjahr = z.number().int().min(2020).max(9999);
-const basis = { jahr: abzugsjahr, betrag };
+// betriebId: Betrieb des IAB (#484); ohne Angabe der Rückfall-Betrieb, ohne eingeschaltete Betriebe nicht erlaubt
+const basis = { jahr: abzugsjahr, betrag, betriebId: z.uuid().nullish() };
 
 export const iabErfassungSchema = z.discriminatedUnion("art", [
   z.object({
@@ -49,8 +60,54 @@ export async function iabBestand(q: Db | Tx = db, bisJahr?: number) {
     .orderBy(asc(abzug.jahr), asc(abzug.createdAt));
 }
 
-function offenerIabBestand(bestand: Awaited<ReturnType<typeof iabBestand>>, jahr: number): number {
-  return bestand.filter((row) => row.jahr >= jahr - 3 && row.jahr <= jahr && row.geprueft).reduce((sum, row) => sum + row.offen, 0);
+/** Die Betriebe der Firma (#484, § 7g Abs. 1 EStG je Betrieb); null, wenn sie nicht eingeschaltet sind: dann gilt alles gemeinsam wie bisher */
+type Betriebe = { liste: Betrieb[]; rueckfall: string | null } | null;
+
+async function ladeBetriebe(q: Db | Tx): Promise<Betriebe> {
+  if (!betriebeAktiv(await loadCompany(q))) return null;
+  const liste = await listBetriebe(q);
+  return { liste, rueckfall: liste.find((b) => b.isFallback)?.id ?? null };
+}
+
+/** Betrieb einer Zeile oder KOST1: ohne Angabe der Rückfall-Betrieb, ohne eingeschaltete Betriebe immer null */
+const betriebVon = (betriebe: Betriebe, id: string | null): string | null => (betriebe ? (id ?? betriebe.rueckfall) : null);
+
+const imBetrieb = (betriebe: Betriebe, betrieb: string | null) => (row: { betriebId: string | null }) => betriebVon(betriebe, row.betriebId) === betrieb;
+
+/** Die Betriebe für die Erfassung (Auswahl im Formular); null ohne eingeschaltete Betriebe */
+export async function iabBetriebe(q: Db | Tx = db): Promise<Betrieb[] | null> {
+  return (await ladeBetriebe(q))?.liste ?? null;
+}
+
+function offenerIabBestand(
+  bestand: Awaited<ReturnType<typeof iabBestand>>,
+  jahr: number,
+  imGleichenBetrieb: (row: { betriebId: string | null }) => boolean,
+): number {
+  return bestand.filter((row) => row.jahr >= jahr - 3 && row.jahr <= jahr && row.geprueft && imGleichenBetrieb(row)).reduce((sum, row) => sum + row.offen, 0);
+}
+
+async function pruefeBestandsgrenze(
+  tx: Tx,
+  jahre: Iterable<number>,
+  imGleichenBetrieb: (row: { betriebId: string | null }) => boolean,
+  wer: string,
+): Promise<void> {
+  for (const jahr of jahre) {
+    if (offenerIabBestand(await iabBestand(tx, jahr), jahr, imGleichenBetrieb) > 20_000_000) {
+      throw new IabError(`${wer} überschreitet die IAB-Bestandsgrenze für ${jahr} nach § 7g EStG.`);
+    }
+  }
+}
+
+function pruefeBetrieb(betriebe: Betriebe, id: string | null | undefined): string | null {
+  if (!betriebe) {
+    if (id) throw new IabError("Mehrere Betriebe sind für diese Firma nicht eingeschaltet.");
+    return null;
+  }
+  const betrieb = id ?? betriebe.rueckfall;
+  if (!betrieb || !betriebe.liste.some((b) => b.id === betrieb)) throw new IabError("Betrieb nicht gefunden.");
+  return betrieb;
 }
 
 async function iabOffenesJahr(tx: Tx, jahr: number): Promise<void> {
@@ -70,14 +127,20 @@ export async function iabErfassen(actor: string, input: z.input<typeof iabErfass
     if (entwurfId && !bestand.some((row) => row.id === entwurfId && !row.geprueft && row.art === "neu" && row.jahr === data.jahr)) {
       throw new IabError("Der IAB-Entwurf wurde nicht gefunden oder bereits geprüft.");
     }
-    const offen = offenerIabBestand(bestand, data.jahr);
+    const betriebe = await ladeBetriebe(tx);
+    const betrieb = pruefeBetrieb(betriebe, data.betriebId);
+    const gleicherBetrieb = imBetrieb(betriebe, betrieb);
+    const offen = offenerIabBestand(bestand, data.jahr, gleicherBetrieb);
     const grenze = altbestand ? null : iabAbzug(data.gewinn, data.bestandVollstaendig ? offen : null, data.kosten);
     if (!altbestand && (data.betrag > Math.floor(data.kosten / 2) || (grenze !== null && data.betrag > grenze))) {
       throw new IabError("Der Abzug überschreitet die Kosten-, Gewinn- oder Bestandsgrenze nach § 7g EStG.");
     }
     if (!altbestand && data.gewinn !== null && data.gewinn > 20_000_000) throw new IabError("Der Gewinn liegt über 200.000 €.");
+    const { betriebId: _angabe, ...angaben } = data;
     const values = {
-      ...data,
+      ...angaben,
+      // Ausschalten blendet die Betriebe nur aus: Ein Entwurf behält dann seinen gespeicherten Betrieb
+      ...(betriebe || !entwurfId ? { betriebId: betrieb } : {}),
       bestandVollstaendig: !altbestand && data.bestandVollstaendig,
       geprueft: altbestand || grenze !== null,
     };
@@ -89,11 +152,7 @@ export async function iabErfassen(actor: string, input: z.input<typeof iabErfass
           .filter((eintrag) => eintrag.geprueft && eintrag.art === "neu" && eintrag.jahr > data.jahr && eintrag.jahr <= data.jahr + 3)
           .map(({ jahr }) => jahr),
       );
-      for (const jahr of folgejahre) {
-        if (offenerIabBestand(await iabBestand(tx, jahr), jahr) > 20_000_000) {
-          throw new IabError(`Der Abzug überschreitet die IAB-Bestandsgrenze für ${jahr} nach § 7g EStG.`);
-        }
-      }
+      await pruefeBestandsgrenze(tx, folgejahre, gleicherBetrieb, "Der Abzug");
     }
     return row!;
   });
@@ -109,6 +168,37 @@ async function iabAnlage(tx: Tx, assetId: string, kapitalgesellschaft: boolean) 
     .limit(1);
   if (asset.openingDate || (!kapitalgesellschaft && gebucht)) throw new IabError("Für diese Anlage liegen bereits AfA-Buchungen oder ein Eröffnungswert vor.");
   return asset;
+}
+
+/** Ein IAB gehört zu seinem Betrieb (§ 7g Abs. 1 Satz 1 und Abs. 2 EStG): Die Anlage gehört über ihre KOST1 zu einem Betrieb, ohne KOST1 zum Rückfall-Betrieb */
+async function pruefeBetriebDerAnlage(
+  tx: Tx,
+  asset: { kost1Id: string | null },
+  iab: { betriebId: string | null },
+  anlageGehoert = "die Anlage gehört",
+  hinweis = "",
+): Promise<void> {
+  const betriebe = await ladeBetriebe(tx);
+  if (!betriebe) return;
+  const [kost1] = asset.kost1Id
+    ? await tx.select({ betriebId: schema.costCenters.betriebId }).from(schema.costCenters).where(eq(schema.costCenters.id, asset.kost1Id))
+    : [];
+  const betrieb = betriebVon(betriebe, kost1?.betriebId ?? null);
+  if (betrieb !== betriebVon(betriebe, iab.betriebId)) {
+    throw new IabError(
+      `Ein IAB gehört zu seinem Betrieb (§ 7g Abs. 1 Satz 1 und Abs. 2 EStG); ${anlageGehoert} zu ${betriebe.liste.find((b) => b.id === betrieb)?.name}.${hinweis}`,
+    );
+  }
+}
+
+/** Ändert sich die KOST1 einer Anlage (vor der ersten AfA), muss sie zum Betrieb jedes ihrer zugeordneten IAB passen */
+export async function pruefeBetriebDerZuordnungen(tx: Tx, assetId: string, kost1Id: string | null): Promise<void> {
+  const iabs = await tx
+    .select({ betriebId: abzug.betriebId })
+    .from(zuordnung)
+    .innerJoin(abzug, eq(abzug.id, zuordnung.iabId))
+    .where(eq(zuordnung.assetId, assetId));
+  for (const iab of iabs) await pruefeBetriebDerAnlage(tx, { kost1Id }, iab, "mit dieser KOST1 gehörte die Anlage", " Nimm die Zuordnung zuerst zurück.");
 }
 
 export async function iabZuordnen(actor: string, assetId: string, input: z.input<typeof iabZuordnungSchema>) {
@@ -128,6 +218,7 @@ export async function iabZuordnen(actor: string, assetId: string, input: z.input
     const bestand = await iabBestand(tx);
     const quelle = bestand.find((row) => row.id === data.iabId);
     if (!quelle?.geprueft) throw new IabError("Der IAB fehlt oder die Voraussetzungen sind noch nicht geprüft.");
+    await pruefeBetriebDerAnlage(tx, asset, quelle);
     const bisher = await tx
       .select({ iabId: zuordnung.iabId, abzugsjahr: abzug.jahr, hinzurechnung: zuordnung.hinzurechnung, herabsetzung: zuordnung.herabsetzung })
       .from(zuordnung)
@@ -148,6 +239,47 @@ export async function iabZuordnen(actor: string, assetId: string, input: z.input
       .values({ ...data, assetId })
       .returning();
     return row!;
+  });
+}
+
+/**
+ * Betrieb eines IAB ändern (#484), etwa für einen aus der Zeit vor dem Einschalten der Betriebe: nur ohne Zuordnung zu einer
+ * Anlage und solange die Anlage EÜR des Abzugsjahres nicht abgegeben ist. Gewinn, Bestandsangabe und Prüfung gelten je Betrieb
+ * (§ 7g Abs. 1 Satz 2 Nr. 1 Buchst. b EStG, BMF vom 15.06.2022, Rz. 15): Ein neuer IAB wird wieder zum Entwurf, „Angaben ergänzen“
+ * prüft sie für den neuen Betrieb. Ein übernommener Altbestand hat keine Prüfung und braucht nur die Bestandsgrenze des neuen Betriebs.
+ */
+export async function iabBetriebAendern(actor: string, iabId: string, betriebId: string): Promise<void> {
+  return withActor(actor, async (tx) => {
+    await tx.execute(iabSperre);
+    const betriebe = await ladeBetriebe(tx);
+    if (!betriebe) throw new IabError("Mehrere Betriebe sind für diese Firma nicht eingeschaltet.");
+    const betrieb = pruefeBetrieb(betriebe, betriebId);
+    const row = (await iabBestand(tx)).find((entry) => entry.id === iabId);
+    if (!row) throw new IabError("Der IAB wurde nicht gefunden.");
+    if (betriebVon(betriebe, row.betriebId) === betrieb) return;
+    const [zugeordnet] = await tx.select({ assetId: zuordnung.assetId }).from(zuordnung).where(eq(zuordnung.iabId, iabId)).limit(1);
+    if (zugeordnet) throw new IabError("Der IAB ist einer Anlage zugeordnet. Nimm die Zuordnung zuerst zurück.");
+    if (row.korrektur > 0) throw new IabError("Der IAB ist bereits zurückgenommen.");
+    const neu = row.art === "neu";
+    // Ein übernommener Altbestand steht in keiner Anlage EÜR dieses Jahres
+    if (neu) {
+      await iabOffenesJahr(tx, row.jahr);
+      const a = schema.annualSubmissions;
+      const [abgegeben] = await tx
+        .select({ id: a.id })
+        .from(a)
+        .where(and(eq(a.form, "euer"), eq(a.year, row.jahr), inArray(a.kind, ["send", "vermerk"]), eq(a.ok, true)))
+        .limit(1);
+      if (abgegeben) throw new IabError(`Die Anlage EÜR ${row.jahr} ist bereits abgegeben; den Betrieb des IAB ändern geht nur vorher.`);
+    }
+    await tx
+      .update(abzug)
+      .set(neu ? { betriebId: betrieb, gewinn: null, geprueft: false, bestandVollstaendig: false } : { betriebId: betrieb })
+      .where(eq(abzug.id, iabId));
+    if (!neu) {
+      const jahre = [0, 1, 2, 3].map((n) => row.jahr + n);
+      await pruefeBestandsgrenze(tx, jahre, imBetrieb(betriebe, betrieb), "Der Betrieb");
+    }
   });
 }
 
@@ -183,22 +315,35 @@ export async function iabZuordnungZuruecknehmen(actor: string, assetId: string, 
   });
 }
 
-/** IAB-Beträge der Anlage EÜR; übernommene Beträge sind bereits im Abzugsjahr erklärt. */
-export async function iabEuerWerte(jahr: number, q: Db | Tx = db) {
+/**
+ * IAB-Beträge der Anlage EÜR; übernommene Beträge sind bereits im Abzugsjahr erklärt. Mit `betrieb` (bei eingeschalteten Betrieben,
+ * #484) nur die dieses Betriebs, jeweils nach dem Betrieb des IAB (die Zuordnung verlangt denselben Betrieb). Bei ausgeschalteten
+ * Betrieben liefert die Funktion für jeden `betrieb` die gemeinsamen Werte; je Betrieb nur mit eingeschalteten Betrieben aufrufen.
+ */
+export async function iabEuerWerte(jahr: number, q: Db | Tx = db, betrieb?: string) {
   const company = await loadCompany(q);
   const wj = wirtschaftsjahrDerFirma(company, jahr);
-  const [abzuege, zuordnungen] = await Promise.all([
+  const betriebe = betrieb === undefined ? null : await ladeBetriebe(q);
+  const dazu = (row: { betriebId: string | null }) => !betriebe || betriebVon(betriebe, row.betriebId) === betrieb;
+  const [alleAbzuege, alleZuordnungen] = await Promise.all([
     q
-      .select({ betrag: abzug.betrag, geprueft: abzug.geprueft, korrektur: abzug.korrektur })
+      .select({ betrag: abzug.betrag, geprueft: abzug.geprueft, korrektur: abzug.korrektur, betriebId: abzug.betriebId })
       .from(abzug)
       .where(and(eq(abzug.jahr, jahr), eq(abzug.art, "neu"))),
     q
-      .select({ abzugsjahr: abzug.jahr, hinzurechnung: zuordnung.hinzurechnung, herabsetzung: zuordnung.herabsetzung })
+      .select({
+        abzugsjahr: abzug.jahr,
+        hinzurechnung: zuordnung.hinzurechnung,
+        herabsetzung: zuordnung.herabsetzung,
+        betriebId: abzug.betriebId,
+      })
       .from(zuordnung)
       .innerJoin(abzug, eq(zuordnung.iabId, abzug.id))
       .innerJoin(schema.assets, eq(zuordnung.assetId, schema.assets.id))
       .where(and(gte(schema.assets.acquisitionDate, wj.von), lte(schema.assets.acquisitionDate, wj.bis))),
   ]);
+  const abzuege = alleAbzuege.filter(dazu);
+  const zuordnungen = alleZuordnungen.filter(dazu);
   const hinzurechnung = (abzugsjahr: number) => zuordnungen.filter((row) => row.abzugsjahr === abzugsjahr).reduce((sum, row) => sum + row.hinzurechnung, 0);
   const werte = {
     iabAbzug: abzuege.reduce((sum, row) => sum + (row.geprueft ? row.betrag - row.korrektur : 0), 0),
@@ -209,7 +354,7 @@ export async function iabEuerWerte(jahr: number, q: Db | Tx = db) {
   };
   const offeneIabReste =
     jahr + 3 < wirtschaftsjahrZu(germanDay(), { beginnMonat: company.wirtschaftsjahrBeginn }).jahr
-      ? (await iabBestand(q)).filter((row) => row.jahr === jahr && row.geprueft && row.offen > 0).length
+      ? (await iabBestand(q)).filter((row) => row.jahr === jahr && row.geprueft && row.offen > 0 && dazu(row)).length
       : 0;
   return {
     offeneIabReste,

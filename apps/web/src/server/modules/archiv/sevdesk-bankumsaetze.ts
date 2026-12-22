@@ -27,6 +27,8 @@ export async function importSevdeskBankTransactions(
   client: SevdeskClient,
   progress: LexofficeImportProgress,
   signal: AbortSignal,
+  /** Tag des Kontostands; aus einer Sicherung der Tag der Sicherung, sonst heute */
+  day: string = today(),
 ): Promise<void> {
   try {
     const accounts: SevCheckAccount[] = [];
@@ -47,7 +49,7 @@ export async function importSevdeskBankTransactions(
       }
     });
     progress.sevdeskBank = { imported, known: rows.length - imported, accounts: new Set(rows.map((r) => r.accountId)).size };
-    await storeBalances(actor, importId, client, accounts, progress, signal);
+    await storeBalances(actor, importId, client, accounts, progress, signal, day);
   } catch (error) {
     if (signal.aborted || (error instanceof SevdeskApiError && (error.status === 401 || error.status === 403))) throw error;
     // Kennt sevDesk den Endpunkt nicht, fehlen die Umsätze wie bei den Einzelzahlungen still; das ist kein Fehler des Abrufs
@@ -57,7 +59,7 @@ export async function importSevdeskBankTransactions(
 }
 
 /**
- * Stand je Zahlungskonto am Tag des Abrufs (getBalanceAtDate), mit dem Konto selbst. Der Abgleich des Anfangsbestands
+ * Stand je Zahlungskonto am Tag des Abrufs oder der Sicherung (getBalanceAtDate), mit dem Konto selbst. Der Abgleich des Anfangsbestands
  * vergleicht ihn mit der Summe der archivierten Umsätze und mit `balance` am Konto (#472). Ein fehlender Stand macht den
  * Abgleich nur unsicher, er bricht den Umzug nicht ab.
  */
@@ -68,8 +70,8 @@ async function storeBalances(
   accounts: SevCheckAccount[],
   progress: LexofficeImportProgress,
   signal: AbortSignal,
+  day: string,
 ) {
-  const day = today();
   const rows: (typeof schema.sevdeskCheckAccountBalances.$inferInsert)[] = [];
   for (const account of accounts) {
     try {

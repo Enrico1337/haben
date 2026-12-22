@@ -11,13 +11,16 @@ import { type Fehler, RATES, type Rate } from "./DauerbelegTeile.tsx";
 import { Field } from "./Field.tsx";
 import { Icon } from "./Icon.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
+import { asCombobox, PlaceholderField } from "./PlaceholderField.tsx";
+import type { PlaceholderGroup } from "../lib/placeholders.ts";
 import { Select } from "./Select.tsx";
 import { TotalsTable } from "./TotalsTable.tsx";
 
 /*
  * Karte „Positionen“ des Dauerbelegs (#355, DESIGN.md, Positionen eines Belegs): je Position eine Linie mit Nummer, ⋯ und
- * Mülleimer (LineHeader), darunter Kategorie, Steuersatz und Beträge, jedes Feld mit seinem Namen darüber. Eine Fläche steht
- * als Unterzeile unter ihrer Position (#2812). „Position hinzufügen“ unter einer Linie, darunter die Summe je Beleg.
+ * Mülleimer (LineHeader), darunter Beschreibung, Kategorie, Steuersatz und Beträge, jedes Feld mit seinem Namen darüber. Eine
+ * Fläche steht als Unterzeile unter ihrer Position (#2812). „Position hinzufügen“ unter einer Linie, darunter die Summe je
+ * Beleg.
  */
 
 /**
@@ -30,6 +33,8 @@ export function DauerbelegPositionen(props: {
   error: Fehler;
   categories: { value: string; label: string }[];
   amounts: Betragszeile[];
+  /** Platzhalter für die Beschreibung der Positionen (dauerbelegPlatzhalter) */
+  platzhalter: readonly PlaceholderGroup[];
   /** Netto und Steuer je Zeile in Cent, wie eingegeben: daraus folgt die Entnahme an einer Fläche */
   parsed: readonly { net: number; tax: number }[];
   nachweis: SteuerNachweis;
@@ -87,8 +92,37 @@ export function satzAuswahl(amounts: readonly Betragszeile[], i: number) {
   }));
 }
 
+/** Beschreibung der Position: optional, bis 200 Zeichen, Platzhalter setzt Haben mit dem Termin ein (#3612) */
+export function BeschreibungFeld(
+  props: Pick<Parameters<typeof DauerbelegPositionen>[0], "error" | "platzhalter" | "updateAmount"> & { a: Betragszeile; nummer: number },
+) {
+  const { error, platzhalter, updateAmount, a, nummer } = props;
+  return (
+    <PlaceholderField
+      label="Beschreibung"
+      className="dauerbeleg-beschreibung"
+      placeholders={platzhalter}
+      value={a.description ?? ""}
+      error={error(`beschreibung-${a.key}`)}
+      compact
+    >
+      {(control) => (
+        <input
+          {...asCombobox(control)}
+          name={`beschreibung-${a.key}`}
+          autoComplete="off"
+          aria-label={`Beschreibung Position ${nummer}`}
+          value={a.description ?? ""}
+          maxLength={200}
+          onChange={(e) => updateAmount(a.key, { description: e.target.value })}
+        />
+      )}
+    </PlaceholderField>
+  );
+}
+
 function Position(props: Parameters<typeof DauerbelegPositionen>[0] & { a: Betragszeile; nummer: number; letzte: boolean; einzige: boolean }) {
-  const { error, categories, amounts, parsed, nachweis, updateAmount, removeAmount, addFlaeche, a, nummer, letzte, einzige } = props;
+  const { error, categories, amounts, platzhalter, parsed, nachweis, updateAmount, removeAmount, addFlaeche, a, nummer, letzte, einzige } = props;
   const taxShown = nachweis === "ausweis";
   // Ohne Steuerausweis: der Satz fest 0 % (eine ältere Vorlage behält ihren, ohneSteuerausweisBeimLaden), das einzige Feld
   // ist der Betrag (#355)
@@ -149,6 +183,7 @@ function Position(props: Parameters<typeof DauerbelegPositionen>[0] & { a: Betra
             />
           )}
         </Field>
+        <BeschreibungFeld error={error} platzhalter={platzhalter} updateAmount={updateAmount} a={a} nummer={nummer} />
         <Field label="Steuersatz" error={error(`satz-${a.key}`)} className={ohneSteuer ? "feld-lesen" : undefined}>
           {(control) =>
             ohneSteuer ? (

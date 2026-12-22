@@ -155,6 +155,7 @@ describe.skipIf(!testDatabaseUrl)("Belege: wartend auf den Umrechnungskurs (Post
       baseUrl: "https://example.test",
       today: "2026-11-20",
       finalizeSource: null,
+      finalizeUnpaid: false,
     });
     expect(response).toMatchObject({ status: 200, body: { total: 1, data: [{ id, status: "wartend", booked: false }] } });
   });

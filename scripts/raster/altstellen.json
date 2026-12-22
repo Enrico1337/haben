@@ -11,10 +11,6 @@
   "apps/web/src/components/BelegVerrechnung.tsx": {
     "gap: 10": 1
   },
-  "apps/web/src/components/DauerbelegVorschlaege.tsx": {
-    "gap: 10": 1,
-    "gap: 2": 1
-  },
   "apps/web/src/components/EigeneSeitenCard.tsx": {
     "gap: 2": 1
   },
@@ -74,14 +70,11 @@
     "gap: 10": 1
   },
   "apps/web/src/routes/_app/-bank-zuordnung-teile.tsx": {
-    "gap: 10": 2,
-    "gap: 2": 2
+    "gap: 10": 1,
+    "gap: 2": 1
   },
   "apps/web/src/routes/_app/-einstellungen-elster.tsx": {
     "gap: 2": 2
-  },
-  "apps/web/src/routes/_app/bank.tsx": {
-    "gap: 2": 1
   },
   "apps/web/src/routes/_app/index.tsx": {
     "gap: 2": 1

@@ -28,6 +28,8 @@ import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 export class DunningError extends UserError {}
 
+const FACTORING_DUNNING_PROBLEM = "Für abgetretene Forderungen erstellt Haben keine Mahnungen.";
+
 /** Summe oder Kunde sind nicht mehr die bestätigten, etwa nach einer Teilzahlung; das Formular fragt dann mit den neuen erneut nach */
 export class DunningChangedError extends DunningError {}
 
@@ -125,7 +127,8 @@ async function finalInvoice(invoiceId: string, today: string, q: Db | Tx = db) {
   return invoice?.status === "final" ? invoice : undefined;
 }
 
-function assertOpen<T extends { kind: string; open: number }>(invoice: T): T {
+function assertOpen<T extends { kind: string; open: number; abgetreten: boolean }>(invoice: T): T {
+  if (invoice.abgetreten) throw new DunningError(FACTORING_DUNNING_PROBLEM);
   if (invoice.kind !== "rechnung" || invoice.open <= 0) throw new DunningError("Für diese Rechnung ist nichts offen.");
   return invoice;
 }
@@ -231,6 +234,7 @@ async function dunningDocument(
   const query = q.select().from(schema.invoices).where(eq(schema.invoices.id, input.invoiceId));
   const [invoice] = await (lock ? query.for("update") : query);
   if (!invoice?.seller || !invoice.buyer || !invoice.number) throw new DunningError("Rechnung nicht gefunden.");
+  if (invoice.factoring) throw new DunningError(FACTORING_DUNNING_PROBLEM);
   // Offen ist der Euro-Betrag aus dem Kurs der Rechnung; der Kunde schuldet aber die Fremdwährung
   if (invoice.currency !== "EUR") throw new DunningError(`Mahnungen für Rechnungen in ${invoice.currency} erstellt Haben nicht; bitte selbst mahnen.`);
   const open = lock ? (await openInvoice(invoice.id, today, q)).open : openBefore;

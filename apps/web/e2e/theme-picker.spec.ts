@@ -489,3 +489,61 @@ test("anderer Tab speichert den Modus während der Probe einer Farbe: die Probe 
   await expect(html).toHaveAttribute("data-theme", "ozean");
   await expect(html).toHaveAttribute("data-mode", "dark");
 });
+
+test.describe("?modus= in der Adresse (#3394)", () => {
+  test("übernimmt den Modus vor dem ersten Zeichnen, speichert ihn und entfernt den Parameter", async ({ page }) => {
+    const fehler: string[] = [];
+    page.on("console", (meldung) => meldung.type() === "error" && fehler.push(meldung.text()));
+    await page.emulateMedia({ colorScheme: "light" });
+    await gehe(page, "/?modus=dunkel");
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+    expect(new URL(page.url()).search).toBe("");
+    expect(await stored(page)).toEqual([null, "dunkel"]);
+    await expect(field(page)).toHaveText("Wald · Dunkel");
+    // Die Wahl bleibt beim nächsten Aufruf ohne Parameter
+    await page.reload();
+    await warteAufHydrierung(page);
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+    expect(fehler.filter((text) => /hydrat|#418|#423|#425/i.test(text))).toEqual([]);
+  });
+
+  test("ein ungültiger Wert ändert nichts, und der Parameter der Auswertungen bleibt", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => localStorage.getItem("haben-modus") ?? localStorage.setItem("haben-modus", "hell"));
+    await gehe(page, "/?modus=blau");
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "light");
+    expect(new URL(page.url()).searchParams.get("modus")).toBe("blau");
+    expect(await stored(page)).toEqual([null, "hell"]);
+    await gehe(page, "/auswertungen?modus=euer");
+    expect(new URL(page.url()).searchParams.get("modus")).toBe("euer");
+    expect(await stored(page)).toEqual([null, "hell"]);
+  });
+
+  test("angemeldet leitet /login den Modus an die Startseite weiter", async ({ page }) => {
+    expect((await page.request.get("/login?modus=dunkel", { maxRedirects: 0 })).headers().location).toMatch(/\/\?modus=dunkel$/);
+    expect((await page.request.get("/login?modus=euer", { maxRedirects: 0 })).headers().location).toMatch(/\/$/);
+  });
+});
+
+test.describe("?modus= auf der Anmeldeseite (#3394)", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("übernimmt den Modus schon vor der Anmeldung", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/login?modus=dunkel");
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+    await expect.poll(() => new URL(page.url()).search).toBe("");
+    expect(await stored(page)).toEqual([null, "dunkel"]);
+  });
+
+  test("nimmt den Modus über die Weiterleitung zur Anmeldung mit", async ({ page }) => {
+    const antwort = await page.request.get("/?seite=2&modus=dunkel", { maxRedirects: 0 });
+    expect(antwort.headers().location).toMatch(/\/login\?modus=dunkel$/);
+    expect((await page.request.get("/?modus=euer", { maxRedirects: 0 })).headers().location).toMatch(/\/login$/);
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/?modus=dunkel");
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+    expect(await stored(page)).toEqual([null, "dunkel"]);
+  });
+});

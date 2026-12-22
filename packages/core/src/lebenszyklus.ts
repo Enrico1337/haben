@@ -103,7 +103,7 @@ export function documentListStatus(gross: Cents, paid: Cents): DocumentListStatu
 
 export type QuoteStatus = "draft" | "final";
 export type QuoteDecision = "angenommen" | "abgelehnt";
-export type QuoteListStatus = "entwurf" | "offen" | "abgelaufen" | "angenommen" | "abgelehnt" | "abgerechnet";
+export type QuoteListStatus = "entwurf" | "offen" | "abgelaufen" | "angenommen" | "abgelehnt" | "abgerechnet" | "ersetzt";
 
 export interface QuoteFacts {
   status: QuoteStatus;
@@ -111,11 +111,14 @@ export interface QuoteFacts {
   /** Rechnung, die aus dem Angebot entstanden ist */
   invoiceId: string | null;
   validUntil: string;
+  /** Nummer der festgeschriebenen Revision, die diese Fassung ersetzt (#1570); null = jüngste Fassung */
+  replacedBy: string | null;
 }
 
 export function quoteStatus(q: QuoteFacts, today: string): QuoteListStatus {
   if (q.status === "draft") return "entwurf";
   if (q.invoiceId) return "abgerechnet";
+  if (q.replacedBy) return "ersetzt";
   if (q.decision) return q.decision;
   return q.validUntil < today ? "abgelaufen" : "offen";
 }
@@ -124,19 +127,51 @@ export function quoteEditProblem(q: Pick<QuoteFacts, "status">): string | null {
   return q.status === "draft" ? null : "Das Angebot ist festgeschrieben und kann nicht mehr geändert werden.";
 }
 
-/** Antwort des Kunden festhalten oder zurücknehmen: nur festgeschrieben und solange keine Rechnung daraus entstanden ist */
-export function quoteDecisionProblem(q: Pick<QuoteFacts, "status" | "invoiceId">): string | null {
-  if (q.status !== "final") return "Das Angebot ist noch ein Entwurf.";
-  if (q.invoiceId) return "Aus dem Angebot ist bereits eine Rechnung entstanden.";
-  return null;
+function replacedProblem(q: Pick<QuoteFacts, "replacedBy">): string | null {
+  return q.replacedBy ? `Das Angebot ist ersetzt durch ${q.replacedBy}; nur die jüngste Revision gilt.` : null;
 }
 
-/** Rechnung aus dem Angebot: festgeschrieben, noch nicht abgerechnet, nicht abgelehnt */
-export function quoteInvoiceProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "decision">): string | null {
+/** Antwort des Kunden festhalten oder zurücknehmen: nur festgeschrieben, nicht ersetzt und solange keine Rechnung daraus entstanden ist */
+export function quoteDecisionProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "replacedBy">): string | null {
+  if (q.status !== "final") return "Das Angebot ist noch ein Entwurf.";
+  if (q.invoiceId) return "Aus dem Angebot ist bereits eine Rechnung entstanden.";
+  return replacedProblem(q);
+}
+
+/** Rechnung aus dem Angebot: festgeschrieben, noch nicht abgerechnet, nicht abgelehnt, nicht ersetzt */
+export function quoteInvoiceProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "decision" | "replacedBy">): string | null {
   if (q.status !== "final") return "Nur festgeschriebene Angebote lassen sich abrechnen.";
   if (q.invoiceId) return "Aus dem Angebot ist bereits eine Rechnung entstanden.";
   if (q.decision === "abgelehnt") return "Das Angebot ist als abgelehnt markiert.";
-  return null;
+  return replacedProblem(q);
+}
+
+/** Belege, die auf eine Fassung zeigen: Rechnungen (auch Abschläge, ohne stornierte) und Auftragsbestätigungen */
+export type QuoteFollowUps = { invoice: boolean; orderConfirmation: boolean };
+
+/**
+ * Neue Revision (#1570): aus einer festgeschriebenen Fassung, auch abgelaufen oder abgelehnt. Nach Annahme oder Abrechnung
+ * nicht mehr, weil Auftrag und Folgebelege auf genau diese Fassung zeigen; das gilt auch, wenn die Annahme nach einem
+ * Abschlag oder einer Auftragsbestätigung zurückgenommen wurde.
+ */
+export function quoteRevisionProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "decision" | "replacedBy">, followUps: QuoteFollowUps): string | null {
+  if (q.status !== "final") return "Das Angebot ist noch ein Entwurf; ändere es direkt.";
+  if (q.invoiceId || followUps.invoice) return "Zum Angebot gibt es schon eine Rechnung; eine neue Revision ist nicht mehr möglich.";
+  if (followUps.orderConfirmation) return "Zum Angebot gibt es schon eine Auftragsbestätigung; eine neue Revision ist nicht mehr möglich.";
+  if (q.decision === "angenommen") return "Das Angebot ist angenommen; eine neue Revision ist nicht mehr möglich.";
+  return q.replacedBy ? `Das Angebot ist schon ersetzt durch ${q.replacedBy}; die neue Revision geht von dort aus.` : null;
+}
+
+const revisionSuffix = (revision: number | null) => (revision && revision > 1 ? ` Rev. ${revision}` : "");
+
+/** Nummer einer Revision, wie sie gedruckt wird: die erste ohne Zusatz, danach „AN-2026-004 Rev. 2“ (#1570) */
+export function quoteRevisionNumber(base: string, revision: number | null): string {
+  return base + revisionSuffix(revision);
+}
+
+/** Nummer der ersten Fassung aus der Nummer einer Revision */
+export function quoteBaseNumber(number: string, revision: number | null): string {
+  return number.slice(0, number.length - revisionSuffix(revision).length);
 }
 
 /** Festgeschriebene, nicht stornierte Abschläge eines Angebots: Gibt es sie, rechnet nur noch die Schlussrechnung ab */

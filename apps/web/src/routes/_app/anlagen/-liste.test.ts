@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { offenGrund, privatnutzungText, sichtbareAnlagen } from "./-liste.ts";
+import { sichtbareAnlagen } from "@haben/core";
+import { offenGrund, privatnutzungText } from "./-liste.ts";
 
 /*
  * #530: Ein Fahrrad nach dem Ende der AfA hat keine Zeile im Plan und keinen Buchwert mehr, aber Umsatzsteuer auf die

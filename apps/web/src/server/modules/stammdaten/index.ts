@@ -104,6 +104,7 @@ export {
   type ContactRole,
   type UstIdMatch,
 } from "./contacts.ts";
+export { contactReferenceSchema, createContactForReference, findContactByReference, type ContactReference } from "./contact-reference.ts";
 export { contactsLastUsed, listContactChoices, listCustomerChoicesWithDelivery, type ContactChoice } from "./contact-choices.ts";
 export { searchContacts, type ContactHit } from "./contact-search.ts";
 export {
@@ -191,10 +192,14 @@ export {
   mandateFile,
   mandateInputSchema,
   mandateOptions,
+  MandateReferenceError,
+  MandateRevokedError,
   revocationInputSchema,
   revokeMandate,
+  sameMandate,
   validMandateOn,
   type Mandate,
+  type MandateInput,
   type MandateOption,
 } from "./sepa-mandate.ts";
 export {

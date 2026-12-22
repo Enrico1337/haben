@@ -16,5 +16,7 @@ export {
   saveKapgAngaben,
   saveKapgErklaerungAngaben,
   storedAngaben as gespeicherteKapgAngaben,
+  gbrGewerbesteuerGespeichert,
+  gbrGewerbesteuerSpeichern,
   type KapgErklaerungAngaben,
 } from "./koerperschaft.ts";

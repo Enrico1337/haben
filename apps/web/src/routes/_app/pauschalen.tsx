@@ -5,12 +5,13 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod/mini";
 import { Field } from "../../components/Field.tsx";
+import { KostenstelleWahl } from "../../components/KostenstelleWahl.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Select } from "../../components/Select.tsx";
 import type { Notice } from "../../lib/use-action.ts";
 import { getPauschalen } from "../../server/functions/pauschalen.ts";
 import styles from "../../styles/auswertungen.css?url";
-import { ArbeitszimmerForm, EntfernungTab, FahrtForm, HomeofficeForm, VerpflegungForm } from "./-pauschalen-formulare.tsx";
+import { ArbeitszimmerForm, EntfernungTab, FahrtForm, HomeofficeForm, Kost1Kontext, VerpflegungForm } from "./-pauschalen-formulare.tsx";
 import { Liste, OnlyEinzelunternehmen } from "./-pauschalen-liste.tsx";
 import { SummenKarte } from "./-pauschalen-summe.tsx";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
@@ -43,6 +44,7 @@ function PauschalenList() {
   const { year, totals, homeoffice, summe, ausschluss } = data;
   const [art, setArt] = useState<PauschaleArt>("homeoffice");
   const [notice, setNotice] = useState<Notice>(null);
+  const [kost1Id, setKost1Id] = useState("");
   const navigate = useNavigate();
 
   return (
@@ -118,12 +120,16 @@ function PauschalenList() {
               />
             )}
           </Field>
+          {/* Die Kostenstelle gilt für die Pauschale, die das Formular darunter bucht; ohne KOST1 in den Stammdaten fehlt das Feld */}
+          <KostenstelleWahl kostenstellen={data.kostenstellen} value={kost1Id} onChange={setKost1Id} />
           {/* key: Ein anderes Jahr setzt die Formulare neu auf, samt Vorgabedatum und Grenzen des Jahres */}
-          {art === "homeoffice" && <HomeofficeForm key={year} data={data} onNotice={setNotice} />}
-          {art === "fahrt" && <FahrtForm key={year} data={data} onNotice={setNotice} />}
-          {art === "verpflegung" && <VerpflegungForm key={year} data={data} onNotice={setNotice} />}
-          {art === "entfernung" && <EntfernungTab key={year} data={data} onNotice={setNotice} />}
-          {art === "arbeitszimmer" && <ArbeitszimmerForm key={year} data={data} onNotice={setNotice} />}
+          <Kost1Kontext.Provider value={kost1Id}>
+            {art === "homeoffice" && <HomeofficeForm key={year} data={data} onNotice={setNotice} />}
+            {art === "fahrt" && <FahrtForm key={year} data={data} onNotice={setNotice} />}
+            {art === "verpflegung" && <VerpflegungForm key={year} data={data} onNotice={setNotice} />}
+            {art === "entfernung" && <EntfernungTab key={year} data={data} onNotice={setNotice} />}
+            {art === "arbeitszimmer" && <ArbeitszimmerForm key={year} data={data} onNotice={setNotice} />}
+          </Kost1Kontext.Provider>
           <NoticeBanner notice={notice} />
         </section>
 

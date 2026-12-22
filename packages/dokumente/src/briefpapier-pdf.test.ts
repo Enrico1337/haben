@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { sampleDocument } from "./samples.ts";
 import { briefpapierUnterlegen, pruefeBriefpapierPdf } from "./briefpapier-pdf.ts";
 import { parseContent } from "./briefpapier-pdf-inhalt.ts";
+import { MAX_BRIEFPAPIER_PDF_BYTES, MAX_STREAM_PRUEFUNG } from "./briefpapier-pdf-pruefung.ts";
 import { renderInvoicePdf } from "./pdf.ts";
 
 describe("PDF-Briefpapier", () => {
@@ -109,10 +110,12 @@ describe("PDF-Briefpapier", () => {
     const pdf = await PDFDocument.create();
     pdf.addPage();
     const entpackt = new Uint8Array(64 * 1024 * 1024).fill(0x20);
+    expect(entpackt.byteLength).toBeGreaterThan(MAX_STREAM_PRUEFUNG);
     const stream = PDFRawStream.of(pdf.context.obj({ Filter: PDFName.of("FlateDecode") }), deflateSync(entpackt));
     pdf.context.register(stream);
     const bytes = await pdf.save();
-    expect(bytes.byteLength).toBeLessThanOrEqual(65_914);
+    // Gegen das Limit, nicht gegen eine Byte-Zahl: Wie dicht deflateSync packt, hängt von der zlib der Laufzeit ab (Bun 1.5)
+    expect(bytes.byteLength).toBeLessThanOrEqual(MAX_BRIEFPAPIER_PDF_BYTES);
 
     const result = await pruefeBriefpapierPdf(bytes);
     expect(result.geeignet).toBe(false);

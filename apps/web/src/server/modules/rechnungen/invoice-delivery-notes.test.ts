@@ -36,7 +36,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferschein an Rechnungsentwurf hängen (Pos
 
   beforeEach(async () => {
     await leeren(sql)`truncate invoice_attachments, invoice_lines, invoices, invoice_number_counters, delivery_notes, delivery_note_drafts,
-      order_confirmations, documents, contact_versions, contacts, company, audit_log cascade`;
+      order_confirmations, documents, contact_versions, contacts, company, audit_log, order_confirmation_number_counters, delivery_note_number_counters cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
               'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank')`;

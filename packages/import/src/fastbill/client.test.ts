@@ -169,7 +169,7 @@ describe("FastbillClient", () => {
         if (n === 2) return json({}, 503);
         return envelope({ CUSTOMERS: [] });
       },
-      { onRateLimitWait: (ms) => waits.push(ms) },
+      { onRateLimitWait: (ms) => void waits.push(ms) },
     );
     await collect(client.customers());
     expect(waits).toEqual([120_000]);
@@ -210,7 +210,7 @@ describe("FastbillClient", () => {
         const offset = body!.OFFSET as number;
         return envelope({ EXPENSES: offset < 300 ? Array.from({ length: 100 }, (_, i) => invoice(offset + i)) : [] });
       },
-      { callsPerHour: 2, onRateLimitWait: (ms) => waits.push(ms) },
+      { callsPerHour: 2, onRateLimitWait: (ms) => void waits.push(ms) },
     );
     await collect(client.expenses());
     // vier Seiten bei zwei Aufrufen je Stunde: vor dem dritten eine Stunde warten, danach ist das Fenster wieder frei
@@ -225,10 +225,35 @@ describe("FastbillClient", () => {
       callsPerHour: 2,
       now: () => 10_000_000,
       previousCalls: [10_000_000 - 600_000, 10_000_000 - 300_000],
-      onRateLimitWait: (ms) => waits.push(ms),
+      onRateLimitWait: (ms) => void waits.push(ms),
     });
     await collect(client.customers());
     expect(waits).toEqual([3_000_000]);
+  });
+
+  it.each([
+    ["an der Stundengrenze", { callsPerHour: 1 }, 200],
+    ["nach einer Antwort 429", {}, 429],
+  ])("schläft %s erst, wenn onRateLimitWait fertig ist", async (_name, options, firstStatus) => {
+    const steps: string[] = [];
+    const statuses = [firstStatus, 200];
+    const client = new FastbillClient({
+      email: "a@b.de",
+      apiKey: "k",
+      fetch: (async () => (statuses.shift() === 429 ? json({}, 429) : envelope({ CUSTOMERS: [] }))) as typeof fetch,
+      minIntervalMs: 0,
+      onRateLimitWait: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        steps.push("gespeichert");
+      },
+      sleep: async () => {
+        steps.push("geschlafen");
+      },
+      ...options,
+    });
+    await client.verify();
+    await client.verify();
+    expect(steps).toEqual(["gespeichert", "geschlafen"]);
   });
 
   it("gibt die Aufrufe der letzten Stunde zum Speichern heraus", async () => {
@@ -266,7 +291,7 @@ describe("FastbillClient", () => {
       const waits: number[] = [];
       const { client } = setup(
         (call) => (call.method === "GET" ? new Response("%PDF-1.4", { headers: { "content-type": "application/pdf" } }) : envelope({ CUSTOMERS: [] })),
-        { callsPerHour: 1, onRateLimitWait: (ms) => waits.push(ms) },
+        { callsPerHour: 1, onRateLimitWait: (ms) => void waits.push(ms) },
       );
       await client.verify();
       for (let i = 0; i < 5; i++) await client.document("https://my.fastbill.com/x/abc");

@@ -8,11 +8,12 @@ import type { Cents } from "./money.ts";
 import { mitFrueherenKonten } from "./kontenaenderungen.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES, type Kontenrahmen } from "./posting.ts";
 import { STEUER_KONTEN } from "./steuerzahlung.ts";
+import { ustVerrechnungskonten } from "./ust-verrechnung.ts";
 import { DARLEHEN_KONTEN } from "./darlehen.ts";
 import { hinzurechnungPositionen } from "./ebilanz-hinzurechnung.ts";
-import { hinzurechnungStandardkonto } from "./koerperschaft.ts";
+import { hinzurechnungStandardkonto } from "./gewerbesteuer.ts";
 import type { EbilanzZiel } from "./ebilanz-kategorien.ts";
-import { GESELLSCHAFTER, GS, IS, KATEGORIEN, MAT, OC, SALES, UMSATZSTEUER, VAT_RECEIVABLE } from "./ebilanz-kategorien.ts";
+import { GESELLSCHAFTER, GS, IS, KATEGORIEN, MAT, OC, SALES, TAX_LIABILITY, UMSATZSTEUER, VAT_RECEIVABLE } from "./ebilanz-kategorien.ts";
 
 /*
  * Zuordnung der Konten zu den Positionen der E-Bilanz (§ 5b EStG, HGB-Taxonomien 6.9 und 6.10, de-gaap-ci), feiner
@@ -157,16 +158,15 @@ function lohnKonten(kontenrahmen: Kontenrahmen): [string, EbilanzZiel][] {
 const INTEREST = "is.netIncome.regular.fin.netInterest";
 
 /**
- * Konten der Steuerzahlungen im Bankabgleich (steuerzahlung.ts): Umsatzsteuer früherer Jahre bei der Umsatzsteuer, Zinsen
- * und Zuschläge nach ihrer Abziehbarkeit auf den Positionen der Taxonomie für steuerliche Nebenleistungen, Verspätungszuschläge
- * und Zwangsgelder bei den sonstigen beschränkt abziehbaren Aufwendungen, Erstattungszinsen § 233a AO bei den Zinserträgen
+ * Konten der Steuerzahlungen im Bankabgleich (steuerzahlung.ts): Zinsen und Zuschläge nach ihrer Abziehbarkeit auf den
+ * Positionen der Taxonomie für steuerliche Nebenleistungen, Verspätungszuschläge und Zwangsgelder bei den sonstigen beschränkt
+ * abziehbaren Aufwendungen, Erstattungszinsen § 233a AO bei den Zinserträgen. Die Umsatzsteuer früherer Jahre steht in
+ * ustVerrechnungPositionen.
  */
 function steuerzahlungKonten(kontenrahmen: Kontenrahmen): [string, EbilanzZiel][] {
   const k = STEUER_KONTEN[kontenrahmen];
   const zinsen = `${INTEREST}.expenses.regularInterest`;
   return [
-    [k.ustVorjahr, UMSATZSTEUER],
-    [k.ustFruehereJahre, UMSATZSTEUER],
     [k.zinsen233aAbziehbar, [`${zinsen}.AO233a.deductible`]],
     [k.zinsen233aNichtAbziehbar, [`${zinsen}.AO233a.nondeductible`]],
     [k.zinsenAbziehbar, [`${zinsen}.AO234to237.deductible`]],
@@ -178,6 +178,17 @@ function steuerzahlungKonten(kontenrahmen: Kontenrahmen): [string, EbilanzZiel][
     [k.verspaetungNichtAbziehbar, [`${LIMITED}.other.miscellaneous.nonDeductible`]],
     [k.erstattungszinsen, [`${INTEREST}.income.deposits.AO233a`]],
   ];
+}
+
+/**
+ * Verrechnung der Umsatzsteuer mit dem Finanzamt (ust-verrechnung.ts), auch die Konten, die nur ein übernommenes Journal
+ * bebucht, etwa „Umsatzsteuer laufendes Jahr“ (#2949): Umsatzsteuerforderungen bzw. -verbindlichkeiten der HGB-Taxonomien
+ * 6.9/6.10 je nach Bilanzposten des Saldos (hgb.ts). Forderungen aus Vorauszahlungen (SKR03 1545, SKR04 1420) und
+ * Verbindlichkeiten daraus (1797, 3860) führt der DATEV-Kontenrahmen nur auf einer Seite.
+ */
+function ustVerrechnungPositionen(kontenrahmen: Kontenrahmen): [string, EbilanzZiel][] {
+  const position = (konto: string, saldo: Cents) => (postenForSaldo(kontenrahmen, konto, saldo) === "aktiva.B" ? VAT_RECEIVABLE : TAX_LIABILITY);
+  return ustVerrechnungskonten(kontenrahmen).map((konto) => [konto, [position(konto, 1), position(konto, -1)]]);
 }
 
 /**
@@ -220,8 +231,6 @@ function kontenOf(kontenrahmen: Kontenrahmen): Record<string, EbilanzZiel> {
       ...Object.values(a.ust),
       a.ustRc,
       ...Object.values(a.ustIge),
-      a.ustVorauszahlung,
-      a.sondervorauszahlung,
       // Zwischenkonto einer Gutschrift „erstattet bereits Bezahltes“: sonstige Vermögensgegenstände aus Umsatzsteuer,
       // mit Haben-Saldo (die Berichtigung ist noch nicht gezogen) Verbindlichkeiten aus Umsatzsteuer. Die
       // Auffangposition des Kontenbereichs (aktiva.B bzw. passiva.C) nennt es nur „nicht zuordenbar“.
@@ -255,6 +264,7 @@ function kontenOf(kontenrahmen: Kontenrahmen): Record<string, EbilanzZiel> {
     ...Object.entries(ERTRAGSTEUERN[kontenrahmen]),
     ...Object.entries(KAPITAL[kontenrahmen]),
     ...lohnKonten(kontenrahmen),
+    ...ustVerrechnungPositionen(kontenrahmen),
     ...steuerzahlungKonten(kontenrahmen),
     ...darlehenKonten(kontenrahmen),
     ...hinzurechnungPositionen(kontenrahmen),

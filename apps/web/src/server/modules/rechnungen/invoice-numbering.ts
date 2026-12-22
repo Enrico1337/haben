@@ -1,20 +1,26 @@
-import { DEFAULT_INVOICE_NUMBER_FORMAT, DEFAULT_QUOTE_NUMBER_FORMAT, formatDocumentNumber, kalenderjahr } from "@haben/core";
+import { formatDocumentNumber, kalenderjahr } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
-import { loadCompany, type Company } from "../stammdaten/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { InvoiceError } from "./invoice-error.ts";
-import { circleFor, countsRunning, lastNumber, setNextNumber as setNextCounter, type NumberKind } from "./number-counter.ts";
+import { circleFor, lastNumber, numberSettings, setNextNumber as setNextCounter, type NumberKind } from "./number-counter.ts";
 
-/* Nummernkreise von Rechnung und Angebot: nächste Nummer anzeigen und setzen; beim Zähler je Kunde (#1426) je Art ein eigener Kreis pro Kunde */
+/*
+ * Nummernkreise von Rechnung, Angebot, Auftragsbestätigung und Lieferschein (#3610): nächste Nummer anzeigen und setzen;
+ * beim Zähler je Kunde (#1426, nur Rechnung und Angebot) je Art ein eigener Kreis pro Kunde
+ */
 
-const NUMBER_FORMAT = { rechnung: "invoiceNumberFormat", angebot: "quoteNumberFormat" } as const;
+const LABEL: Record<NumberKind, string> = {
+  rechnung: "Rechnungen",
+  angebot: "Angebote",
+  auftragsbestaetigung: "Auftragsbestätigungen",
+  lieferschein: "Lieferscheine",
+};
 
 /** Der Kreis eines Kunden gibt es nur, solange der Zähler der Art je Kunde kreist (#1426) */
-function assertContactCircle(company: Pick<Company, "invoiceCounterPerCustomer" | "quoteCounterPerCustomer">, kind: NumberKind, contactId: string | null) {
-  if (contactId !== null && !(kind === "rechnung" ? company.invoiceCounterPerCustomer : company.quoteCounterPerCustomer)) {
-    throw new InvoiceError(`Der Zähler je Kunde ist für ${kind === "rechnung" ? "Rechnungen" : "Angebote"} nicht eingeschaltet.`);
-  }
+function assertContactCircle(perCustomer: boolean, kind: NumberKind, contactId: string | null) {
+  if (contactId !== null && !perCustomer) throw new InvoiceError(`Der Zähler je Kunde ist für ${LABEL[kind]} nicht eingeschaltet.`);
 }
 
 /**
@@ -23,12 +29,11 @@ function assertContactCircle(company: Pick<Company, "invoiceCounterPerCustomer" 
  * beim Zähler je Kunde (#1426).
  */
 export async function numbering(date: string, kind: NumberKind = "rechnung", contactId: string | null = null) {
-  const company = await loadCompany();
-  assertContactCircle(company, kind, contactId);
-  const { running, circle, last } = await db.transaction(async (tx) => {
-    const running = await countsRunning(tx, kind);
+  const { format, running, circle, last } = await db.transaction(async (tx) => {
+    const { format, running, perCustomer } = await numberSettings(tx, kind);
+    assertContactCircle(perCustomer, kind, contactId);
     const circle = running ? 0 : kalenderjahr(date);
-    return { running, circle, last: await lastNumber(tx, kind, circle, contactId) };
+    return { format, running, circle, last: await lastNumber(tx, kind, circle, contactId) };
   });
   const [contact] = contactId
     ? await db.select({ kundennummer: schema.contacts.kundennummer }).from(schema.contacts).where(eq(schema.contacts.id, contactId))
@@ -40,30 +45,22 @@ export async function numbering(date: string, kind: NumberKind = "rechnung", con
     running,
     circle,
     last,
-    next: formatDocumentNumber(company[NUMBER_FORMAT[kind]], date, last + 1, contact?.kundennummer ?? undefined),
+    next: formatDocumentNumber(format, date, last + 1, contact?.kundennummer ?? undefined),
   };
 }
 
 export async function setNextNumber(actor: string, date: string, next: number, kind: NumberKind = "rechnung", contactId: string | null = null) {
   const result = await withActor(actor, async (tx) => {
     // Nur lesen: loadCompany legte die Firmenzeile an, wenn sie fehlt, und das gehört nicht in eine Fehlermeldung
-    const [company] = await tx
-      .select({
-        invoice: schema.company.invoiceNumberFormat,
-        quote: schema.company.quoteNumberFormat,
-        invoiceCounterPerCustomer: schema.company.invoiceCounterPerCustomer,
-        quoteCounterPerCustomer: schema.company.quoteCounterPerCustomer,
-      })
-      .from(schema.company);
-    assertContactCircle(company ?? { invoiceCounterPerCustomer: false, quoteCounterPerCustomer: false }, kind, contactId);
+    const { format, perCustomer } = await numberSettings(tx, kind);
+    assertContactCircle(perCustomer, kind, contactId);
     const [contact] = contactId
       ? await tx.select({ kundennummer: schema.contacts.kundennummer }).from(schema.contacts).where(eq(schema.contacts.id, contactId))
       : [];
     if (contactId !== null && !contact) throw new InvoiceError("Kontakt nicht gefunden.");
     const set = await setNextCounter(tx, kind, await circleFor(tx, kind, date), next, contactId);
     if (set.ok) return set;
-    const fallback = kind === "rechnung" ? DEFAULT_INVOICE_NUMBER_FORMAT : DEFAULT_QUOTE_NUMBER_FORMAT;
-    return { ...set, format: (kind === "rechnung" ? company?.invoice : company?.quote) ?? fallback, kundennummer: contact?.kundennummer ?? undefined };
+    return { ...set, format, kundennummer: contact?.kundennummer ?? undefined };
   });
   if (!result.ok)
     throw new InvoiceError(`Die nächste Nummer muss größer als ${formatDocumentNumber(result.format, date, result.last, result.kundennummer)} sein.`);

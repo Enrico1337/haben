@@ -26,3 +26,27 @@ export const ZEILEN: { kz: string; label: string; bemessung?: keyof JournalKennz
 
 /** Zeilen der Gruppe, die etwas tragen */
 export const belegteZeilen = (k: JournalKennzahlen) => ZEILEN.filter((z) => (z.bemessung && k[z.bemessung] !== 0) || (z.steuer && k[z.steuer] !== 0));
+
+/** Spaltenköpfe der Jahresansicht: Zeilen der Anlage EÜR im Vordruck des Jahres (`euerUstZeilen`); `gezahltKurz` beschriftet die Zelle am Handy (100 px breit) */
+export const zahlungsSpalten = (zeilen: { erstattet: number; gezahlt: number }) => ({
+  gezahlt: `An das Finanzamt gezahlt (Zeile ${zeilen.gezahlt})`,
+  gezahltKurz: `Gezahlt (Zeile ${zeilen.gezahlt})`,
+  erstattet: `Erstattet (Zeile ${zeilen.erstattet})`,
+});
+
+export const OHNE_BEZUG = "Ohne Bezug auf eine Voranmeldung";
+export const REST = "Buchungen ohne Zuordnung (gegen die gemeinsame Anlage EÜR)";
+
+/**
+ * Zeilen des Dialogs eines Betriebs: seine Zahlungen und, beim Betrieb für Buchungen ohne KOST1, der Rest, der in seiner Zeile mitzählt.
+ * Die Anteile ergeben so gezahlt minus erstattet der Zeile.
+ */
+export function dialogZeilen(
+  zahlungen: readonly { id: string; datum: string; konto: string | null; betrag: number; anteil: number; eingefroren?: boolean }[],
+  rest: number,
+): { id: string; datum: string | null; konto: string; betrag: number | null; anteil: number; eingefroren?: boolean }[] {
+  return [
+    ...zahlungen.map((z) => ({ ...z, konto: z.konto ?? OHNE_BEZUG })),
+    ...(rest === 0 ? [] : [{ id: "rest", datum: null, konto: REST, betrag: null, anteil: rest }]),
+  ];
+}

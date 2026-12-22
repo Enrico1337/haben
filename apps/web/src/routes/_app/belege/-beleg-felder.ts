@@ -33,6 +33,8 @@ function useBelegdatenFields(doc: Detail["document"]) {
   const [serviceFrom, setServiceFrom] = useState(doc.serviceFrom ?? "");
   const [serviceTo, setServiceTo] = useState(doc.serviceTo ?? "");
   const [payment, setPayment] = useState(doc.payment);
+  // „Bezahlt am“ (#3625): nur bei privat bezahlt, vorbelegt mit dem Belegdatum; leer heißt Belegdatum
+  const [paidAt, setPaidAt] = useState(doc.paidAt ?? doc.documentDate ?? "");
   // Angaben zur Anlage bei Kategorie „anlage“; Vorschläge laut AfA-Tabelle
   const [assetName, setAssetName] = useState(doc.asset?.name ?? "");
   const [assetKind, setAssetKind] = useState<AssetKind>(doc.asset?.kind ?? "edv");
@@ -51,7 +53,11 @@ function useBelegdatenFields(doc: Detail["document"]) {
     invoiceNumber,
     setInvoiceNumber,
     documentDate,
-    setDocumentDate,
+    setDocumentDate: (next: string) => {
+      // Ein unverändertes oder leeres „Bezahlt am“ folgt dem Belegdatum, wie die Vorbelegung (#3625)
+      setPaidAt((prev) => (prev === "" || prev === documentDate ? next : prev));
+      setDocumentDate(next);
+    },
     dueDate,
     setDueDate,
     serviceFrom,
@@ -60,6 +66,8 @@ function useBelegdatenFields(doc: Detail["document"]) {
     setServiceTo,
     payment,
     setPayment,
+    paidAt,
+    setPaidAt,
     assetName,
     setAssetName,
     assetKind,

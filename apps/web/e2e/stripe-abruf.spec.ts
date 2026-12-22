@@ -240,15 +240,14 @@ test("Zugang prüfen nennt das Konto bei Stripe und speichert nichts; Name und Z
     expect(await sql`select purpose from bank_transactions where bank_reference = 'txn_e2eZahlung'`).toEqual([{ purpose: "RE-2026-0117 1042" }]);
   });
 
-  // „Zum Konto“: die Bankseite mit der Karte des neuen Kontos gewählt; Weg und Stand stehen über der Liste, ohne Karte
-  // der Verbindung dazwischen (#1951). Ohne Anfangsbestand sagt die Karte statt Weg und Zeit, seit wann ihr Saldo zählt (#2503)
+  // „Zum Konto“: die Bankseite mit der Karte des neuen Kontos gewählt; Weg und Stand stehen im Seitenkopf, ohne Karte
+  // der Verbindung dazwischen (#1951). Ohne Anfangsbestand steht dort auch, seit wann der Saldo zählt (#2503)
   await ergebnis.getByRole("link", { name: "Zum Konto" }).click();
   const karte = page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Shop DE/ });
   await expect(karte).toHaveAttribute("aria-current", "page");
-  await expect(karte).toContainText(/Summe seit \d\d\.\d\d\./);
-  const liste = page.getByRole("region", { name: "Umsätze" });
-  await expect(liste.getByText(/^Stripe · heute/)).toBeVisible();
-  await expect(liste.getByRole("button", { name: "Jetzt abrufen" })).toBeEnabled();
+  const kopf = page.locator(".page-head");
+  await expect(kopf).toContainText(/Summe seit \d\d\.\d\d\..* · Stripe · heute/);
+  await expect(kopf.getByRole("button", { name: "Jetzt abrufen" })).toBeEnabled();
   await expect(page.getByText(`Stripe: verbunden mit ${KONTO}`)).toHaveCount(0);
   await expect(page.getByText("Studio Süd").first()).toBeVisible();
 });
@@ -274,14 +273,14 @@ test("Ein schon verbundenes Konto erkennt die Prüfung, mit dem Namen der Verbin
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from psp_connections`)).toEqual([{ n: 1 }]);
 });
 
-test("Jetzt abrufen über der Liste und im Menü der Karte legt nichts doppelt an (#1951)", async () => {
-  const liste = page.getByRole("region", { name: "Umsätze" });
-  await liste.getByRole("button", { name: "Jetzt abrufen" }).click();
+test("Jetzt abrufen im Seitenkopf legt nichts doppelt an (#1951)", async () => {
+  const abrufen = page.locator(".page-head").getByRole("button", { name: "Jetzt abrufen" });
+  await abrufen.click();
   await expect(abrufBereich().getByText("Shop DE: Abruf durchgelaufen.")).toBeVisible();
   await page.getByRole("button", { name: "Aktionen für Shop DE" }).click();
   const menue = page.getByRole("menu", { name: "Aktionen für Shop DE" });
-  await expect(menue.getByRole("menuitem")).toHaveText(["Jetzt abrufen", "Name und Zweck …", "Verbindung bearbeiten", "Alle Verbindungen"]);
-  // Das Menü schwebt über der Seite und wird von der rollbaren Leiste nicht abgeschnitten: auch der letzte Punkt liegt obenauf
+  await expect(menue.getByRole("menuitem")).toHaveText(["Name und Zweck …", "Verbindung bearbeiten", "Alle Verbindungen"]);
+  // Das Menü liegt über den Kacheln: auch sein letzter Punkt ist erreichbar
   const letzter = menue.getByRole("menuitem", { name: "Alle Verbindungen" });
   await expect(letzter).toBeInViewport({ ratio: 1 });
   expect(
@@ -290,8 +289,9 @@ test("Jetzt abrufen über der Liste und im Menü der Karte legt nichts doppelt a
       return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("[role=menuitem]") === el;
     }),
   ).toBe(true);
-  expect(await axeVerstoesse(page), "Menü einer Karte").toEqual([]);
-  await menue.getByRole("menuitem", { name: "Jetzt abrufen" }).click();
+  expect(await axeVerstoesse(page), "Menü des Kontos").toEqual([]);
+  await page.keyboard.press("Escape");
+  await abrufen.click();
   await expect(abrufBereich().getByText("Shop DE: Abruf durchgelaufen.")).toBeVisible();
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 3 }]);
 });
@@ -450,7 +450,7 @@ test("Datei importieren in der Bank-Übersicht: Format vom Konto, Anleitung eing
     .getByRole("navigation", { name: "Konten" })
     .getByRole("link", { name: /^Amazon\.de/ })
     .click();
-  await page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true }).click();
+  await page.locator(".page-head").getByRole("button", { name: "Datei importieren", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Datei importieren: Amazon.de" });
   await expect(dialog).toContainText("Settlement Report (Flatfile V2)");
   await expect(dialog.getByRole("link", { name: "Amazon Seller Central" })).toBeHidden();

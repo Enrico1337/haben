@@ -1,6 +1,7 @@
 import { type FintsClient, type FintsKonto, fintsClient, fintsStatement, fintsUmsaetze } from "@haben/import";
 import { eq } from "drizzle-orm";
 import { kontenOhneAbruf } from "./konto-stilllegen.ts";
+import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { BankError } from "./bank-error.ts";
 import { storeStatement } from "./statement-import.ts";
 import { AUTO_SYNC_INTERVAL_MS, BANK_SYNC_ACTOR } from "./bank-sync.ts";
@@ -86,6 +87,7 @@ async function abschliessen(a: Abruf, fehler: string | null, status: "aktiv" | "
     }),
     bezug: a.bezug,
   });
+  if (neu > 0) await zuordnenNachImport();
   return {
     art: "fertig",
     ok: fehler === null,

@@ -122,6 +122,11 @@
     --card-shadow: var(--shadow-xs);
     --surface-blur: none;
     --focus: var(--accent);
+    /* Für Betreiber (#3395): Strich unter Links im Inhalt (text-decoration-line, none schaltet ab) und seine Farbe, Rand der
+       Karten und Kontokarten. Ab Werk wie bisher: Der Browser unterstreicht Links in der Farbe der Schrift */
+    --link-decoration: underline;
+    --link-decoration-color: currentColor;
+    --card-border: 1px solid var(--line);
     /* Schatten an der Kante einer Tabelle, hinter der es seitlich weitergeht (ScrollTable.tsx) */
     --rand-schatten: rgb(0 0 0 / 0.14);
     --hover: var(--line-soft);
@@ -209,6 +214,9 @@ html { scrollbar-width: auto; }
 body { margin: 0; background: var(--ground-image) var(--ground); color: var(--ink); font-family: var(--sans); font-size: 14px; }
 a { color: var(--link); }
 a:hover { color: var(--link-hover); }
+/* Spezifität 0, damit jede Klasse mit eigenem text-decoration gewinnt (Navigation, Knöpfe, Zeilen, Kacheln). Nur :any-link:
+   Einen Anker ohne href unterstreicht der Browser nicht */
+:where(a:any-link) { text-decoration-line: var(--link-decoration); text-decoration-color: var(--link-decoration-color); }
 /* Sichtbarer Tastaturfokus für alles, was keinen eigenen hat */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .nav :focus-visible { outline-color: var(--brand); }
@@ -547,7 +555,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
 /* Knopfzeilen (#394, DESIGN.md): Hauptaktion zuletzt im Markup; im Dialog rechtsbündig, sonst an der Kante der Felder */
 dialog .form-footer, .form-dialog > form > .actions:last-child { justify-content: flex-end; }
 /* Ein Hauch Schatten hebt die Karte vom Grund ab; auf Dunkel trägt ihn kaum etwas, dort hält die Linie die Kante */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); padding: var(--card-pad); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--card-shadow); min-width: 0; }
+.card { background: var(--surface); border: var(--card-border); border-radius: var(--card-radius); padding: var(--card-pad); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--card-shadow); min-width: 0; }
 /* Glas für Betreiber, die --surface durchscheinen lassen, nur was über der Seite schwebt (--surface-blur). Eine Karte mit
    backdrop-filter wäre ein eigener Stapelkontext, die nächste Karte verdeckte dann Menüs, die über ihren Rand ragen.
    Das Positionsblatt bleibt ohne: backdrop-filter würde Containing Block seiner Menüs mit position: fixed */
@@ -986,20 +994,25 @@ textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
 .form-row.cols-server { grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); }
 /* Positionen des Dauerbelegs (#2816, #355): wie am Eingangsbeleg je Position eine Linie (.line-header), darunter die Felder
    mit ihrem Namen darüber. Wie sie stehen, entscheidet die Breite der Liste (data-breite, positionenStep): breit Kategorie,
-   Satz und Beträge in einer Reihe, schmal die Kategorie über Satz und Beträgen, je zwei nebeneinander. Die Fläche steht als
-   Unterzeile unter ihrer Position (#2812) */
+   Satz und Beträge in einer Reihe (mit Beschreibung in einer eigenen Spalte), schmal Kategorie und Beschreibung über Satz
+   und Beträgen, je zwei nebeneinander. Die Fläche steht als Unterzeile unter ihrer Position (#2812) */
 .dauerbeleg-felder { display: grid; gap: 12px 8px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.dauerbeleg-felder > .dauerbeleg-kategorie { grid-column: 1 / -1; }
+.dauerbeleg-felder > .dauerbeleg-kategorie,
+.dauerbeleg-felder > .placeholder-events > .dauerbeleg-beschreibung { grid-column: 1 / -1; }
 /* Breit ein festes Raster je Position (--betraege: 1 oder 3 Beträge), das die Zeile nach Fläche teilt: Ihre Entnahme steht
-   so unter dem ersten Betrag */
+   so unter dem ersten Betrag; die Felder tragen zusätzlich die Spalte der Beschreibung */
 .dauerbeleg-positionen[data-breite="breit"] :is(.dauerbeleg-felder, .dauerbeleg-flaeche) { grid-template-columns: minmax(0, 1fr) 96px repeat(var(--betraege, 1), 120px); }
-.dauerbeleg-positionen[data-breite="breit"] .dauerbeleg-felder > .dauerbeleg-kategorie { grid-column: auto; }
+.dauerbeleg-positionen[data-breite="breit"] .dauerbeleg-felder { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px repeat(var(--betraege, 1), 120px); }
+.dauerbeleg-positionen[data-breite="breit"] .dauerbeleg-felder > .dauerbeleg-kategorie,
+.dauerbeleg-positionen[data-breite="breit"] .dauerbeleg-felder > .placeholder-events > .dauerbeleg-beschreibung { grid-column: auto; }
 .dauerbeleg-felder .field { min-width: 0; }
 /* Vor der ersten Messung nach dem Fenster wie beim Kopfraster: Die Liste ist mit Seitenleiste 354 px schmaler als das Fenster,
    neben der Seitenspalte (ab 1600 px) noch breiter als 720 px */
 @media (min-width: 1074px) {
   .dauerbeleg-positionen:not([data-breite]) :is(.dauerbeleg-felder, .dauerbeleg-flaeche) { grid-template-columns: minmax(0, 1fr) 96px repeat(var(--betraege, 1), 120px); }
-  .dauerbeleg-positionen:not([data-breite]) .dauerbeleg-felder > .dauerbeleg-kategorie { grid-column: auto; }
+  .dauerbeleg-positionen:not([data-breite]) .dauerbeleg-felder { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px repeat(var(--betraege, 1), 120px); }
+  .dauerbeleg-positionen:not([data-breite]) .dauerbeleg-felder > .dauerbeleg-kategorie,
+  .dauerbeleg-positionen:not([data-breite]) .dauerbeleg-felder > .placeholder-events > .dauerbeleg-beschreibung { grid-column: auto; }
   .dauerbeleg-positionen:not([data-breite]) .dauerbeleg-flaeche > .dauerbeleg-flaeche-rahmen { grid-column: 1 / 3; }
   .dauerbeleg-positionen:not([data-breite]) .dauerbeleg-flaeche > .flaeche-entnahme { grid-column: 3; margin-top: calc(var(--flaeche-kopf) - 24px); }
 }
@@ -1218,7 +1231,7 @@ section.elster-zu { gap: 4px; }
 .banner-warn { background: var(--warn-soft); color: var(--warn-ink); }
 .banner-ok { background: var(--accent-soft); color: var(--accent-ink); }
 .banner-danger { background: var(--danger-soft); color: var(--danger-ink); }
-.banner a:not(.btn), .banner .link-button { color: inherit; font-weight: 500; }
+.banner a:not(.btn), .banner .link-button { color: inherit; font-weight: 500; text-decoration-line: underline; text-decoration-color: currentColor; }
 /* Hinweis mit Aktion (#1951): der Text links, der Knopf rechts daneben, auch am Handy; der Text bricht um, der Knopf nicht */
 .banner-aktion { align-items: center; }
 .banner-aktion > :not(svg, .btn) { flex: 1; min-width: 0; }
@@ -1417,18 +1430,19 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 .num { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
 .amount { font-family: var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 760px) {
-  /* Kunde links, Betrag rechts, Status darunter rechts */
-  .invoice-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  /* Kunde links, Betrag rechts; darunter die Nummer in ihrer eigenen Spalte und der Status im Rest, damit eine lange Nummer
+     wie „AN-2026-002 Rev. 2“ nicht unter den Status läuft (#1570). Die Nummer nimmt höchstens die Hälfte und bricht dann um
+     (#2465); der Status füllt den Rest rechtsbündig, statt nach links überzustehen, seine Auskunft endet mit „…“ */
+  .invoice-cols { grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
   .invoice-cols:not(.head) > :nth-child(1) { grid-column: 1; grid-row: 2; }
-  .invoice-cols:not(.head) > :nth-child(2) { grid-column: 1; grid-row: 1; }
-  .invoice-cols:not(.head) > :nth-child(5) { grid-column: 1 / -1; grid-row: 2; max-width: calc(100% - 88px); }
-  /* Nummer klein über dem Kunden, Betrag und Status rechts */
+  .invoice-cols > :nth-child(2) { grid-column: 1 / 3; grid-row: 1; }
+  .invoice-cols:not(.head) > :nth-child(5) { grid-column: 2 / -1; grid-row: 2; justify-self: stretch; overflow: hidden; text-align: right; }
+  /* Ohne Datum, Nummer klein und gedämpft */
   .invoice-cols > :nth-child(3) { display: none; }
   .invoice-cols > :nth-child(1) { font-size: 12px; color: var(--muted); }
-  .invoice-cols > :nth-child(4) { grid-column: 2; grid-row: 1; }
+  .invoice-cols > :nth-child(4) { grid-column: 3; grid-row: 1; }
 
   .table-row.head.invoice-cols > :nth-child(1) { display: none; }
-  .table-row.head.invoice-cols > :nth-child(2) { grid-row: 1; }
   .table-row.head.invoice-cols > :nth-child(5) { display: none; }
   .cash-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
   .cash-cols > :nth-child(1), .cash-cols > :nth-child(5) { display: none; }
@@ -1638,16 +1652,18 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .split-btn > .more-actions-menu > .split-menu { left: 0; right: 0; width: auto; min-width: 0; }
 /* So breit wie der längste Punkt; erst an der Grenze von max-width bricht ein Punkt um, statt aus dem Menü zu laufen */
 .split-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; min-width: 280px; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
-.split-menu [role="menuitem"] { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--control-h); padding: 8px 12px; border: 0; border-radius: var(--item-radius); background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
-.split-menu [role="menuitem"]:hover, .split-menu [role="menuitem"]:focus-visible { background: var(--accent-soft); }
-.split-menu [role="menuitem"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Schwebend ist es höchstens so hoch wie das Fenster und rollt in sich (`schwebend` an MoreActionsMenu) */
+.split-menu-schwebend { max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.split-menu [role^="menuitem"] { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--control-h); padding: 8px 12px; border: 0; border-radius: var(--item-radius); background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.split-menu [role^="menuitem"]:hover, .split-menu [role^="menuitem"]:focus-visible { background: var(--accent-soft); }
+.split-menu [role^="menuitem"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .split-menu a[role="menuitem"] { box-sizing: border-box; text-decoration: none; }
-.split-menu [role="menuitem"] > svg { flex-shrink: 0; color: var(--muted); }
-.split-menu [role="menuitem"].danger { color: var(--danger-ink); }
-.split-menu [role="menuitem"].danger > svg { color: inherit; }
+.split-menu [role^="menuitem"] > svg { flex-shrink: 0; color: var(--muted); }
+.split-menu [role^="menuitem"].danger { color: var(--danger-ink); }
+.split-menu [role^="menuitem"].danger > svg { color: inherit; }
 .split-menu-text { display: flex; flex-direction: column; gap: 2px; }
-.split-menu [role="menuitem"]:disabled { color: var(--muted); cursor: default; }
-.split-menu [role="menuitem"]:disabled:hover { background: none; }
+.split-menu [role^="menuitem"]:disabled { color: var(--muted); cursor: default; }
+.split-menu [role^="menuitem"]:disabled:hover { background: none; }
 .split-menu-trenner { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 /* Position: Art.-Nr. und Bezeichnung, darunter der Text, dann die Zahlen in festen Spalten unter der Kopfzeile.
    Die Spalte der Knöpfe hat eine feste Breite, damit Kopfzeile (ohne Knöpfe) und Positionen dieselben Spalten haben. */
@@ -2191,6 +2207,7 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 /* Belegdaten (#1975, EditorHeaderGrid): Lieferant und Nummer, Belegdatum und Leistung, Fälligkeit und Bezahlung, darunter die
    Umsatzsteuer; schmal (Beleg daneben, Handy) untereinander. Breite per ResizeObserver (data-breite) wie beim Kopfraster (#3008) */
 .belegdaten-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.beleg-bezahlung { display: flex; flex-direction: column; gap: 8px; }
 .belegdaten-grid > * { grid-column: 1 / -1; min-width: 0; }
 .belegdaten-grid[data-breite="breit"] > :is(.bd-lieferant, .beleg-leistung, .beleg-bezahlung) { grid-column: span 4; }
 .belegdaten-grid[data-breite="breit"] > .bd-nummer { grid-column: span 2; }
@@ -2419,7 +2436,7 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 .search-box { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font-size: 13px; color: var(--muted); min-width: 200px; }
 .search-box:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .search-box input { border: 0; outline: none; font: inherit; font-size: 13px; color: var(--ink); background: transparent; width: 100%; }
-.tx-cols { grid-template-columns: 84px minmax(0, 1fr) 120px 170px; padding: 0 var(--card-pad); min-height: 60px; }
+.tx-cols { padding: 0 var(--card-pad); min-height: 60px; }
 /* Spaltenkopf als Schaltfläche: sortiert die Liste, der zweite Klick dreht die Richtung (#681) */
 .sort-head { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 4px; }
 .sort-head.num { justify-content: flex-end; }
@@ -2443,15 +2460,8 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 /* 4px nach der Spalte: Der Text der Zeilen beginnt wie „alle markieren“ darüber 28px hinter der Kante des Kästchens (18 + 10) */
 .card:has(.tx-check) .tx-wrap .tx-cols { padding-left: 4px; }
 .card:has(.tx-check) .table-row.head.tx-cols { padding-left: calc(var(--card-pad) + var(--check-spalte) + 4px); }
-@media (min-width: 761px) {
-  .card:has(.tx-check) .tx-cols { grid-template-columns: 84px minmax(0, 1fr) 112px 112px; }
-}
-/* Das Kästchen „alle markieren“ ohne den Rand des Browsers: an der Innenkante wie die Kästchen der Zeilen darunter */
-.tx-confirm-bar > .checkbox input { margin-inline: 0; }
 .tx-confirm-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px var(--card-pad) 8px; }
 .tx-fortschritt { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0; padding: 4px var(--card-pad) 8px; }
-/* Im Filter „Offen“ steht „Nächsten offenen“ allein, weiter rechts */
-.tx-fortschritt > .btn { margin-left: auto; }
 /* Die gewählte Zeile (Detailansicht rechts) ist getönt und trägt eine Kontur rundum in der Akzentfarbe, nach innen versetzt: Kein
    Balken an einer Seite, und die Tönung allein wäre mit etwa 1,1 : 1 kein Merkmal (WCAG 1.4.11); die Kontur erreicht 3 : 1
    (theme-kontrast.test.ts). 1 px statt der 2 px des Fokusrings, damit eine Zeile mit Tastaturfokus woanders nicht gleich aussieht;
@@ -2462,10 +2472,6 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 .match-card { border: 1px solid var(--accent); background: var(--accent-tint); border-radius: calc(var(--card-radius) * 5 / 6); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .reasons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--accent-ink); }
 .reasons li { display: flex; align-items: center; gap: 8px; }
-@media (max-width: 760px) {
-  .tx-cols { grid-template-columns: minmax(0, 1fr) 110px; }
-  .tx-cols > :nth-child(1), .tx-cols > :nth-child(4) { display: none; }
-}
 
 /* Speichern der Zeilenwerte aus dem Übermittlungsprotokoll, der Stand daneben */
 .zeilenwerte-aktion { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
@@ -2651,8 +2657,8 @@ button.fund-eintrag { cursor: pointer; }
 /* Senden-Karte neben langen Formularen bleibt beim Scrollen sichtbar */
 @media (min-width: 1101px) { .sticky-panel { position: sticky; top: calc(var(--below-head) + 16px); align-self: start; } }
 
-/* Knopf, der wie ein Link aussieht (z. B. „per E-Mail“ in Listen) */
-.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration: underline; cursor: pointer; }
+/* Knopf, der wie ein Link aussieht (z. B. „per E-Mail“ in Listen), mit demselben Strich wie Links (#3395) */
+.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration-line: var(--link-decoration); text-decoration-color: var(--link-decoration-color); cursor: pointer; }
 .link-button:hover { color: var(--link-hover); }
 .banner .link-button:hover { color: inherit; }
 
@@ -3145,11 +3151,12 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .einklapp-karte-kurz { margin-left: auto; }
 .einklapp-karte-inhalt { display: flex; flex-direction: column; gap: 12px; }
 .einklapp-karte-inhalt[hidden] { display: none; }
-/* Angesprungen per Anker: Rahmen in der Akzentfarbe, der nach etwa drei Sekunden verblasst */
+/* Angesprungen per Anker: Rahmen in der Akzentfarbe, der nach etwa drei Sekunden verblasst. Der letzte Schritt nennt keine
+   Randfarbe, so endet er im Rand der Karte (--card-border) */
 .card[data-hervorgehoben] { animation: hervorheben 4s ease-in forwards; scroll-margin-top: calc(var(--below-head, 0px) + 16px); }
 @keyframes hervorheben {
   0%, 70% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
-  100% { border-color: var(--line); box-shadow: var(--card-shadow); }
+  100% { box-shadow: var(--card-shadow); }
 }
 @media (prefers-reduced-motion: reduce) {
   /* Ohne Übergang: der Rahmen steht drei Sekunden und verschwindet dann */

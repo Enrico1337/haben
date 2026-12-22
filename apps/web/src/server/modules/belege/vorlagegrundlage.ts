@@ -4,6 +4,8 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { angekuendigterAbschlagSql, inVorlageSql, keinBelegSql, vorlagegrundlageSql } from "../../db/vorlagegrundlage.ts";
 import {
   ABLEGEN_GRUND,
+  ablegenRuecknehmbar,
+  AUSGANGSRECHNUNG_GRUND,
   belegZustand,
   GUTSCHRIFT_GRUND,
   VORLAGE_BUCHEN_TEXT,
@@ -27,7 +29,7 @@ export {
   vorlagegrundlageText,
 } from "../../db/vorlagegrundlage.ts";
 
-export { ABLEGEN_GRUND, GUTSCHRIFT_GRUND, VORLAGE_BUCHEN_TEXT, VORLAGE_HINWEIS, VORLAGE_NEU_AUSLESEN_TEXT };
+export { ABLEGEN_GRUND, ablegenRuecknehmbar, AUSGANGSRECHNUNG_GRUND, GUTSCHRIFT_GRUND, VORLAGE_BUCHEN_TEXT, VORLAGE_HINWEIS, VORLAGE_NEU_AUSLESEN_TEXT };
 
 /** „In Vorlage übernommen“ für einen Beleg, für die Detailseite (Muster belegErkennung); auch ein Vertrag („Kein Beleg?“)](#3298) */
 export async function inVorlageLautKi(id: string, q: Db | Tx = db): Promise<boolean> {

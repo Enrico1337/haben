@@ -70,6 +70,8 @@ export const ACCOUNTABLE_CATEGORY_BY_CODE: Readonly<Record<string, ExpenseCatego
   "4909": "fremdleistung", // Fremdleistungen
   "3800": "bezugsnebenkosten", // Bezugsnebenkosten, Fracht beim Wareneinkauf (#3374)
   "5800": "bezugsnebenkosten", // SKR04 Bezugsnebenkosten (#3374)
+  "3850": "zoelle", // Zölle und Einfuhrabgaben (#3601)
+  "5840": "zoelle", // SKR04 Zölle und Einfuhrabgaben (#3601)
   "4710": "verpackung", // Verpackungsmaterial (#2918)
   "4730": "ausgangsfrachten", // Ausgangsfrachten, Versand an Kunden (#2918)
   "6710": "verpackung", // SKR04 Verpackungsmaterial (#2918)

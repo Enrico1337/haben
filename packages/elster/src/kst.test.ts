@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { gegenXsd } from "./schema-test.ts";
 import { describe, expect, it } from "vitest";
 import { buildGewStXml } from "./gewst.ts";
 import { buildKstXml, kstBerechnung, type KstXmlInput } from "./kst.ts";
@@ -83,6 +85,44 @@ describe("Erklärungen der GmbH: Prüfungen vor dem XML", () => {
     rechteBeschraenktStpfl: 0,
     verlustvortrag: 0,
   };
+
+  // ERiC 45.2.6.0, Jahresdokumentation E20, RECHTSFORM_GEWERBESTEUER_V2 und Zeile 87 ab 2025.
+  it.each([2024, 2025])("GewSt 1 A %i: GbR und eingetragene GbR", (year) => {
+    const input = { ...gewst, year, rechtsform: "gbr" as const, gewinn: -12_301 };
+    const xml = buildGewStXml(input);
+    expect(xml).toContain("<E4000501>270</E4000501>");
+    expect(xml).toContain("<E4001703>-124</E4001703>");
+    expect(xml).not.toContain("E4008701");
+    expect(buildGewStXml({ ...input, rechtsform: "egbr" })).toContain("<E4000501>271</E4000501>");
+    const mitGrundsteuer = () => buildGewStXml({ ...input, grundsteuer: 10_099 });
+    if (year === 2024) expect(mitGrundsteuer).toThrow("Grundsteuer");
+    else expect(mitGrundsteuer()).toContain("<E4008701>101</E4008701>");
+  });
+
+  it.each([2024, 2025])("Verlustvortrag in Zeile 148 zugunsten des Steuerpflichtigen in vollen Euro (%i)", (year) => {
+    const input = { ...gewst, year, rechtsform: "gbr" as const };
+    expect(buildGewStXml(input)).not.toContain("E4014801");
+    expect(buildGewStXml({ ...input, verlustvortrag: 1 })).toContain("<E4014801>1</E4014801>");
+    expect(buildGewStXml({ ...input, verlustvortrag: 50_001 })).toContain("<E4014801>501</E4014801>");
+    expect(buildGewStXml({ ...gewst, year, verlustvortrag: 50_000 })).toContain("<E4014801>500</E4014801>");
+  });
+
+  it.skipIf(!process.env.ERIC_DOKU).each([2024, 2025])(
+    "GewSt der GbR gegen das amtliche Schema %i",
+    (year) => {
+      const schema = join(process.env.ERIC_DOKU!, "Datenarten/ElsterErklaerung/GewSt/Schema", String(year), `elster11_E20_${year}_extern.xsd`);
+      const xml = buildGewStXml({
+        ...gewst,
+        year,
+        rechtsform: year === 2024 ? "gbr" : "egbr",
+        verlustvortrag: 50_000,
+        grundsteuer: year === 2025 ? 10_000 : 0,
+        hinzurechnungen: { ...gewst.hinzurechnungen, rechte: 50_000, zinsen: 100_000, unbeweglich: 124_000 },
+      });
+      expect(gegenXsd(xml, schema)).toBe("");
+    },
+    20_000,
+  );
 
   it("Gewerbesteuer nur für bekannte Jahre, mit Gegenstand; Rechte nur mit Anteil an beschränkt Steuerpflichtige", () => {
     expect(() => buildGewStXml({ ...gewst, year: 2023 })).toThrow("nicht für 2023");

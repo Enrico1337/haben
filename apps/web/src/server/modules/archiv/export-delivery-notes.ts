@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { kalenderjahrZeitraum } from "@haben/core";
+import { asc, between, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { cancellationsAndReplacements } from "../rechnungen/index.ts";
 import { csv, type CsvValue } from "./csv.ts";
@@ -16,8 +17,9 @@ export async function* deliveryNoteFiles(year: number, problems: string[]): Asyn
   const notes = await db
     .select({ id: table.id, number: table.number, issueDate: table.issueDate, document: table.document })
     .from(table)
-    .where(eq(table.numberYear, year))
-    .orderBy(asc(table.issueDate), asc(table.numberCounter));
+    // Kalenderjahr des Belegdatums: Beim durchlaufenden Zähler ist der Kreis 0, nicht das Jahr (#3610)
+    .where(between(table.issueDate, kalenderjahrZeitraum(year).von, kalenderjahrZeitraum(year).bis))
+    .orderBy(asc(table.issueDate), asc(table.createdAt));
   if (!notes.length) return;
 
   const { cancelled, replacedBy } = await cancellationsAndReplacements(notes.map((note) => note.id));

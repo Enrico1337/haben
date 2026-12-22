@@ -80,8 +80,11 @@ export const FELDER = {
       "invoiceNumberFormat",
       "quoteNumberFormat",
       "deliveryNoteNumberFormat",
+      "orderConfirmationNumberFormat",
       "invoiceCounterRunning",
       "quoteCounterRunning",
+      "orderConfirmationCounterRunning",
+      "deliveryNoteCounterRunning",
       "customerNumberFormat",
       // Die Kontakte behalten ihre Kundennummern, der Zähler muss dahinter weiterlaufen
       "customerNumberNext",
@@ -209,6 +212,9 @@ export const FELDER = {
       "debitorNr",
       "kreditorNr",
       "hourlyRateCents",
+      // Referenz eines Dienstes (#3500): Er findet den Kontakt auch nach dem Umzug über die REST-API wieder
+      "externalSource",
+      "externalId",
       "archivedAt",
     ],
     { version: "Zählt die Fassungen für festgeschriebene Belege dieser Instanz, beginnt neu", createdAt: ANGELEGT, updatedAt: GEAENDERT },

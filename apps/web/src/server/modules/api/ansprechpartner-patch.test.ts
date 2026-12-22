@@ -4,7 +4,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 describe.skipIf(!testDatabaseUrl)("API PATCH und Ansprechpartner (#424)", () => {
   let api: typeof import("./index.ts");
-  let schemas: typeof import("./schemas.ts");
+  let schemas: typeof import("./contacts-schemas.ts");
   let mcp: typeof import("../mcp/index.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let rechnungen: typeof import("../rechnungen/index.ts");
@@ -15,7 +15,7 @@ describe.skipIf(!testDatabaseUrl)("API PATCH und Ansprechpartner (#424)", () => 
     sql = await setupTestDb();
     await sql`insert into "user"(id,name,email,role) values (${actor}, 'Testinhaber', 'inhaber@example.de', 'inhaber')`;
     api = await import("./index.ts");
-    schemas = await import("./schemas.ts");
+    schemas = await import("./contacts-schemas.ts");
     mcp = await import("../mcp/index.ts");
     stammdaten = await import("../stammdaten/index.ts");
     rechnungen = await import("../rechnungen/index.ts");

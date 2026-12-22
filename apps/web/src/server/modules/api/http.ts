@@ -43,6 +43,8 @@ export interface ApiRequest {
   today: string;
   /** Externe Quelle, deren Entwürfe das Token festschreiben darf (rechnungen:festschreiben), sonst null */
   finalizeSource: string | null;
+  /** Schalter am Token: auch Entwürfe festschreiben, die nicht „Bereits bezahlt“ sind */
+  finalizeUnpaid: boolean;
   /** Das Token selbst: Webhooks gehören dem Token, das sie anlegt, und abonnieren nur, was seine Rechte lesen */
   tokenId: string;
   scopes: TokenScope[];

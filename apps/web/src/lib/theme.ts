@@ -33,14 +33,62 @@ const LEGACY: Record<string, [ThemeId, ModeId]> = {
 };
 
 /**
+ * Suchparameter, mit dem eine andere Anwendung den Modus übergibt, etwa ein Link des Betreibers zurück zu Haben (#3394).
+ * Haben hängt ihn an Links des Betreibers mit `mode = true` an (withMode).
+ */
+export const MODE_PARAM = "modus";
+
+function paramName(teil: string): string {
+  const name = teil.split("=")[0]!;
+  try {
+    return decodeURIComponent(name.replace(/\+/g, " "));
+  } catch {
+    return name;
+  }
+}
+
+/**
+ * Hängt den Modus als `?modus=` an eine absolute Adresse; ein vorhandener `modus` wird ersetzt, übrige Parameter und
+ * Anker bleiben Zeichen für Zeichen (#3394)
+ */
+export function withMode(url: string, modus: ModeId): string {
+  const ziel = new URL(url);
+  const rest = ziel.search
+    .slice(1)
+    .split("&")
+    .filter((teil) => teil !== "" && paramName(teil) !== MODE_PARAM);
+  ziel.search = [...rest, `${MODE_PARAM}=${modus}`].join("&");
+  return ziel.href;
+}
+
+/**
+ * Suchteil für eine Weiterleitung des Servers (Anmeldung, Startseite der Steuerberatung): nur ein gültiger Modus geht mit,
+ * damit THEME_SCRIPT ihn auf der Zielseite übernimmt; sonst leer (#3394)
+ */
+export function modeForRedirect(searchStr: string): string {
+  const werte = new URLSearchParams(searchStr).getAll(MODE_PARAM);
+  return werte.length === 1 && MODES.some((m) => m.id === werte[0]) ? `?${MODE_PARAM}=${werte[0]}` : "";
+}
+
+/** Ein übergebener Modus, der sich nicht speichern ließ; setzt THEME_SCRIPT, gilt bis zur eigenen Wahl */
+type PassedMode = { __habenModus?: string };
+
+/**
  * Läuft als Inline-Skript im <head>, bevor die Seite gezeichnet wird, damit nichts aufblitzt.
  * „System“ folgt der Einstellung des Geräts, auch wenn sie sich später ändert.
+ * Trägt die Adresse genau einen gültigen Modus in `?modus=` (#3394), wird er zur gespeicherten Wahl und verschwindet aus
+ * der Adresse; andere Werte bleiben, denn die Auswertungen nutzen `modus` für Buchung und EÜR.
  */
-export const THEME_SCRIPT = `(function(){var tk=${JSON.stringify(THEME_KEY)},mk=${JSON.stringify(MODE_KEY)},themes=${JSON.stringify(THEMES.map((t) => t.id))},modes=${JSON.stringify(MODES.map((m) => m.id))},legacy=${JSON.stringify(LEGACY)};
+export const THEME_SCRIPT = `(function(){var tk=${JSON.stringify(THEME_KEY)},mk=${JSON.stringify(MODE_KEY)},mp=${JSON.stringify(MODE_PARAM)},themes=${JSON.stringify(THEMES.map((t) => t.id))},modes=${JSON.stringify(MODES.map((m) => m.id))},legacy=${JSON.stringify(LEGACY)};
 var e=document.documentElement,b=e.dataset.basis,v=e.dataset.vorgabe;
 var m=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)");
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
-function apply(){var t=get(tk),mo=get(mk),l=Object.prototype.hasOwnProperty.call(legacy,t)?legacy[t]:null;
+function key(s){var k=s.split("=")[0];try{return decodeURIComponent(k.replace(/\\+/g," "))}catch(x){return k}}
+var p=typeof location!=="undefined"&&typeof URLSearchParams!=="undefined"?new URLSearchParams(location.search).getAll(mp):[];
+if(p.length===1&&modes.indexOf(p[0])>=0){try{localStorage.setItem(mk,p[0])}catch(x){window.__habenModus=p[0]}
+var r=location.search.slice(1).split("&").filter(function(s){return key(s)!==mp}).join("&");
+try{history.replaceState(history.state,"",location.pathname+(r?"?"+r:"")+location.hash)}catch(x){}}
+function apply(){var t=get(tk),u=window.__habenModus,mo=modes.indexOf(u)>=0?u:get(mk),l=Object.prototype.hasOwnProperty.call(legacy,t)?legacy[t]:null;
 var theme=themes.indexOf(t)>=0?t:l?l[0]:${JSON.stringify(DEFAULT_THEME)};
 if(modes.indexOf(mo)<0)mo=l?l[1]:v||${JSON.stringify(DEFAULT_MODE)};
 e.dataset.theme=b||theme;e.dataset.mode=mo==="dunkel"||(mo==="system"&&m&&m.matches)?"dark":"light"}
@@ -79,8 +127,15 @@ export function readTheme(): ThemeId {
   return legacy()?.[0] ?? DEFAULT_THEME;
 }
 
+function passedMode(): ModeId | undefined {
+  const value = typeof window === "undefined" ? undefined : (window as PassedMode).__habenModus;
+  return MODES.some((m) => m.id === value) ? (value as ModeId) : undefined;
+}
+
 function chosenMode(): ModeId | undefined {
   if (unsaved?.mode) return unsaved.mode;
+  const passed = passedMode();
+  if (passed) return passed;
   const value = stored(MODE_KEY);
   if (MODES.some((m) => m.id === value)) return value as ModeId;
   return legacy()?.[1];
@@ -169,7 +224,11 @@ function save(theme: ThemeId, mode: ModeId | undefined) {
   try {
     // Bei fester Basis bleibt die frühere Farbwahl erhalten, falls der Betreiber die Vorgabe wieder entfernt.
     if (!basis()) localStorage.setItem(THEME_KEY, theme);
-    if (mode) localStorage.setItem(MODE_KEY, mode);
+    if (mode) {
+      localStorage.setItem(MODE_KEY, mode);
+      // Die eigene Wahl ist gespeichert und gilt jetzt vor einem übergebenen Modus, auch im Skript im <head>
+      if (typeof window !== "undefined") delete (window as PassedMode).__habenModus;
+    }
     unsaved = null;
   } catch {
     // Speicher gesperrt oder voll: Die Wahl gilt bis zum Neuladen, auch im Feld, nach einer Probe und beim Gerätewechsel

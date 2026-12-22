@@ -256,6 +256,50 @@ describe.skipIf(!testDatabaseUrl)("sevDesk-Gutschriften auf Buchungskonto nach K
       expect((await lexoffice.legacyVoucherDetail(id))!.voucher).toMatchObject({ direction, accountingTypeIssue: null });
     });
 
+    // #3629: Ein früherer Abruf ohne Nummer zählt neben einem späteren mit Nummer nicht
+    it("eine Antwort ohne Nummer neben einer mit: gilt die Art der Nummer", async () => {
+      await answer({ ...dienstleister, skr03: null, skr04: null });
+      await answer(dienstleister);
+      const id = await insert("ID_66");
+      expect((await lexoffice.legacyVoucherDetail(id))!.voucher).toMatchObject({ direction: "ausgabe", accountingTypeIssue: null });
+    });
+
+    // Eigenes Konto ohne skr03/skr04: Die Nummer aus accountingSystemNumber zählt im Kontenrahmen aus accountingSystem
+    // (1 SKR03, 2 SKR04). 4400 ist in SKR03 Aufwand, in SKR04 Erlös.
+    it.each([
+      ["1", "ausgabe"],
+      ["2", "einnahme"],
+    ])("eigenes Konto mit accountingSystem %s: gilt die Nummer aus accountingSystemNumber", async (system, direction) => {
+      await answer({
+        id: "ID_80",
+        objectName: "AccountingType",
+        skr03: null,
+        skr04: null,
+        accountingSystemNumber: { id: "9", objectName: "AccountingSystemNumber" },
+      });
+      await answer({
+        id: "ID_80",
+        objectName: "AccountingType",
+        skr03: null,
+        skr04: null,
+        accountingSystemNumber: { number: "4400", accountingSystem: { id: system } },
+      });
+      const id = await insert("ID_80");
+      expect((await lexoffice.legacyVoucherDetail(id))!.voucher).toMatchObject({ direction, accountingTypeIssue: null });
+    });
+
+    it("eigenes Konto in einem Kontenrahmen, den Haben nicht kennt: bleibt unklar", async () => {
+      await answer({
+        id: "ID_81",
+        objectName: "AccountingType",
+        skr03: null,
+        skr04: null,
+        accountingSystemNumber: { number: "4400", accountingSystem: { id: "3" } },
+      });
+      const id = await insert("ID_81");
+      expect((await lexoffice.legacyVoucherDetail(id))!.voucher.accountingTypeIssue).toMatch(/^Buchungskonto nicht erkannt/);
+    });
+
     it("zwei Antworten mit derselben Art: gilt diese Art", async () => {
       await answer(dienstleister);
       await answer({ ...dienstleister, name: "Dienstleister (umbenannt)" });

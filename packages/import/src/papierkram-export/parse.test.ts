@@ -21,6 +21,7 @@ import {
 } from "./csv.ts";
 import { PapierkramExportError } from "./errors.ts";
 import { matchDeliveryNotePdf, matchDunningPdf, matchExpensePdf, matchInvoicePdf, matchOfferPdf } from "./pdfs.ts";
+import { papierkramCategoryKind } from "./kategorie.ts";
 import { mergePapierkramContacts } from "./kontakte.ts";
 import type { WarenCsvRow } from "./csv-extra.ts";
 import { papierkramExportSummary, papierkramExportYear, readPapierkramExport } from "./source.ts";
@@ -819,5 +820,185 @@ describe("Papierkram-Export: Kontakte gleichen Namens (#3024)", () => {
     expect(dokument(gutschrift, "G-1").voucher.status).toBe("paid");
     expect(dokument(gutschrift, "G-1").voucher.type).toBe("creditnote");
     expect(dokument(gutschrift, "G-1").payment).toMatchObject({ status: "balanced", openAmount: 0 });
+  });
+});
+
+describe("Papierkram-Export: Belege nach Kategorie (#3023)", () => {
+  const KOPF =
+    "Belegnummer;Gegenstand;Lieferant;Datum;Zahlungsfrist;Zahlung am;Status;Netto;USt.;Brutto;Privatanteil;Herkunftsort;Kategorien;Projekte;Projektkunden;Projektkunden-Nr;Zusatz;Notizen";
+  const beleg = (nr: string, netto: string, ust: string, brutto: string, kategorien: string) =>
+    `${nr};Buchung;Beispiel GmbH;10.02.2026;;2026-02-10;paid;${netto};${ust};${brutto};0;domestic;${kategorien};;;;;`;
+  const lies = (...zeilen: string[]) =>
+    readPapierkramExport(
+      zipSync({
+        "CSVs/Kontakte.csv": fixture("Kontakte.csv"),
+        "CSVs/Rechnungen.csv": fixture("Rechnungen.csv"),
+        "CSVs/Belege.csv": strToU8([KOPF, ...zeilen].join("\n")),
+        "CSVs/Zahlungseingaenge.csv": strToU8("Buchung;Kundennummer;Rechnungsnummer;Belegnummer;Datum;Betrag\n"),
+      }),
+    );
+  const kurz = (preview: ReturnType<typeof lies>, nr: string) => {
+    const { voucher } = preview.vouchers.find((v) => v.voucher.number === nr)!;
+    return [voucher.type, voucher.direction, voucher.net, voucher.tax, voucher.gross];
+  };
+
+  it("ordnet jede Kategorie ein: Erlös, weder Einnahme noch Ausgabe, sonst nichts", () => {
+    expect(
+      [
+        "Provisionserlöse",
+        "Zinsen und ähnliche Erträge",
+        "Sonstige Einnahme (Erlöse)",
+        "Erlöse 19% USt",
+        "Umsatzsteuervorauszahlungen",
+        "Umsatzsteuervorauszahlung Guthaben",
+        "Umsatzsteuer Erstattung frühere Jahre",
+        "Umsatzsteuer frühere Jahre",
+        "Umsatzsteuer-Sondervorauszahlung",
+        "Privatentnahmen allgemein",
+        "Privateinlagen",
+        "Zinsabschlagsteuer",
+        "Einkommensteuer",
+        "Geldtransit",
+        "Darlehen",
+        "Wareneingang",
+        "Zinsaufwendungen für Darlehen",
+        "Gewerbesteuer",
+        "Gewerbesteuer Nachzahlung oder Erstattung",
+        "Nicht abziehbare Vorsteuer",
+        "Lohnsteuer",
+        "Erlösschmälerungen",
+        "",
+      ].map(papierkramCategoryKind),
+    ).toEqual([
+      "erloes",
+      "erloes",
+      "erloes",
+      "erloes",
+      "umsatzsteuer",
+      "umsatzsteuer",
+      "umsatzsteuer",
+      "umsatzsteuer",
+      "sondervorauszahlung",
+      "privat",
+      "privat",
+      "privat",
+      "privat",
+      "geldtransit",
+      "darlehen",
+      null,
+      null,
+      "ertragsteuern",
+      "ertragsteuern",
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("nimmt bei mehreren Kategorien nur eine Einordnung, die für alle gilt", () => {
+    expect(papierkramCategoryKind("Provisionserlöse, Zinsen und ähnliche Erträge")).toBe("erloes");
+    expect(papierkramCategoryKind("Zinsen und ähnliche Erträge, Umsatzsteuer Erstattung frühere Jahre")).toBeNull();
+    expect(papierkramCategoryKind("Wareneingang, Provisionserlöse")).toBeNull();
+    expect(papierkramCategoryKind("Zeitschriften, Bücher")).toBeNull();
+  });
+
+  it("macht einen Beleg mit positivem Betrag und Erlös-Kategorie zur Einnahme", () => {
+    const preview = lies(beleg("B-1", "100,00", "19,00", "119,00", "Provisionserlöse"), beleg("B-2", "5,00", "0,00", "5,00", "Zinsen und ähnliche Erträge"));
+    expect(kurz(preview, "B-1")).toEqual(["salesinvoice", "einnahme", 10_000, 1900, 11_900]);
+    expect(kurz(preview, "B-2")).toEqual(["salesinvoice", "einnahme", 500, 0, 500]);
+    const erloes = preview.vouchers.find((v) => v.voucher.number === "B-1")!;
+    expect(erloes.voucher.taxes).toEqual([{ rate: 1900, net: 10_000, tax: 1900 }]);
+    expect(erloes.voucher.categories).toEqual([{ categoryId: "Provisionserlöse", net: 10_000, tax: 1900, rate: 1900 }]);
+    expect(preview.warnings.filter((w) => w.includes("positivem Betrag"))).toEqual([]);
+  });
+
+  it("lässt einen Beleg mit negativem Betrag Ausgabe, auch wenn die Kategorie nach Erlös klingt", () => {
+    const preview = lies(beleg("B-1", "-100,00", "-19,00", "-119,00", "Provisionserlöse"), beleg("B-2", "-100,00", "-19,00", "-119,00", "Wartungsverträge"));
+    expect(kurz(preview, "B-1")).toEqual(["purchaseinvoice", "ausgabe", 10_000, 1900, 11_900]);
+    expect(kurz(preview, "B-2")).toEqual(["purchaseinvoice", "ausgabe", 10_000, 1900, 11_900]);
+  });
+
+  it("hält ein Teilwort nicht für einen Ertrag", () => {
+    expect(
+      ["Wartungsverträge", "Leasingvertrag Kfz", "Vertragsstrafen", "Übertrag", "Steuern vom Einkommen und Ertrag", "Ertragsteuern"].map(
+        papierkramCategoryKind,
+      ),
+    ).toEqual([null, null, null, null, null, null]);
+    expect(["Zinserträge", "Umsatzsteuerfreie Erlöse", "Erlöse 19% Umsatzsteuer", "Mieteinnahmen"].map(papierkramCategoryKind)).toEqual([
+      "erloes",
+      "erloes",
+      "erloes",
+      "erloes",
+    ]);
+  });
+
+  it("nimmt als Umsatzsteuer an das Finanzamt nur Vorauszahlung, Erstattung und Vorjahre", () => {
+    expect(
+      [
+        "Bezahlte Einfuhrumsatzsteuer",
+        "Umsatzsteuer nach § 13b UStG",
+        "Säumniszuschläge Umsatzsteuer",
+        "Zinsen zur Umsatzsteuer",
+        "Umsatzsteuer",
+        "Umsatzsteuer Nachzahlung Vorjahr",
+      ].map(papierkramCategoryKind),
+    ).toEqual([null, null, null, null, null, "umsatzsteuer"]);
+  });
+
+  it("erkennt die Umsatzsteuer an das Finanzamt in jeder Wortfolge", () => {
+    expect(
+      [
+        "Erstattung Umsatzsteuer",
+        "Nachzahlung Umsatzsteuer",
+        "Vorauszahlung Umsatzsteuer",
+        "Umsatzsteuer-Zahllast",
+        "Sondervorauszahlung",
+        "Sondervorauszahlung Umsatzsteuer",
+      ].map(papierkramCategoryKind),
+    ).toEqual(["umsatzsteuer", "umsatzsteuer", "umsatzsteuer", "umsatzsteuer", "sondervorauszahlung", "sondervorauszahlung"]);
+  });
+
+  it("kürzt die Warnung auf fünf Kategorien", () => {
+    const preview = lies(...["A", "B", "C", "D", "E", "F", "G"].map((k, i) => beleg(`B-${i}`, "10,00", "0,00", "10,00", `Posten ${k}`)));
+    expect(preview.warnings).toContain(
+      "7 Beleg(e) mit positivem Betrag als Gutschrift eines Lieferanten übernommen, weil die Kategorie keine Einnahme nennt: Posten A; Posten B; Posten C; Posten D; Posten E und 2 weitere.",
+    );
+  });
+
+  it("lässt einen Beleg mit Umsatzsteuer trotz privater Kategorie Ausgabe bzw. Gutschrift", () => {
+    const preview = lies(beleg("B-1", "100,00", "19,00", "119,00", "Privateinlagen"));
+    expect(kurz(preview, "B-1")).toEqual(["purchasecreditnote", "ausgabe", -10_000, -1900, -11_900]);
+  });
+
+  it("führt Geld vom Finanzamt und Einlagen als Zufluss, Zahlungen und Entnahmen bleiben Abfluss", () => {
+    const preview = lies(
+      beleg("B-1", "300,00", "0,00", "300,00", "Umsatzsteuervorauszahlung Guthaben"),
+      beleg("B-2", "-500,00", "0,00", "-500,00", "Umsatzsteuervorauszahlungen"),
+      beleg("B-3", "1.000,00", "0,00", "1.000,00", "Privateinlagen"),
+      beleg("B-4", "-9.000,00", "0,00", "-9.000,00", "Privatentnahmen allgemein"),
+    );
+    expect(kurz(preview, "B-1")).toEqual(["salesinvoice", "einnahme", 30_000, 0, 30_000]);
+    expect(kurz(preview, "B-2")).toEqual(["purchaseinvoice", "ausgabe", 50_000, 0, 50_000]);
+    expect(kurz(preview, "B-3")).toEqual(["salesinvoice", "einnahme", 100_000, 0, 100_000]);
+    expect(kurz(preview, "B-4")).toEqual(["purchaseinvoice", "ausgabe", 900_000, 0, 900_000]);
+  });
+
+  it("lässt alles andere mit positivem Betrag Gutschrift eines Lieferanten und nennt die Kategorien im Testlauf", () => {
+    const preview = lies(
+      beleg("B-1", "21,00", "3,99", "24,99", "Wareneingang"),
+      beleg("B-2", "182,00", "0,00", "182,00", "Gewerbesteuer Nachzahlung oder Erstattung"),
+      beleg("B-3", "82,06", "0,00", "82,06", "Zinsen und ähnliche Erträge, Umsatzsteuer Erstattung frühere Jahre"),
+      beleg("B-4", "10,00", "0,00", "10,00", ""),
+      beleg("B-5", "-10,00", "0,00", "-10,00", "Wareneingang"),
+    );
+    expect(kurz(preview, "B-1")).toEqual(["purchasecreditnote", "ausgabe", -2100, -399, -2499]);
+    expect(kurz(preview, "B-2")).toEqual(["purchasecreditnote", "ausgabe", -18_200, 0, -18_200]);
+    expect(kurz(preview, "B-3")).toEqual(["purchasecreditnote", "ausgabe", -8206, 0, -8206]);
+    expect(kurz(preview, "B-4")).toEqual(["purchasecreditnote", "ausgabe", -1000, 0, -1000]);
+    expect(kurz(preview, "B-5")).toEqual(["purchaseinvoice", "ausgabe", 1000, 0, 1000]);
+    expect(preview.warnings).toContain(
+      "3 Beleg(e) mit positivem Betrag als Gutschrift eines Lieferanten übernommen, weil die Kategorie keine Einnahme nennt: Wareneingang; Zinsen und ähnliche Erträge, Umsatzsteuer Erstattung frühere Jahre; ohne Kategorie.",
+    );
   });
 });

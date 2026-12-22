@@ -32,14 +32,14 @@ Danach in `anbieter.ts` in `ANBIETER` eintragen und `set<Anbieter>ClientFactory`
 
 ## 3. Feste Listen, die ein neuer Anbieter braucht
 
-tsc meldet nicht jede davon; alle durchgehen:
+Der Typecheck meldet nicht jede davon; alle durchgehen:
 
 | Stelle | Eintrag |
 | --- | --- |
 | `packages/import/src/importvertrag/anbieter.ts` | `INTERNAL_PROVIDERS` (Test `interne-anbieter.test.ts`) |
 | `packages/core/src/matching-direkt.ts` | `PAYMENT_PROVIDERS`: Bezeichnung und Muster der Gegenpartei auf der Bank; daraus kommen der Anbieter des Kontos und sein Name in der Konfliktklärung |
-| `packages/import/src/format-namen.ts` | `FORMAT_NAMEN` (tsc): Name der Quelle in Meldungen |
-| `modules/bank/quellen.ts` | `ABRUF_NAMEN` (tsc) |
+| `packages/import/src/format-namen.ts` | `FORMAT_NAMEN` (Typecheck): Name der Quelle in Meldungen |
+| `modules/bank/quellen.ts` | `ABRUF_NAMEN` (Typecheck) |
 | `routes/_app/-bank-konto-neu.tsx` | Beispiele im Text der Auswahl, wenn der Anbieter bekannt genug ist |
 | `server/env.ts`, `docs/installation-konfiguration.md` | `<ANBIETER>_API_URL` |
 | `e2e/durchlaeufe.ts`, `playwright.config.ts` | Durchlauf `<anbieter>-abruf` mit Port für die nachgebaute API |
@@ -56,4 +56,4 @@ Vorbild sind die Tests von Stripe in `modules/zahlungsdienstleister/` und `packa
 
 ## 5. Oberfläche
 
-Der Dialog **Zahlungsdienstleister hinzufügen** hinter „Konten hinzufügen ▾“ in den Verbindungen unter Einstellungen › Bank (`routes/_app/-bank-verbinden.tsx`) zeigt jeden Anbieter aus `PAYMENT_PROVIDERS`, die aus `ANBIETER` zuerst, unter jedem seinen Weg (`wegeVon`, `wegText` in `lib/psp-wege.ts`). Gibt es neben der API eine Datei, fragt die geführte Einrichtung (`routes/_app/bank_.verbinden.$anbieter.tsx`) zuerst nach dem Weg; über die API (`-bank-einrichtung.tsx`) baut sie die Schrittleiste aus `schritte` des Adapters (Standard: Zugang, Name und Zeitraum, erster Abruf) und den Schritt Zugang aus `felder`; „Zugang prüfen“ ruft `zugangPruefen`, Hinweise aus `Pruefung.hinweise` stehen unter der erkannten Kennung. „Bearbeiten …“ im Menü `⋯` der Zeile unter Einstellungen › Bank (`-verbindungen-zeilen.tsx`) und „Verbindung bearbeiten“ im Menü der Karte auf der Bankseite (`bank.tsx`) öffnen einen Dialog mit denselben Feldern (`ZahlungsdienstleisterAbruf.tsx`, `ZahlungsdienstleisterFormular.tsx`). Karte und Zeile zeigen Stand, Status und den Knopf, der ihn löst, für jeden Anbieter gleich (`lib/kontenkarten-zugaenge.ts`, `lib/verbindungen.ts`). Ein Anbieter ändert dort nichts. Braucht er etwas, das `felder`, `schritte` und `oauth` nicht beschreiben können, zuerst den Vertrag in `adapter.ts` erweitern, für alle Anbieter, nicht eine Ausnahme in der Einrichtung. Ohne Adapter führt die Einrichtung über die Datei, den Abschnitt unter Verbindungen oder nur das Konto (`-bank-einrichtung-datei.tsx`). Gestaltung nach `DESIGN.md`.
+Der Dialog **Zahlungsdienstleister hinzufügen** hinter „Konten hinzufügen ▾“ in den Verbindungen unter Einstellungen › Bank (`routes/_app/-bank-verbinden.tsx`) zeigt jeden Anbieter aus `PAYMENT_PROVIDERS`, die aus `ANBIETER` zuerst, unter jedem seinen Weg (`wegeVon`, `wegText` in `lib/psp-wege.ts`). Gibt es neben der API eine Datei, fragt die geführte Einrichtung (`routes/_app/bank_.verbinden.$anbieter.tsx`) zuerst nach dem Weg; über die API (`-bank-einrichtung.tsx`) baut sie die Schrittleiste aus `schritte` des Adapters (Standard: Zugang, Name und Zeitraum, erster Abruf) und den Schritt Zugang aus `felder`; „Zugang prüfen“ ruft `zugangPruefen`, Hinweise aus `Pruefung.hinweise` stehen unter der erkannten Kennung. „Bearbeiten …“ im Menü `⋯` der Zeile unter Einstellungen › Bank (`-verbindungen-zeilen.tsx`) und „Verbindung bearbeiten“ im Menü `⋯` des Seitenkopfs der Bankseite (`bank.tsx`) öffnen einen Dialog mit denselben Feldern (`ZahlungsdienstleisterAbruf.tsx`, `ZahlungsdienstleisterFormular.tsx`). Bankseite und Zeile zeigen Stand, Status und den Knopf, der ihn löst, für jeden Anbieter gleich (`lib/kontenkarten-zugaenge.ts`, `lib/verbindungen.ts`). Ein Anbieter ändert dort nichts. Braucht er etwas, das `felder`, `schritte` und `oauth` nicht beschreiben können, zuerst den Vertrag in `adapter.ts` erweitern, für alle Anbieter, nicht eine Ausnahme in der Einrichtung. Ohne Adapter führt die Einrichtung über die Datei, den Abschnitt unter Verbindungen oder nur das Konto (`-bank-einrichtung-datei.tsx`). Gestaltung nach `DESIGN.md`.

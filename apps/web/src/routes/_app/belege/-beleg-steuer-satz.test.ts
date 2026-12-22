@@ -6,7 +6,9 @@ import { abweichendeSteuer, positionenAusDetail } from "./-beleg-laden.ts";
 import { saetzeDerPositionen } from "./-beleg-positionen.ts";
 import { documentFieldErrors, documentFigures } from "./-beleg-pruefung.ts";
 import { SteuerSatzHinweis, steuerHinweiseAmBeleg } from "./-beleg-steuer-satz.tsx";
+import { BelegSummen } from "./-beleg-summen.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
+import type { DocumentFormState } from "./-beleg-zustand.ts";
 
 /*
  * Hinweis am Beleg, wenn die ausgewiesene Steuer nicht zu Netto × Satz passt (#2790, Beispiel A aus #2485, Beträge
@@ -164,5 +166,91 @@ describe("Hinweis am Beleg: Steuer gegen Netto × Satz (#2790)", () => {
     const html = renderToStaticMarkup(createElement(SteuerSatzHinweis, { hinweise: ["Steuersatz 19 %: Steuer 9,76 €"] }));
     expect(html).toContain("Steuersatz 19 %");
     expect(renderToStaticMarkup(createElement(SteuerSatzHinweis, { hinweise: [] }))).toBe("");
+  });
+});
+
+/** `anzahl` gleiche Positionen; `betrag` steht im Feld, `net` ist ihr Netto */
+const gleiche = (anzahl: number, taxRate: 1900 | 700, betrag: string, net: number) =>
+  Array.from({ length: anzahl }, (_, i) => ({ key: taxRate + i, category: "miete", description: "Abschlag", taxRate, betrag, net, parentKey: null }));
+
+/** Zwölf Abschläge zu 100,68 €: je Position 19,13 € Steuer (19,1292 gerundet), zusammen 229,56 €; aus 1.208,16 € netto 229,55 € */
+const zwoelfAbschlaege = gleiche(12, 1900, "100,68", 10_068);
+
+/** Die Summen, wie die Maske sie zeigt: Text der Tabelle je Zeile, dazu ob der Hinweis über dem Formular steht */
+function summen(
+  positionen: ReturnType<typeof gleiche>,
+  steuerLautBeleg: Record<number, string>,
+  {
+    basis = "netto",
+    reverseCharge = null,
+    gebucht,
+    gehalten = [],
+  }: { basis?: "netto" | "brutto"; reverseCharge?: "eu" | null; gebucht?: Detail["amounts"]; gehalten?: number[] } = {},
+) {
+  const locked = gebucht !== undefined;
+  const steuerGehalten = { current: new Set(gehalten) };
+  const saetze = { steuerLautBeleg, steuerGehalten, zusatzSaetze: [], verworfeneSaetze: [], vorsteuerAnteile: {} };
+  const zeilen = { positionen, ...saetze, gesamt: "", basis } as unknown as DocumentRows;
+  const angaben = { ...felder, reverseCharge } as DocumentFields;
+  const data = { ...beleg(fall1, null), amounts: gebucht ?? [], lautBeleg: null, issues: [] } as unknown as Detail;
+  const figures = documentFigures(angaben, zeilen, data, locked);
+  const f = { ...angaben, ...zeilen, ...figures, locked, readOnly: locked, error: () => undefined } as unknown as DocumentFormState;
+  const html = renderToStaticMarkup(createElement(BelegSummen, { f, data })).replace(/\u00a0/g, " ");
+  const zelle = (satz: string) =>
+    new RegExp(`USt ${satz} %.*?</th><td class="num">(.*?)</td>`)
+      .exec(html)?.[1]
+      ?.replace(/<[^>]+>/g, " ")
+      .trim();
+  return { zelle, platzhalter: [...html.matchAll(/placeholder="([\d.,]+)"/g)].map((m) => m[1]), hinweis: steuerHinweiseAmBeleg(figures, locked).length > 0 };
+}
+
+describe("Zusatz „gerechnet …“ unter der USt-Summe (#3512)", () => {
+  it("zwölf gleiche Positionen: 1 Cent aus der Rundung je Position bekommt keinen Zusatz, der Platzhalter bleibt gerechnet", () => {
+    const { zelle, platzhalter, hinweis } = summen(zwoelfAbschlaege, { 1900: "229,56" });
+    expect(zelle("19")).toBe("229,56 €");
+    expect(platzhalter).toContain("229,55");
+    expect(hinweis).toBe(false);
+  });
+
+  it("die Grenze ist die des Hinweises: 7 Cent bei zwölf Positionen still, 8 Cent mit Zusatz", () => {
+    expect(summen(zwoelfAbschlaege, { 1900: "229,62" })).toMatchObject({ hinweis: false });
+    expect(summen(zwoelfAbschlaege, { 1900: "229,62" }).zelle("19")).toBe("229,62 €");
+    expect(summen(zwoelfAbschlaege, { 1900: "229,63" })).toMatchObject({ hinweis: true });
+    expect(summen(zwoelfAbschlaege, { 1900: "229,63" }).zelle("19")).toMatch(/^229,63 €\s+gerechnet 229,55 €$/);
+  });
+
+  it("mehrere Steuersätze: Jeder Satz zählt nur seine eigenen Positionen", () => {
+    // 2 Cent sind bei zwölf Positionen Rundung, bei der einen zu 7 % nicht
+    const { zelle } = summen([...zwoelfAbschlaege, ...gleiche(1, 700, "100,00", 10_000)], { 1900: "229,57", 700: "7,02" });
+    expect(zelle("19")).toBe("229,57 €");
+    expect(zelle("7")).toMatch(/^7,02 €\s+gerechnet 7,00 €$/);
+  });
+
+  it("brutto eingegeben zählt wie beim Hinweis die Steuer aus dem Netto, nicht die Summe der gerundeten Positionen", () => {
+    // 24 × 1,15 € brutto: 0,97 € und 0,18 € je Position, zusammen 4,32 €; aus 23,28 € netto sind es 4,42 €, erlaubt sind 14 Cent
+    const positionen = gleiche(24, 1900, "1,15", 97);
+    const innerhalb = summen(positionen, { 1900: "4,56" }, { basis: "brutto" });
+    expect(innerhalb).toMatchObject({ hinweis: false });
+    expect(innerhalb.zelle("19")).toBe("4,56 €");
+    const ausserhalb = summen(positionen, { 1900: "4,57" }, { basis: "brutto" });
+    expect(ausserhalb).toMatchObject({ hinweis: true });
+    expect(ausserhalb.zelle("19")).toMatch(/^4,57 €\s+gerechnet 4,32 €$/);
+  });
+
+  it("§ 13b: Die Steuer rechnet Haben, ein stehen gebliebener Betrag laut Beleg bringt keinen Zusatz", () => {
+    expect(summen(zwoelfAbschlaege, { 1900: "300,00" }, { reverseCharge: "eu" }).zelle("19")).toBe("229,55 €");
+  });
+
+  it("eine von Haben festgehaltene Steuer: Rundung ohne Zusatz, weit neben dem Satz mit, auch wenn der Hinweis schweigt", () => {
+    expect(summen(zwoelfAbschlaege, { 1900: "229,56" }, { gehalten: [1900] }).zelle("19")).toBe("229,56 €");
+    // „laut Beleg“ geleert und auf Netto umgeschaltet: Haben hält die 9,76 € fest, aus −188,61 € netto wären es −35,84 €
+    const daneben = summen(gleiche(1, 1900, "-188,61", -18_861), { 1900: "9,76" }, { gehalten: [1900] });
+    expect(daneben).toMatchObject({ hinweis: false });
+    expect(daneben.zelle("19")).toMatch(/^9,76 €\s+gerechnet -35,84 €$/);
+  });
+
+  it("gebucht gilt die gebuchte Steuer, auch weit neben dem Satz ohne Zusatz", () => {
+    const gebucht = [{ taxRate: 1900, net: 120_816, tax: 30_000, vorsteuerAnteil: null, originalNet: null, originalTax: null }] as never;
+    expect(summen(zwoelfAbschlaege, { 1900: "300,00" }, { gebucht }).zelle("19")).toBe("300,00 €");
   });
 });

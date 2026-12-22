@@ -1,5 +1,5 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { mitKontierung } from "./test-kontierung.ts";
 
@@ -32,6 +32,8 @@ describe.skipIf(!testDatabaseUrl)("§ 13b bar oder privat bezahlt: Beleg zum Tag
     cash = await import("../bank/cash.ts");
   }, 60_000);
 
+  afterEach(() => vi.useRealTimers());
+
   afterAll(async () => {
     await sql?.end();
   });
@@ -45,10 +47,19 @@ describe.skipIf(!testDatabaseUrl)("§ 13b bar oder privat bezahlt: Beleg zum Tag
               ${versteuerung}, ${kontenrahmen}, 2026)`;
   }
 
-  async function beleg(input: { datum: string; payment: "kasse" | "privat"; von?: string; bis?: string | null; netto?: number; rc?: "eu" | "ig_erwerb" }) {
+  async function beleg(input: {
+    datum: string;
+    payment: "kasse" | "privat";
+    von?: string;
+    bis?: string | null;
+    netto?: number;
+    rc?: "eu" | "ig_erwerb" | null;
+    paidAt?: string;
+  }) {
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 95, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `bz-${lauf}.jpg` });
+    const netto = input.netto ?? 100_000;
     await documents.updateDocument(
       actor,
       id,
@@ -62,12 +73,13 @@ describe.skipIf(!testDatabaseUrl)("§ 13b bar oder privat bezahlt: Beleg zum Tag
         serviceTo: input.bis === undefined ? "2026-10-31" : input.bis,
         category: input.rc === "ig_erwerb" ? "wareneinkauf" : "software",
         payment: input.payment,
+        paidAt: input.paidAt ?? null,
         note: "",
-        reverseCharge: input.rc ?? "eu",
+        reverseCharge: input.rc === undefined ? "eu" : input.rc,
         currency: "EUR",
         exchangeRate: null,
-        // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz
-        amounts: [{ taxRate: 1900, net: input.netto ?? 100_000, tax: 0 }],
+        // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz; sonst steht sie laut Beleg
+        amounts: [{ taxRate: 1900, net: netto, tax: input.rc === null ? Math.round((netto * 19) / 100) : 0 }],
       }),
     );
     await documents.bookDocument(actor, id);
@@ -84,6 +96,10 @@ describe.skipIf(!testDatabaseUrl)("§ 13b bar oder privat bezahlt: Beleg zum Tag
 
   async function kz46(year: number, month: number) {
     return (await figures.computeVatFigures({ year, month })).kz46;
+  }
+
+  async function kz66(year: number, month: number) {
+    return (await figures.computeVatFigures({ year, month })).kz66;
   }
 
   const software = async (year: number) => (await reports.euerForYear(year)).ausgaben.find((l) => l.key === "ausgabe:software")?.amount ?? 0;
@@ -215,11 +231,131 @@ describe.skipIf(!testDatabaseUrl)("§ 13b bar oder privat bezahlt: Beleg zum Tag
     await ohneAbweichung(2027);
   });
 
+  it("Erwerb privat bezahlt mit „Bezahlt am“ nach dem Belegdatum: Steuer im Monat der Entstehung, Zahlung an ihrem Tag (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-25T12:00:00Z") });
+    await firma();
+    const id = await beleg({ datum: "2027-01-10", payment: "privat", rc: "ig_erwerb", von: "2026-10-20", bis: null, paidAt: "2027-01-20" });
+    expect(await buchungen(id)).toEqual([
+      { source_type: "document", date: "2026-11-30", soll: 119_000 },
+      { source_type: "belegzahlung", date: "2027-01-20", soll: 100_000 },
+    ]);
+    expect((await figures.computeVatFigures({ year: 2026, month: 11 })).kz89).toBe(100_000);
+    expect((await figures.computeVatFigures({ year: 2027, month: 1 })).kz89).toBe(0);
+    await ohneAbweichung(2026);
+  });
+
+  it("„Bezahlt am“ mit DATEV-Personenkonten und ohne Lieferanten: getrennt wie über die Bank, der Export verlangt den Kontakt (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00Z") });
+    await firma();
+    await sql`update company set datev_personenkonten_ab = 2026`;
+    const id = await beleg({ datum: "2026-12-28", payment: "privat", rc: null, paidAt: "2027-01-04" });
+    expect(await buchungen(id)).toEqual([
+      { source_type: "document", date: "2026-12-28", soll: 119_000 },
+      { source_type: "belegzahlung", date: "2027-01-04", soll: 119_000 },
+    ]);
+  });
+
   it("Gutschrift und Rechnung im Monat der Leistung: eine Buchung zum Belegdatum wie bisher", async () => {
     await firma();
     const gutschrift = await beleg({ datum: "2026-11-03", payment: "privat", netto: -20_000 });
     const gleicherMonat = await beleg({ datum: "2026-10-31", payment: "privat" });
     expect(await buchungen(gutschrift)).toEqual([{ source_type: "document", date: "2026-11-03", soll: 23_800 }]);
     expect(await buchungen(gleicherMonat)).toEqual([{ source_type: "document", date: "2026-10-31", soll: 119_000 }]);
+  });
+
+  it("„Bezahlt am“ nach dem Belegdatum: Beleg im Dezember, Zahlung und Ausgabe im Folgejahr, Kz 66 bleibt im Belegmonat (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00Z") });
+    await firma();
+    const id = await beleg({ datum: "2026-12-28", payment: "privat", rc: null, paidAt: "2027-01-04" });
+    const [doc] = await sql<{ paid_at: string | null }[]>`select paid_at::text as paid_at from documents where id = ${id}`;
+    expect(doc!.paid_at).toBe("2027-01-04");
+    // Der Beleg steht am Belegdatum gegen Verbindlichkeiten, die Zahlung „Verbindlichkeiten an Privateinlage“ am 04.01.
+    expect(await buchungen(id)).toEqual([
+      { source_type: "document", date: "2026-12-28", soll: 119_000 },
+      { source_type: "belegzahlung", date: "2027-01-04", soll: 119_000 },
+    ]);
+    expect([await software(2026), await software(2027)]).toEqual([0, 100_000]);
+    // Die Vorsteuer bleibt beim Belegdatum (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): Kz 66 im Dezember, nicht im Januar
+    expect([await kz66(2026, 11), await kz66(2026, 12), await kz66(2027, 1)]).toEqual([0, 19_000, 0]);
+    await ohneAbweichung(2026);
+    await ohneAbweichung(2027);
+  });
+
+  it("„Bezahlt am“ gleich dem Belegdatum: eine Buchung und Ausgabe im Belegjahr wie bisher (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00Z") });
+    await firma();
+    const id = await beleg({ datum: "2026-12-28", payment: "privat", rc: null, paidAt: "2026-12-28" });
+    expect(await buchungen(id)).toEqual([{ source_type: "document", date: "2026-12-28", soll: 119_000 }]);
+    expect([await software(2026), await software(2027)]).toEqual([100_000, 0]);
+    expect([await kz66(2026, 12), await kz66(2027, 1)]).toEqual([19_000, 0]);
+    await ohneAbweichung(2026);
+  });
+
+  it("ohne „Bezahlt am“ (leer): Belegdatum wie bisher (#3625)", async () => {
+    await firma();
+    const id = await beleg({ datum: "2026-12-28", payment: "privat", rc: null });
+    const [doc] = await sql<{ paid_at: string | null }[]>`select paid_at::text as paid_at from documents where id = ${id}`;
+    expect(doc!.paid_at).toBeNull();
+    expect(await buchungen(id)).toEqual([{ source_type: "document", date: "2026-12-28", soll: 119_000 }]);
+    expect([await software(2026), await software(2027)]).toEqual([100_000, 0]);
+    expect([await kz66(2026, 12), await kz66(2027, 1)]).toEqual([19_000, 0]);
+    await ohneAbweichung(2026);
+  });
+
+  it("„Bezahlt am“ in einem künftigen Jahr lehnt schon das Speichern ab (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T12:00:00Z") });
+    await firma();
+    lauf++;
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 95, lauf % 251, Math.floor(lauf / 251)]);
+    const { id } = await documents.uploadDocument(actor, { bytes, filename: `bz-${lauf}.jpg` });
+    const eingabe = {
+      supplierName: "Beispiel Cloud Ltd.",
+      supplierUstId: "",
+      invoiceNumber: `BZ-${lauf}`,
+      documentDate: "2026-12-28",
+      dueDate: null,
+      serviceFrom: "2026-10-01",
+      serviceTo: "2026-10-31",
+      payment: "privat" as const,
+      paidAt: "2027-01-04",
+      note: "",
+      reverseCharge: null,
+      currency: "EUR",
+      exchangeRate: null,
+      amounts: [{ taxRate: 1900 as const, net: 100_000, tax: 19_000 }],
+    };
+    // Ein Tag im nächsten Jahr buchte sofort im dann laufenden Jahr und sperrte dort den Jahreswechsel-Schalter
+    await expect(documents.updateDocument(actor, id, mitKontierung(eingabe))).rejects.toThrow(/nicht in der Zukunft/);
+    // Am heutigen Tag und früher geht es (nicht vor dem Belegdatum)
+    await documents.updateDocument(actor, id, mitKontierung({ ...eingabe, documentDate: "2026-12-20", paidAt: "2026-12-21" }));
+  });
+
+  it("„Bezahlt am“ vor dem Belegdatum lehnt schon das Speichern ab (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00Z") });
+    await firma();
+    lauf++;
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 95, lauf % 251, Math.floor(lauf / 251)]);
+    const { id } = await documents.uploadDocument(actor, { bytes, filename: `bz-${lauf}.jpg` });
+    const eingabe = {
+      supplierName: "Beispiel Cloud Ltd.",
+      supplierUstId: "",
+      invoiceNumber: `BZ-${lauf}`,
+      documentDate: "2026-12-28",
+      dueDate: null,
+      serviceFrom: "2026-10-01",
+      serviceTo: "2026-10-31",
+      payment: "privat" as const,
+      paidAt: "2026-12-27",
+      note: "",
+      reverseCharge: null,
+      currency: "EUR",
+      exchangeRate: null,
+      amounts: [{ taxRate: 1900 as const, net: 100_000, tax: 19_000 }],
+    };
+    await expect(documents.updateDocument(actor, id, mitKontierung(eingabe))).rejects.toThrow(/nicht vor dem Belegdatum/);
+    // Auch an einer anderen Zahlungsart gibt es kein „Bezahlt am“
+    await expect(documents.updateDocument(actor, id, mitKontierung({ ...eingabe, payment: "bank", paidAt: "2027-01-04" }))).rejects.toThrow(
+      /nur bei „Privat bezahlt \(Privateinlage\)“/,
+    );
   });
 });

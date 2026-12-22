@@ -220,7 +220,7 @@ Token-Verantwortung ist von der interaktiven Sitzungsfrist getrennt:
 
 Der Offline-Rückweg verwendet den exklusiven Anwendungs-Lock und einen eng begrenzten Datenbankpfad für die lokale Inhaberrolle. Gewöhnliche Rollenänderungen bleiben gesperrt. Konto-ID und SSO-Zuordnungen bleiben erhalten; fehlende lokale Credentials entstehen ausschließlich durch ausdrückliche Betreiberaktion.
 
-Token-Verwaltung wird ohne Geheimnisse in `token_events`, die lokale Vorbereitung in `local_owner_recoveries` auditiert. Jeder Schritt im Leben eines API-Tokens und des Kalender-Abos schreibt in `token_events` über `withActor` ein Ereignis mit dem auslösenden Konto: `angelegt`, `widerrufen`, `deaktiviert` (Akteur `system:oidc`) und `reaktiviert`. Ein Widerruf ändert nur ein noch nicht widerrufenes Token und schreibt deshalb höchstens ein Ereignis.
+Token-Verwaltung wird ohne Geheimnisse in `token_events`, die lokale Vorbereitung in `local_owner_recoveries` auditiert. Jeder Schritt im Leben eines API-Tokens und des Kalender-Abos schreibt in `token_events` über `withActor` ein Ereignis mit dem auslösenden Konto: `angelegt`, `widerrufen`, `deaktiviert` (Akteur `system:oidc`) und `reaktiviert`. Ein API-Token, das auch unbezahlte Entwürfe festschreibt, bekommt beim Anlegen zusätzlich `unbezahlt-freigegeben`; die Freigabe endet mit dem Widerruf. Ein Widerruf ändert nur ein noch nicht widerrufenes Token und schreibt deshalb höchstens ein Ereignis.
 
 ### Tabellen
 

@@ -14,6 +14,24 @@ import { attachmentFileProblem, storeAttachmentFile, type AttachmentFile } from 
 
 export class MandateError extends UserError {}
 
+/** Die Referenz ist vergeben; die REST-API entscheidet damit, ob ein wiederholter Aufruf das vorhandene Mandat liefert (#2637) */
+export class MandateReferenceError extends MandateError {
+  constructor(
+    message: string,
+    readonly existingId: string,
+    readonly existingContactId: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Das Mandat ist schon widerrufen; mit dem vorhandenen Widerruf, den die REST-API mit einer Wiederholung vergleicht (#2637) */
+export class MandateRevokedError extends MandateError {
+  constructor(readonly revocation: { revokedOn: string; reason: string }) {
+    super("Das Mandat ist schon widerrufen.");
+  }
+}
+
 /**
  * Letzter Einzug aus Haben je Mandat (Fälligkeit der jüngsten Lastschrift), auch wenn er zurückgegeben wurde. Nur lesend:
  * Die Lastschriften schreibt bank (sepa-lastschriften.ts) und liest sie von hier für FRST oder RCUR.
@@ -98,9 +116,20 @@ function mandateProblem(input: z.infer<typeof mandateInputSchema>, today: string
   );
 }
 
-/** Legt ein Mandat für einen Kunden an; liefert die ID */
+/** Die Angaben, wie sie gespeichert werden: IBAN ohne Leerzeichen, BIC ohne Leerzeichen in Großbuchstaben */
+function normalized(input: z.infer<typeof mandateInputSchema>) {
+  return { ...input, debtorIban: compactIban(input.debtorIban), debtorBic: input.debtorBic.replace(/\s+/g, "").toUpperCase() };
+}
+
+/** Ob die Eingabe das vorhandene Mandat ist, Feld für Feld wie gespeichert; die Referenz genau, auch in der Schreibweise */
+export function sameMandate(existing: Mandate, raw: MandateInput): boolean {
+  const input = normalized(mandateInputSchema.parse(raw));
+  return (Object.keys(input) as (keyof typeof input)[]).every((key) => input[key] === existing[key]);
+}
+
+/** Legt ein Mandat für einen Kunden an; liefert die ID. Ist die Referenz vergeben, MandateReferenceError */
 export async function createMandate(actor: string, contactId: string, raw: MandateInput, today: string): Promise<string> {
-  const input = mandateInputSchema.parse(raw);
+  const input = normalized(mandateInputSchema.parse(raw));
   const problem = mandateProblem(input, today);
   if (problem) throw new MandateError(problem);
   return withActor(actor, async (tx) => {
@@ -112,24 +141,19 @@ export async function createMandate(actor: string, contactId: string, raw: Manda
       const [created] = await tx.transaction((sp) =>
         sp
           .insert(schema.sepaMandates)
-          .values({
-            ...input,
-            contactId,
-            debtorIban: compactIban(input.debtorIban),
-            debtorBic: input.debtorBic.replace(/\s+/g, "").toUpperCase(),
-            createdBy: actor,
-          })
+          .values({ ...input, contactId, createdBy: actor })
           .returning({ id: schema.sepaMandates.id }),
       );
       return created!.id;
     } catch (error) {
       if (!isUniqueViolation(error, "sepa_mandates_reference")) throw error;
       const [owner] = await tx
-        .select({ name: schema.contacts.name })
+        .select({ id: schema.sepaMandates.id, contactId: schema.contacts.id, name: schema.contacts.name })
         .from(schema.sepaMandates)
         .innerJoin(schema.contacts, eq(schema.contacts.id, schema.sepaMandates.contactId))
         .where(sql`lower(${schema.sepaMandates.reference}) = lower(${input.reference})`);
-      throw new MandateError(`Die Mandatsreferenz ${input.reference} gibt es schon (${owner?.name ?? "anderer Kontakt"}).`);
+      if (!owner) throw error;
+      throw new MandateReferenceError(`Die Mandatsreferenz ${input.reference} gibt es schon (${owner.name}).`, owner.id, owner.contactId);
     }
   });
 }
@@ -220,7 +244,7 @@ async function lastInvoicedCollections(ids: string[], today: string, q: Db | Tx)
   return new Map(rows.flatMap((r) => (r.mandateId ? [[r.mandateId, r.last] as const] : [])));
 }
 
-/** Widerruf eines Mandats; je Mandat einer */
+/** Widerruf eines Mandats; je Mandat einer, ein zweiter endet mit MandateRevokedError */
 export async function revokeMandate(actor: string, mandateId: string, raw: RevocationInput): Promise<void> {
   const input = revocationInputSchema.parse(raw);
   await withActor(actor, async (tx) => {
@@ -236,7 +260,12 @@ export async function revokeMandate(actor: string, mandateId: string, raw: Revoc
       .values({ mandateId, revokedOn: input.revokedOn, reason: input.reason, createdBy: actor })
       .onConflictDoNothing()
       .returning({ id: schema.sepaMandateRevocations.id });
-    if (inserted.length === 0) throw new MandateError("Das Mandat ist schon widerrufen.");
+    if (inserted.length > 0) return;
+    const [existing] = await tx
+      .select({ revokedOn: schema.sepaMandateRevocations.revokedOn, reason: schema.sepaMandateRevocations.reason })
+      .from(schema.sepaMandateRevocations)
+      .where(eq(schema.sepaMandateRevocations.mandateId, mandateId));
+    throw new MandateRevokedError(existing!);
   });
 }
 

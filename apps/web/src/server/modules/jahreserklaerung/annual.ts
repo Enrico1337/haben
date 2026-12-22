@@ -1,8 +1,8 @@
 import { einzelBilanzgewinn } from "./bilanzgewinn.ts";
 import { abgabeNichtErsetzt } from "./abgabe-stand.ts";
 import { kleinunternehmerAbzuege } from "./euer-ku.ts";
-import { type Cents, type EuerResult, type ExpenseCategory, type PauschaleArt, isEinzelunternehmen, gewinnermittlungImJahr } from "@haben/core";
-import { euerTotals, euerUstUmgliedern, type AveuerAnlage, type ElsterClient, type ElsterResult, type EuerFigureKey, type EuerFigures } from "@haben/elster";
+import { isEinzelunternehmen, gewinnermittlungImJahr } from "@haben/core";
+import { euerTotals, euerUstUmgliedern, type ElsterClient, type ElsterResult, type EuerFigures } from "@haben/elster";
 import { and, desc, eq } from "drizzle-orm";
 import { afaBuchenStand, iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
 import { kleinunternehmerForYear, missingAnnualFields, loadCompany, versteuerungForYear, type CompanyField } from "../stammdaten/index.ts";
@@ -12,6 +12,8 @@ import {
   euerForYear,
   lohnZahlungenUmJahreswechsel,
   umsatzsteuerVorjahreUmJahreswechsel,
+  UST_ZAHLUNGEN_BETRIEBE,
+  ustZahlungenZumEinfrieren,
   vorauszahlungVorjahrHinweis,
   zehnTageKennzeichen,
 } from "../auswertungen/index.ts";
@@ -19,10 +21,11 @@ import { uebermitteln } from "../elster/index.ts";
 
 export { AnnualError } from "./fehler.ts";
 import { AnnualError } from "./fehler.ts";
-import { EUER_CATEGORY_FIELDS, PAUSCHALE_FIELDS } from "./euer-feldzuordnung.ts";
 import { erklaerteZeilen } from "./zeilenwerte.ts";
 import { gesendeteEuerWerte, iabBerichtigungNoetig, submissions } from "./abgaben.ts";
 import { privateMovements } from "./entnahmen-einlagen.ts";
+import { aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
+import { euerYearJeBetrieb } from "./euer-betriebe.ts";
 import { abweichungHinweis, companyDataIssues, yearIssues } from "./erklaerung-hinweise.ts";
 import { annualXml, type Checked } from "./erklaerung-xml.ts";
 import { estGewinnIssues, type EstGewinn } from "./est-gewinn.ts";
@@ -38,64 +41,9 @@ export type { AnnualForm } from "./typen.ts";
 
 // ------------------------------------------------------------------ Anlage EÜR
 
-/** Verteilt die EÜR von Haben auf die Zeilen der Anlage EÜR. Summen und Gewinn bleiben gleich. */
-function euerFigures(euer: EuerResult): EuerFigures {
-  const figures: EuerFigures = {};
-  const add = (key: EuerFigureKey, cents: Cents) => {
-    if (cents !== 0) figures[key] = (figures[key] ?? 0) + cents;
-  };
-  for (const line of [...euer.einnahmen, ...euer.ausgaben]) {
-    if (line.key.startsWith("ausgabe:")) {
-      const category = line.key.slice("ausgabe:".length) as ExpenseCategory;
-      add(category in EUER_CATEGORY_FIELDS ? EUER_CATEGORY_FIELDS[category as keyof typeof EUER_CATEGORY_FIELDS] : "uebrige", line.amount);
-      continue;
-    }
-    if (line.key.startsWith("pauschale:")) {
-      add(PAUSCHALE_FIELDS[line.key.slice("pauschale:".length) as PauschaleArt], line.amount);
-      continue;
-    }
-    const key = (
-      {
-        einnahmenKleinunternehmer: "kleinunternehmer",
-        einnahmenSteuerpflichtig: "steuerpflichtig",
-        einnahmenSteuerfrei: "steuerfrei",
-        // Zeile 19 „Veräußerung oder Entnahme von Anlagevermögen“ (E6000801), Entnahme einer Anlage (#1970)
-        anlagenabgang: "anlagenabgang",
-        privateKfz: "privateKfz",
-        sachentnahmen: "sachentnahmen",
-        vereinnahmteUst: "vereinnahmteUst",
-        ustEntnahmen: "vereinnahmteUst",
-        erstatteteUst: "erstatteteUst",
-        afa: "afaBeweglich",
-        sonderAfa: "sonderAfa",
-        gwg: "gwg",
-        sammelposten: "sammelposten",
-        restbuchwert: "restbuchwert",
-        personal: "personal",
-        // Zinsen und Zuschläge zu betrieblichen Steuern: übrige unbeschränkt abziehbare Betriebsausgaben, nicht die
-        // Schuldzinsen der Zeilen 55 und 56 (die rechnen für § 4 Abs. 4a EStG mit Darlehenszinsen)
-        steuerNebenleistungen: "uebrige",
-        schuldzinsenAnlage: "schuldzinsenAnlage",
-        schuldzinsen: "schuldzinsen",
-        vorsteuer: "vorsteuer",
-        gezahlteUst: "gezahlteUst",
-        // Kursgewinne sind nicht steuerbare Einnahmen, Kursverluste übrige Ausgaben
-        kursgewinne: "steuerfrei",
-        kursverluste: "uebrige",
-        // Nur bei GmbH und UG, die keine Anlage EÜR abgeben (#2650); hier nur, damit jede Zeile ein Feld hat
-        sonstigeEinnahmen: "steuerfrei",
-        sonstigeAusgaben: "uebrige",
-      } as const
-    )[line.key as Exclude<EuerResult["einnahmen"][number]["key"], `ausgabe:${string}` | `pauschale:${string}`>];
-    add(key, line.amount);
-  }
-  if (euer.bewirtungNichtAbziehbar !== 0) figures.bewirtungNichtAbziehbar = euer.bewirtungNichtAbziehbar;
-  if (euer.geschenkeNichtAbziehbar !== 0) figures.geschenkeNichtAbziehbar = euer.geschenkeNichtAbziehbar;
-  if (euer.gewerbesteuerNichtAbziehbar !== 0) figures.gewerbesteuerNichtAbziehbar = euer.gewerbesteuerNichtAbziehbar;
-  return figures;
-}
-
-export async function euerYear(year: number): Promise<EuerYear> {
+/** Die Anlage EÜR des Jahres; mit `betrieb` (id, nur bei eingeschalteten Betrieben, #484) die dieses Betriebs, sonst die gemeinsame */
+export async function euerYear(year: number, betrieb?: string): Promise<EuerYear> {
+  if (betrieb !== undefined) return euerYearJeBetrieb(year, betrieb);
   const [euer, movements, assets, lohnUmJahreswechsel, ustUmJahreswechsel, vorauszahlungHinweis, zehnTage, iab, ausschluss] = await Promise.all([
     euerForYear(year),
     privateMovements(year),
@@ -114,25 +62,7 @@ export async function euerYear(year: number): Promise<EuerYear> {
   const kuAbzuege = await kleinunternehmerAbzuege(year, euer.importKuAbzuege);
   if (kuAbzuege !== undefined) roheFiguren.kleinunternehmerAbzuege = kuAbzuege;
   const { figures, umgliederungen: ustUmgliederung } = euerUstUmgliedern(roheFiguren, year);
-  const anlagen: AveuerAnlage[] = assets
-    .filter((a) => a.year && a.method !== "gwg")
-    .map((a) => ({
-      gruppe: a.method === "sammelposten" ? "sammelposten" : a.kind === "kfz" ? "kfz" : a.kind === "buero" ? "buero" : "andere",
-      bezeichnung: a.name,
-      anschaffung: a.acquisitionDate,
-      // ELSTER-Hilfe zur AVEÜR: Anschaffungskosten und Zugänge nach Herabsetzung gemäß § 7g Abs. 2 EStG.
-      anschaffungskosten: a.steuerlicheAnschaffungskosten,
-      // Zugänge des Jahres stehen wie bei EasyCash&Tax im Buchwert zu Beginn
-      buchwertBeginn: a.year!.opening + a.year!.addition,
-      afa: a.year!.depreciation,
-      sonderAfa: a.year!.specialDepreciation,
-      abgang: a.year!.disposal,
-      buchwertEnde: a.year!.closing,
-      // Antrieb ist bei erfasster Privatnutzung und bei der AfA nach § 7 Abs. 2a EStG bekannt; sonst gilt das Kfz als Verbrenner
-      ...(a.kind === "kfz"
-        ? { elektro: a.method === "elektro" || (a.privateUse && a.privateUse.vehicle !== "fahrrad" ? a.privateUse.drive !== "verbrenner" : false) }
-        : {}),
-    }));
+  const anlagen = aveuerAnlagen(assets);
 
   const pendingAssets = assets.filter((a) => a.pending).length;
   const pendingVehicles = await pendingLeasedVehicles(year);
@@ -302,7 +232,10 @@ async function prepare(form: AnnualForm, year: number, options: AnnualSubmitOpti
   } else if (already && options.kind === "send") {
     throw new AnnualError("Diese Erklärung ist schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal.");
   }
-  const { xml, daten: figures } = await annualXml(form, year, checked, test, herstellerId);
+  const { xml, daten } = await annualXml(form, year, checked, test, herstellerId);
+  // Mit eingeschalteten Betrieben hält die Anlage EÜR fest, wie die Zahlungen ans Finanzamt verteilt sind (betriebe-ust-einfrieren.ts)
+  const betriebe = form === "euer" ? await ustZahlungenZumEinfrieren(year) : null;
+  const figures = betriebe ? { ...daten, [UST_ZAHLUNGEN_BETRIEBE]: betriebe } : daten;
   return { xml, daten: { figures, correctsId: options.berichtigung ? already!.id : null } };
 }
 

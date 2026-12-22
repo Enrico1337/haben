@@ -6,11 +6,11 @@ import { UmzugStart } from "./archiv/UmzugStart.tsx";
 import type { MigrationData } from "./archiv/migration-quellen.ts";
 
 /** CSV-Listen und der Umzug aus einem anderen Programm; die Daten lädt nur dieser Bereich der Einstellungen. */
-export function ImportBereich({ migration, stichtag }: { migration: MigrationData | null; stichtag: string | undefined }) {
+export function ImportBereich({ migration }: { migration: MigrationData | null }) {
   return (
     <>
       <CsvImportCard />
-      {migration && <UmzugStart data={migration} stichtag={stichtag} />}
+      {migration && <UmzugStart data={migration} />}
     </>
   );
 }

@@ -136,7 +136,15 @@ async function karteOeffnen() {
 async function dateiAnDerZeile(name: string, dateiname: string, inhalt: string) {
   await gehe(page, "/bank");
   await page.getByRole("navigation", { name: "Konten" }).getByRole("link").filter({ hasText: name }).click();
-  await page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true }).click();
+  // Mit Zugang ist der Datenabruf der Knopf im Seitenkopf, die Datei steht dann im Menü daneben
+  const kopf = page.locator(".page-head");
+  await expect(kopf.getByRole("button", { name: `Aktionen für ${name}` })).toBeVisible();
+  const knopf = kopf.getByRole("button", { name: "Datei importieren", exact: true });
+  if (await knopf.isVisible()) await knopf.click();
+  else {
+    await kopf.getByRole("button", { name: `Aktionen für ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Datei importieren", exact: true }).click();
+  }
   const dialog = page.getByRole("dialog", { name: `Datei importieren: ${name}` });
   await expect(dialog).toContainText("Settlement Report (Flatfile V2)");
   await dialog
@@ -289,8 +297,7 @@ test("Abruf über die Karte auf der Bankseite; an einer anderen Karte steht der 
   await gehe(page, "/bank");
   tor = new Promise<void>((resolve) => (freigeben = resolve));
   try {
-    await page.getByRole("button", { name: "Aktionen für Amazon.de" }).click();
-    await page.getByRole("menuitem", { name: "Amazon Datenabruf" }).click();
+    await page.locator(".page-head").getByRole("button", { name: "Amazon Datenabruf" }).click();
     await expect(abrufbereich().getByText(/Report 1 von 1/)).toBeVisible();
     // Am Start an der Karte fehlt der Abschnitt: Abbrechen steht neben der Statuszeile oben auf der Seite
     await expect(abrufbereich().getByRole("button", { name: "Abbrechen" })).toBeVisible();
@@ -300,6 +307,8 @@ test("Abruf über die Karte auf der Bankseite; an einer anderen Karte steht der 
     freigeben?.();
   }
   // Ein Anbieter ohne Amazon-Bezug bekommt den Punkt nicht
+  await page.getByRole("navigation", { name: "Konten" }).getByRole("link").filter({ hasText: "PayPal Test" }).click();
+  await expect(page.locator(".page-head").getByRole("button", { name: "Amazon Datenabruf" })).toHaveCount(0);
   await page.getByRole("button", { name: "Aktionen für PayPal Test" }).click();
   await expect(page.getByRole("menuitem", { name: /Amazon Datenabruf/ })).toHaveCount(0);
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 12 }]);

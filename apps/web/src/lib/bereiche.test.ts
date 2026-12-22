@@ -8,6 +8,7 @@ import {
   BEREICH_SCHRITTE,
   BEREICHE,
   bereichGefragt,
+  FUNKTIONEN,
   MENUEPUNKT_WIRKUNG,
   NUR_IN_EINSTELLUNGEN,
   nurGefragteAntworten,
@@ -56,6 +57,25 @@ describe("ausblendungNachAntworten", () => {
   });
 });
 
+describe("ELSTER-Hinweise (#3248)", () => {
+  it("„Meldungen gibt die Steuerberatung ab“ blendet die Funktion elsterhinweise aus, „selbst“ zeigt sie wieder", () => {
+    expect(ausblendungNachAntworten(["/kasse"], { elsterhinweise: false })).toEqual(["/kasse", "elsterhinweise"]);
+    expect(ausblendungNachAntworten(["/kasse", "elsterhinweise"], { elsterhinweise: true })).toEqual(["/kasse"]);
+    expect(ausblendungLesen(["elsterhinweise"])).toEqual(["elsterhinweise"]);
+  });
+
+  it("fragt im Schritt der Bereiche nicht ein zweites Mal, die Frage steht bei der Steuerberatung", () => {
+    const gruppen = BEREICH_SCHRITTE.flatMap((schritt) => schritt.gruppen);
+    expect(BEREICHE.filter((b) => b.gruppe === null || !gruppen.includes(b.gruppe)).map((b) => b.id)).toEqual(["elsterhinweise"]);
+  });
+});
+
+describe("Texte der Bereiche", () => {
+  it("nennen keine Issuenummer, sie stehen unter Einstellungen › Bereiche und in der Einrichtung", () => {
+    for (const text of [...FUNKTIONEN, ...BEREICHE].flatMap((b) => [b.wirkung, "label" in b ? b.label : b.frage])) expect(text).not.toMatch(/#\d/);
+  });
+});
+
 describe("Fragen der Einrichtung und Einstellungen › Bereiche", () => {
   const gefragt: string[] = BEREICHE.flatMap((b) => [...b.ausblenden]);
 
@@ -81,7 +101,7 @@ describe("Fragen der Einrichtung und Einstellungen › Bereiche", () => {
   });
 
   it("verwirft Antworten auf Fragen, die gerade nicht gestellt sind", () => {
-    expect(nurGefragteAntworten({ pauschalen: false, kasse: false }, "gmbh")).toEqual({ kasse: false });
+    expect(nurGefragteAntworten({ pauschalen: false, kasse: false, elsterhinweise: false }, "gmbh")).toEqual({ kasse: false, elsterhinweise: false });
     expect(nurGefragteAntworten({ pauschalen: false, kasse: false }, "ek")).toEqual({ pauschalen: false, kasse: false });
   });
 

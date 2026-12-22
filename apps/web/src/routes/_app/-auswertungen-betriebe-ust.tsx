@@ -7,7 +7,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
 import { JahrAuswahl, ZeitraumAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { formatDate } from "../../lib/format.ts";
-import { IM_KALENDERJAHR, naheJahre, zeitraumSchritt } from "../../lib/jahre.ts";
+import { IM_KALENDERJAHR, KALENDERJAHR, naheJahre, zeitraumSchritt } from "../../lib/jahre.ts";
 import type { getBetriebeUmsatzsteuer } from "../../server/functions/reports.ts";
 import { BetriebeSchalter } from "./-auswertungen-betriebe.tsx";
 import { belegteZeilen } from "./-auswertungen-betriebe-ust-zeilen.ts";
@@ -16,16 +16,11 @@ type Bericht = NonNullable<Awaited<ReturnType<typeof getBetriebeUmsatzsteuer>>>;
 type Gruppe = Bericht["gruppen"][number];
 
 const QUARTALE = [1, 2, 3, 4].map((q) => ({ value: String(40 + q), label: `${q}. Quartal` }));
-const ZEITRAEUME = [...MONTHS.map((name, i) => ({ value: String(i + 1), label: name })), ...QUARTALE];
+const ZEITRAEUME = [...MONTHS.map((name, i) => ({ value: String(i + 1), label: name })), ...QUARTALE, { value: String(KALENDERJAHR), label: "Jahr" }];
 
-/**
- * Umsatzsteuer je Betrieb (#484, Stufe 2a): Umsatzsteuer, Vorsteuer und Zahllast je Betrieb und je Gruppe ohne Betrieb, darunter
- * Kz 83 der Voranmeldung. Die Kennzahlen einer Gruppe stehen in einem Dialog (DESIGN.md: Details zu einer Zeile klappen die
- * Tabelle nicht auf). Am Handy stehen die Tabellen als Karten untereinander (`stack-table`).
- */
-export function BetriebeUstAnsicht({ data, jahr }: { data: Bericht; jahr: number }) {
+/** Kopf der Ansichten der Umsatzsteuer je Betrieb: Zeitraum (Monat, Quartal oder Jahr), Jahr und Schalter zum Bericht */
+export function UstKopf({ jahr, zeitraum }: { jahr: number; zeitraum: number }) {
   const navigate = useNavigate();
-  const zeitraum = data.period.month;
   const such = (z: { jahr: number; code: number }) => ({
     jahr: z.jahr,
     betriebe: "ja" as const,
@@ -34,37 +29,48 @@ export function BetriebeUstAnsicht({ data, jahr }: { data: Bericht; jahr: number
   });
   const zurueck = zeitraumSchritt({ jahr, code: zeitraum }, -1, IM_KALENDERJAHR);
   const vor = zeitraumSchritt({ jahr, code: zeitraum }, 1, IM_KALENDERJAHR);
+  return (
+    <header className="page-head">
+      <div>
+        <Link to="/auswertungen" search={{ jahr }}>
+          Auswertungen
+        </Link>
+        <h1>Betriebe</h1>
+      </div>
+      <div className="actions">
+        <Zeitraumwahl
+          label="Zeitraum wählen"
+          zurueck={zurueck ? { label: zurueck.label, link: { to: "/auswertungen", search: such(zurueck.ziel) } } : null}
+          vor={vor ? { label: vor.label, link: { to: "/auswertungen", search: such(vor.ziel) } } : null}
+        >
+          <ZeitraumAuswahl
+            label="Zeitraum"
+            wert={String(zeitraum)}
+            optionen={ZEITRAEUME}
+            onWahl={(neu) => void navigate({ to: "/auswertungen", search: such({ jahr, code: Number(neu) }) })}
+          />
+          <JahrAuswahl
+            jahr={jahr}
+            jahre={naheJahre(jahr)}
+            onWahl={(neu) => void navigate({ to: "/auswertungen", search: such({ jahr: neu, code: zeitraum }) })}
+          />
+        </Zeitraumwahl>
+        <BetriebeSchalter ansicht="umsatzsteuer" jahr={jahr} zeitraum={zeitraum} />
+      </div>
+    </header>
+  );
+}
+
+/**
+ * Umsatzsteuer je Betrieb (#484, Stufe 2a): Umsatzsteuer, Vorsteuer und Zahllast je Betrieb und je Gruppe ohne Betrieb, darunter
+ * Kz 83 der Voranmeldung. Die Kennzahlen einer Gruppe stehen in einem Dialog (DESIGN.md: Details zu einer Zeile klappen die
+ * Tabelle nicht auf). Am Handy stehen die Tabellen als Karten untereinander (`stack-table`).
+ */
+export function BetriebeUstAnsicht({ data, jahr }: { data: Bericht; jahr: number }) {
   const { gesendet } = data.kz83;
   return (
     <>
-      <header className="page-head">
-        <div>
-          <Link to="/auswertungen" search={{ jahr }}>
-            Auswertungen
-          </Link>
-          <h1>Betriebe</h1>
-        </div>
-        <div className="actions">
-          <Zeitraumwahl
-            label="Zeitraum wählen"
-            zurueck={zurueck ? { label: zurueck.label, link: { to: "/auswertungen", search: such(zurueck.ziel) } } : null}
-            vor={vor ? { label: vor.label, link: { to: "/auswertungen", search: such(vor.ziel) } } : null}
-          >
-            <ZeitraumAuswahl
-              label="Zeitraum"
-              wert={String(zeitraum)}
-              optionen={ZEITRAEUME}
-              onWahl={(neu) => void navigate({ to: "/auswertungen", search: such({ jahr, code: Number(neu) }) })}
-            />
-            <JahrAuswahl
-              jahr={jahr}
-              jahre={naheJahre(jahr)}
-              onWahl={(neu) => void navigate({ to: "/auswertungen", search: such({ jahr: neu, code: zeitraum }) })}
-            />
-          </Zeitraumwahl>
-          <BetriebeSchalter ansicht="umsatzsteuer" jahr={jahr} zeitraum={zeitraum} />
-        </div>
-      </header>
+      <UstKopf jahr={jahr} zeitraum={data.period.month} />
       {gesendet && (
         <div className="banner" role="status">
           <Icon name="alert" />

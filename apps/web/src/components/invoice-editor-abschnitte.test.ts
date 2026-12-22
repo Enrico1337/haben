@@ -74,7 +74,20 @@ describe("Überschriften der eigenen Abschnitte", () => {
 describe("Fehlerfeld → Abschnitt", () => {
   it("ordnet die Felder der Prüfung im Browser und die Pfade der Prüfung am Server dem Abschnitt zu", () => {
     const erwartet = {
-      zahlung: ["term", "paymentTermDays", "paymentMethod", "paidVia", "paidOn", "mandateId", "bankverbindungId", "skonto"],
+      zahlung: [
+        "term",
+        "paymentTermDays",
+        "paymentMethod",
+        "paidVia",
+        "paidOn",
+        "mandateId",
+        "bankverbindungId",
+        "skonto",
+        "factoring",
+        "factoringName",
+        "factoringIban",
+        "factoringNotice",
+      ],
       steuer: ["tax", "taxTreatment", "exemption", "exemptionReason", "currency", "exchangeRate", "exchangeRateDate", "propertyRetention"],
       bezug: [
         "buyerOrderReference",

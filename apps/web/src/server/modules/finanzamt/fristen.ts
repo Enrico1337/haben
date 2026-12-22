@@ -2,6 +2,7 @@ import { faltZeile, fristUeberfaellig, periodKey, textWert, type Bundesland, typ
 import { and, eq, inArray } from "drizzle-orm";
 import { kleinunternehmerHistory, loadCompany } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
+import { gbrGewstPflicht } from "../jahreserklaerung/index.ts";
 import { openAppealDeadlines } from "./postfach.ts";
 import { loadActiveCertificate } from "../elster/index.ts";
 import { zugangsFristen } from "./fristen-zugaenge.ts";
@@ -72,7 +73,7 @@ export async function listFristen(today: string): Promise<Frist[]> {
     ...ustvaFristen(c, sentReturns, frequencies, dauerfrist),
     ...sondervorauszahlungFristen(c, frequencies, dauerfrist),
     ...(await zmFristen(c)),
-    ...erklaerungFristen(c, [...sentAnnual, ...ebilanzVermerkt.map(({ year }) => ({ form: "ebilanz", year }))]),
+    ...(await jahresfristen(c, [...sentAnnual, ...ebilanzVermerkt.map(({ year }) => ({ form: "ebilanz", year }))])),
     ...vorauszahlungFristen(c),
     ...(await kapestFristen(c)),
     ...(await lohnFristen(c)),
@@ -166,4 +167,21 @@ export function fristenToIcs(fristen: Frist[], baseUrl: string, now = new Date()
   }
   lines.push("END:VCALENDAR");
   return `${lines.map(faltZeile).join("\r\n")}\r\n`;
+}
+
+/** Ohne bestätigte Angaben an die Prüfung erinnern. Schon vermerkte Abgaben bleiben in jedem Fall erledigt. */
+async function jahresfristen(c: Kontext, gesendet: { form: string; year: number }[]) {
+  const fristen = erklaerungFristen(c, gesendet);
+  if (c.company.rechtsform !== "gbr" || c.company.einkunftsart !== "gewerbe") return fristen;
+  const ergebnis: Frist[] = [];
+  for (const frist of fristen) {
+    if (!frist.id.startsWith("gewst-") || frist.status === "erledigt") {
+      ergebnis.push(frist);
+      continue;
+    }
+    const pflicht = await gbrGewstPflicht(Number(frist.id.slice("gewst-".length)));
+    if (pflicht === null) ergebnis.push({ ...frist, titel: `${frist.titel} prüfen`, detail: "Angaben zur Gewerbesteuer noch nicht gespeichert" });
+    if (pflicht) ergebnis.push(frist);
+  }
+  return ergebnis;
 }

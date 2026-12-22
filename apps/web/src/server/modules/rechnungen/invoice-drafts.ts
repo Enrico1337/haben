@@ -30,6 +30,7 @@ import { bankverbindungFuerEntwurf } from "./beleg-bankverbindung.ts";
 import { draftRate, MAX_EURO_CENTS } from "./draft-rate.ts";
 import { assertDraftVersion, draftVersion } from "./draft-version.ts";
 import { effectivePriceMode, type DraftInput, type LineInput } from "./draft-schema.ts";
+import { factoringPaymentProblem, factoringSchema } from "./factoring.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { replacementQuote } from "./invoice-replacement.ts";
 import { correctionBasis, correctionTaxes, euroTaxes, storeInvoiceTaxes, type CorrectionBasis } from "./invoice-taxes.ts";
@@ -144,6 +145,12 @@ function draftValues(
     throw new InvoiceError("Der umgerechnete Betrag ist zu groß. Stimmt der Kurs (1 EUR = … Fremdwährung)?");
   }
   const totals = totalsFromTaxes(taxes);
+  const payment = paymentColumns(input, kind);
+  const factoring = input.factoring ? factoringSchema.safeParse(input.factoring) : null;
+  if (factoring) {
+    if (kind !== "rechnung" || payment.paymentMethod !== "ueberweisung") throw new InvoiceError(factoringPaymentProblem);
+    if (!factoring.success) throw new InvoiceError(factoring.error.issues[0]?.message ?? "Abweichender Zahlungsempfänger ist ungültig.");
+  }
   const values = {
     contactId: input.contactId,
     defaultKost1Id: input.defaultKost1Id ?? null,
@@ -172,7 +179,8 @@ function draftValues(
     advanceType: input.variant === "abschlag" ? (input.advanceType ?? "anzahlung") : null,
     quoteId: input.quoteId ?? null,
     ...discountColumns(input.discount),
-    ...paymentColumns(input, kind),
+    ...payment,
+    factoring: factoring?.data ?? null,
     ...rate,
     net: totals.net,
     tax: totals.tax,
@@ -296,6 +304,7 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
       // REST kann keine Kostenvorgaben setzen. Dort zählt der unter Sperre gelesene Entwurf.
       defaultKost1Id: apiAenderung || proposed.defaultKost1Id === undefined ? draft.defaultKost1Id : proposed.defaultKost1Id,
       defaultKost2Id: apiAenderung || proposed.defaultKost2Id === undefined ? draft.defaultKost2Id : proposed.defaultKost2Id,
+      factoring: apiAenderung || proposed.factoring === undefined ? draft.factoring : proposed.factoring,
       lines: positionen?.filter((line) => !line.deductionOf).map(lineInputOf) ?? proposed.lines,
     };
     // Nur ein neuer Kunde wird geprüft: ein Kontakt, der inzwischen kein Kunde mehr ist, bleibt an der Rechnung

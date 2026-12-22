@@ -108,10 +108,14 @@ export async function startFastbillImport(actor: string, options: { wait?: boole
     signal: controller.signal,
     onRateLimitWait: (ms) => {
       progress.waitingUntil = new Date(Date.now() + ms).toISOString();
-      void db.update(schema.lexofficeImports).set({ progress, updatedAt: new Date() }).where(eq(schema.lexofficeImports.id, id));
+      return save(true);
     },
   });
-  const job = runImport(actor, id, client, progress, controller.signal)
+  const save = progressSaver(db, id, progress, () => {
+    progress.fastbillCalls = client.recentCalls();
+    if (progress.waitingUntil && Date.parse(progress.waitingUntil) <= Date.now()) progress.waitingUntil = null;
+  });
+  const job = runImport(actor, id, client, progress, save, controller.signal)
     .then(() => finish(id, withCalls(progress, client), "fertig", null))
     .catch((error: unknown) =>
       finish(
@@ -156,12 +160,7 @@ function stopsRun(error: unknown, signal: AbortSignal): boolean {
   return signal.aborted || (error instanceof Error && error.name === "AbortError");
 }
 
-async function runImport(actor: string, importId: string, client: FastbillClient, progress: LexofficeImportProgress, signal: AbortSignal) {
-  const save = progressSaver(db, importId, progress, () => {
-    progress.fastbillCalls = client.recentCalls();
-    if (progress.waitingUntil && Date.parse(progress.waitingUntil) <= Date.now()) progress.waitingUntil = null;
-  });
-
+async function runImport(actor: string, importId: string, client: FastbillClient, progress: LexofficeImportProgress, save: Save, signal: AbortSignal) {
   await importFastbillCustomers(actor, client, progress, save);
   checkAborted(signal);
   progress.phase = "liste";

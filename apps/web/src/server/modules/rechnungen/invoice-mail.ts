@@ -27,6 +27,7 @@ import { invoiceTitle, withCurrentBuyer } from "./invoice-document.ts";
 import { escapeHtml, loadMailSettings, MailError, send } from "../mail/index.ts";
 import { fillTemplate, kundenNamen } from "./beleg-platzhalter.ts";
 import { mailChoices } from "./mail-vorlagen.ts";
+import { replacedByNumber } from "./quote-revision.ts";
 import { ansprechpartnerEmailOf, empfaengerMitQuelle } from "./mail-empfaenger.ts";
 import { generatedPdf, generatedPdfAttachment } from "../../erzeugtes-pdf.ts";
 
@@ -305,6 +306,9 @@ async function loadQuote(id: string) {
   const [quote] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id));
   if (!quote) throw new MailError("Angebot nicht gefunden.");
   if (quote.status !== "final" || !quote.number || !(quote.pdf || quote.pdfSha256)) throw new MailError("Nur festgeschriebene Angebote lassen sich versenden.");
+  // Nur die jüngste Fassung geht hinaus, sonst bekäme der Kunde einen veralteten Preis (#1570)
+  const nachfolger = await replacedByNumber(id);
+  if (nachfolger) throw new MailError(`Das Angebot ist ersetzt durch ${nachfolger}; sende die jüngste Revision.`);
   return quote;
 }
 

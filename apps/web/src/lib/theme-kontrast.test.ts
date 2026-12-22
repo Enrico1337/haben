@@ -97,7 +97,8 @@ const FLAECHEN = ["--ground", "--surface"];
 const PAARE: [string, string[]][] = [
   ["--ink", [...FLAECHEN, "--accent-soft", "--accent-tint"]],
   ["--ink-2", FLAECHEN],
-  ["--muted", FLAECHEN],
+  // --accent-soft: Nebentexte der gewählten Kontokachel
+  ["--muted", [...FLAECHEN, "--accent-soft"]],
   ["--link", FLAECHEN],
   ["--accent-ink", [...FLAECHEN, "--accent-soft", "--accent-tint"]],
   ["--accent-fg", ["--accent", "--accent-hover"]],

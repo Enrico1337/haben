@@ -84,6 +84,9 @@ export async function enqueue(actor: string, ids: readonly string[], options: { 
   if (unique.length === 0) return 0;
   const skip: ("laeuft" | "wartet")[] = options.first ? ["laeuft"] : ["laeuft", "wartet"];
   return withActor(actor, async (tx) => {
+    // Alle Belege sperren, bevor der erste geändert wird und die Audit-Kette hält: Buchen und Übernehmen nehmen auch erst den
+    // Beleg, dann die Kette; andersherum warteten beide aufeinander (#3543)
+    await tx.select({ id: schema.documents.id }).from(schema.documents).where(inArray(schema.documents.id, unique)).orderBy(schema.documents.id).for("update");
     let count = 0;
     for (const id of unique) {
       // Je Beleg ein eigener Platz aus der Sequenz, in der Reihenfolge von `ids`

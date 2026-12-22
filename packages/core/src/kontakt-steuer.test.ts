@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { behandlungPasstZurFirma, kontaktSteuerVorgabe, KLEINUNTERNEHMER_BEHANDLUNGEN } from "./kontakt-steuer.ts";
+import { behandlungPasstZurFirma, KEINE_KONTAKT_VORGABE, kontaktSteuerVorgabe, KLEINUNTERNEHMER_BEHANDLUNGEN } from "./kontakt-steuer.ts";
 import { TAX_TREATMENT_KEYS } from "./treatment.ts";
 
 describe("kontaktSteuerVorgabe (#2512)", () => {
@@ -31,6 +31,13 @@ describe("kontaktSteuerVorgabe (#2512)", () => {
     expect(kontaktSteuerVorgabe({ taxTreatment: "bauleistung_13b", taxExemption: null }, true)).toBeNull();
     expect(kontaktSteuerVorgabe({ taxTreatment: "regulaer", taxExemption: null }, true)).toBeNull();
     expect(kontaktSteuerVorgabe({ taxTreatment: "drittland", taxExemption: null }, true)).toEqual({ taxTreatment: "drittland", exemption: null });
+  });
+
+  it("Schadensersatz gilt nicht als Vorgabe, auch wenn er schon gespeichert ist", () => {
+    // Ein einzelner Vorgang ohne Leistungsaustausch, keine Vorgabe je Kunde; im Beleg bleibt er wählbar
+    expect(KEINE_KONTAKT_VORGABE).toEqual(["nicht_steuerbar"]);
+    for (const kleinunternehmer of [false, true])
+      expect(kontaktSteuerVorgabe({ taxTreatment: "nicht_steuerbar", taxExemption: null }, kleinunternehmer)).toBeNull();
   });
 
   it("nach dem Wechsel zur Regelbesteuerung gilt eine Vorgabe § 19 nicht mehr", () => {

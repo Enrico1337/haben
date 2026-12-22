@@ -132,7 +132,18 @@ describe("kontenkarten", () => {
     const status = Object.fromEntries(ergebnis.karten.map((k) => [k.id, k.status?.text ?? null]));
     expect(status).toEqual({ giro: "Konflikt", steuer: null, neu: null, paypal: "Fehlgeschlagen" });
     expect(ergebnis.karten.find((k) => k.id === "steuer")?.quelle).toBe("FinTS · heute 06:00");
-    expect(ergebnis.alle).toEqual({ konten: 4, offen: 14, mitStatus: 2 });
+    expect(ergebnis.karten.find((k) => k.id === "steuer")?.aktualisiert).toBe("06:00");
+    expect(ergebnis.alle).toEqual({ konten: 4, saldo: null, offen: 14, mitStatus: 2 });
+  });
+
+  it("summiert die Salden nur, wenn jedes Konto einen ganzen hat", () => {
+    const mit = (id: string, saldo: number | null) =>
+      konto({ id, lastImport: { format: "camt053", createdAt: "2026-11-13T05:00:00Z", closingBalance: saldo } });
+    const summe = (...konten: KontoEingabe[]) => kontenkarten({ accounts: konten, zugaenge: [], konflikte: [], jetzt }).alle.saldo;
+    expect(summe(mit("a", 100_00), mit("b", -30_00))).toBe(70_00);
+    expect(summe(mit("a", 100_00), mit("b", null))).toBeNull();
+    const seit = konto({ id: "p", purpose: "zahlungsdienstleister", providerBalance: 5_00, providerBalanceSince: "2026-10-01" });
+    expect(summe(mit("a", 100_00), seit)).toBeNull();
   });
 
   it("von zwei Zugängen eines Kontos geht der fehlgeschlagene vor", () => {

@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
-import { BEREICHE, type BereichGruppe, type BereichId, bereichGefragt } from "../lib/bereiche.ts";
 import type { Rechtsform } from "@haben/core";
-import { type Antworten, rechtsformVon, SELBSTAENDIG, type Selbstaendig, type Stand } from "../lib/einrichtung.ts";
+import { BEREICHE, type BereichGruppe, type BereichId, bereichGefragt, MELDUNGEN_FRAGE, MELDUNGEN_HINWEIS, MELDUNGEN_OPTIONEN } from "../lib/bereiche.ts";
+import { type Antworten, mitBereich, rechtsformVon, SELBSTAENDIG, type Selbstaendig, type Stand } from "../lib/einrichtung.ts";
 import type { SettingsLocks } from "../server/modules/auswertungen/index.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
@@ -119,6 +119,53 @@ function UmsatzsteuerFragen({ antworten, setzen, stand, locks }: Pick<Unternehme
   );
 }
 
+/**
+ * Steuerberatung, ihr Kontenrahmen und wer die Meldungen abgibt (#3248). Ohne Steuerberatung („Nein“ oder „Weiß ich
+ * nicht“) fehlt die Frage nach den Meldungen; die Auswahl wird zurückgenommen, sonst blieben die ELSTER-Hinweise
+ * unsichtbar ausgeblendet
+ */
+function SteuerberatungFragen({ antworten, setzen, stand, locks, steuerberatung, setSteuerberatung }: UnternehmenProps) {
+  return (
+    <>
+      <Frage
+        frage="Arbeitest du mit einer Steuerberatung?"
+        hinweis="Dann zählt ihr Kontenrahmen. Den Buchungsstapel für DATEV gibt es unter Einstellungen › Export."
+        optionen={JA_NEIN}
+        wert={steuerberatung}
+        onChange={(wert) => {
+          setSteuerberatung(wert);
+          setzen("kontenrahmen", wert ? (antworten.kontenrahmen ?? stand.kontenrahmen) : null);
+          if (wert !== true) setzen("bereiche", mitBereich(antworten.bereiche, "elsterhinweise", true));
+        }}
+      />
+      {steuerberatung && (
+        <>
+          <Field label="Kontenrahmen der Steuerberatung" hint={locks.kontenrahmen ?? "Ohne Angabe SKR03."}>
+            {(control) => (
+              <select
+                {...control}
+                value={antworten.kontenrahmen ?? stand.kontenrahmen}
+                disabled={Boolean(locks.kontenrahmen)}
+                onChange={(e) => setzen("kontenrahmen", e.target.value === "SKR04" ? "SKR04" : "SKR03")}
+              >
+                <option value="SKR03">SKR03</option>
+                <option value="SKR04">SKR04</option>
+              </select>
+            )}
+          </Field>
+          <Frage
+            frage={MELDUNGEN_FRAGE}
+            hinweis={MELDUNGEN_HINWEIS}
+            optionen={MELDUNGEN_OPTIONEN}
+            wert={antworten.bereiche.elsterhinweise ?? null}
+            onChange={(wert) => setzen("bereiche", mitBereich(antworten.bereiche, "elsterhinweise", wert))}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
 /** Schritt 1: Art des Unternehmens und Umsatzsteuer; schreibt die vorhandenen Felder der Firmendaten */
 export function UnternehmenFragen({ antworten, setzen, stand, locks, steuerberatung, setSteuerberatung }: UnternehmenProps) {
   // Gesperrt: nur Antworten, die die Rechtsform ändern; Freiberufler und Gewerbe ändern nur die Einkunftsart
@@ -160,31 +207,14 @@ export function UnternehmenFragen({ antworten, setzen, stand, locks, steuerberat
         wert={antworten.ohneVorsteuerabzug}
         onChange={(wert) => setzen("ohneVorsteuerabzug", wert)}
       />
-      <Frage
-        frage="Arbeitest du mit einer Steuerberatung?"
-        hinweis="Dann zählt ihr Kontenrahmen. Den Buchungsstapel für DATEV gibt es unter Einstellungen › Export."
-        optionen={JA_NEIN}
-        wert={steuerberatung}
-        onChange={(wert) => {
-          setSteuerberatung(wert);
-          setzen("kontenrahmen", wert ? (antworten.kontenrahmen ?? stand.kontenrahmen) : null);
-        }}
+      <SteuerberatungFragen
+        antworten={antworten}
+        setzen={setzen}
+        stand={stand}
+        locks={locks}
+        steuerberatung={steuerberatung}
+        setSteuerberatung={setSteuerberatung}
       />
-      {steuerberatung && (
-        <Field label="Kontenrahmen der Steuerberatung" hint={locks.kontenrahmen ?? "Ohne Angabe SKR03."}>
-          {(control) => (
-            <select
-              {...control}
-              value={antworten.kontenrahmen ?? stand.kontenrahmen}
-              disabled={Boolean(locks.kontenrahmen)}
-              onChange={(e) => setzen("kontenrahmen", e.target.value === "SKR04" ? "SKR04" : "SKR03")}
-            >
-              <option value="SKR03">SKR03</option>
-              <option value="SKR04">SKR04</option>
-            </select>
-          )}
-        </Field>
-      )}
     </>
   );
 }

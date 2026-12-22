@@ -1,3 +1,5 @@
+import type { ElsterResult } from "@haben/elster";
+import { withActor } from "../../db/actor.ts";
 import { EUER_IAB_KORREKTUREN, type EuerFigures } from "@haben/elster";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
@@ -53,4 +55,34 @@ export async function loadAnnualProtocol(id: string) {
     ebilanz: "E-Bilanz",
   }[row.form];
   return { pdf: row.pdf, filename: `${name}-${row.year}-Protokoll.pdf` };
+}
+
+/** Körperschaft- und Gewerbesteuer verwenden denselben Übertragungsnachweis. */
+export function protokolliereErklaerung(
+  actor: string,
+  form: "kst" | "gewst",
+  year: number,
+  kind: "validate" | "test" | "send",
+  result: ElsterResult,
+  xml: string,
+  figures: Record<string, unknown>,
+  correctsId: string | null = null,
+) {
+  return withActor(actor, (tx) =>
+    tx.insert(schema.annualSubmissions).values({
+      form,
+      year,
+      kind,
+      ok: result.ok,
+      code: result.code,
+      message: result.message,
+      transferTicket: result.transferTicket ?? null,
+      figures,
+      correctsId,
+      requestXml: xml,
+      responseXml: result.responseXml,
+      serverResponseXml: result.serverResponseXml,
+      protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
+    }),
+  );
 }

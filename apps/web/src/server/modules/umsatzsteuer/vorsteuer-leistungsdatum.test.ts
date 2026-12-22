@@ -57,6 +57,8 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Nebenbücher (
     bis?: string | null;
     privateShare?: number;
     payment?: "bank" | "kasse" | "privat";
+    /** „Bezahlt am“ bei privat bezahlt (#3625) */
+    paidAt?: string;
     erstattetBezahltes?: boolean;
   }) {
     lauf++;
@@ -75,6 +77,7 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Nebenbücher (
         serviceTo: input.bis ?? null,
         category: "edv",
         payment: input.payment ?? "bank",
+        paidAt: input.paidAt ?? null,
         note: "",
         privateShare: input.privateShare ?? 0,
         amounts: input.amounts,
@@ -125,6 +128,39 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Nebenbücher (
     expect((await monat(11)).kz66).toBe(616);
     expect((await monat(11)).zeilen).toEqual([{ date: "2026-11-25", tax: 616, base: 3_240 }]);
     expect((await monat(12)).kz66).toBe(0);
+    expect((await monat(1, 2027)).kz66).toBe(0);
+  });
+
+  it("privat bezahlt mit „Bezahlt am“ vor der Ausführung: Vorsteuer im Monat der Zahlung, nicht im Belegmonat (#3625)", async () => {
+    await firma();
+    const id = await beleg({
+      datum: "2026-11-20",
+      von: "2026-12-01",
+      bis: "2026-12-31",
+      payment: "privat",
+      paidAt: "2026-12-05",
+      amounts: [{ taxRate: 1900, net: 3_240, tax: 616 }],
+    });
+    expect(id).toBeTruthy();
+    expect((await monat(11)).kz66).toBe(0);
+    expect((await monat(12)).kz66).toBe(616);
+    expect((await monat(12)).zeilen).toEqual([{ date: "2026-12-05", tax: 616, base: 3_240 }]);
+  });
+
+  it("privat bezahlt mit „Bezahlt am“ vor Beginn der Leistung: Vorsteuer im Monat der Zahlung, nicht im Monat der Ausführung (#3625)", async () => {
+    await firma();
+    const id = await beleg({
+      datum: "2026-11-20",
+      von: "2027-01-01",
+      bis: "2027-01-31",
+      payment: "privat",
+      paidAt: "2026-12-05",
+      amounts: [{ taxRate: 1900, net: 3_240, tax: 616 }],
+    });
+    expect(id).toBeTruthy();
+    expect((await monat(11)).kz66).toBe(0);
+    expect((await monat(12)).kz66).toBe(616);
+    expect((await monat(12)).zeilen).toEqual([{ date: "2026-12-05", tax: 616, base: 3_240 }]);
     expect((await monat(1, 2027)).kz66).toBe(0);
   });
 

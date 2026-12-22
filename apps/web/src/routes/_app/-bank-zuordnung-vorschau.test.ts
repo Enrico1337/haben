@@ -20,7 +20,7 @@ vi.mock("../../components/Belegansicht.tsx", async (original) => {
   };
 });
 import type { Allocation } from "./-bank-daten.ts";
-import { ZuordnungVorschau } from "./-bank-zuordnung-vorschau.tsx";
+import { vorschauZiel, ZuordnungVorschau } from "./-bank-zuordnung-vorschau.tsx";
 
 const zuordnung = (z: Partial<Allocation>) =>
   ({
@@ -38,7 +38,7 @@ const zuordnung = (z: Partial<Allocation>) =>
   }) as Allocation;
 
 const vorschau = (a: Allocation, titel: string) =>
-  renderToStaticMarkup(createElement(ZuordnungVorschau, { offen: { a, titel, knopf: {} as HTMLButtonElement }, onClose: () => {} }));
+  renderToStaticMarkup(createElement(ZuordnungVorschau, { offen: { ziel: vorschauZiel(a)!, titel, knopf: {} as HTMLButtonElement }, onClose: () => {} }));
 
 describe("Vorschau unter „Zugeordnet“ zeigt das richtige Ziel (#2187, Review)", () => {
   it("Rechnung: das gespeicherte PDF der Rechnung, nicht ein Beleg", () => {

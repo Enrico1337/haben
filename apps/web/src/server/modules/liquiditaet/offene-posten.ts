@@ -1,14 +1,16 @@
-import { addDays, naechsterWerktag, postenAus, roundHalfAwayFromZero, type LiquiditaetsPosten } from "@haben/core";
+import { addDays, gespeicherterAnteil, naechsterWerktag, postenAus, roundHalfAwayFromZero, skontoTermin, type LiquiditaetsPosten } from "@haben/core";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { openPositions, type OpenPosition } from "../auswertungen/index.ts";
+import { transferCandidates } from "../bank/index.ts";
 import type { Kontext } from "./kontext.ts";
 import { erwartung, ladeZahlungsverhalten } from "./zahlungsverhalten.ts";
 
 /*
  * Offene Posten wie unter Auswertungen › Offene Posten (`openPositions`): Forderungen aus festgeschriebenen Rechnungen
- * (erwartet zur Fälligkeit), Verbindlichkeiten aus gebuchten Belegen mit Zahlung „Bank“ (fest) und Zahllast bzw.
- * Erstattung abgegebener Voranmeldungen (Zahllast fest, Erstattung erwartet: wann sie kommt, entscheidet das Finanzamt).
+ * (erwartet zur Fälligkeit), Verbindlichkeiten aus gebuchten Belegen mit Zahlung „Bank“ (fest; mit dem Schalter `skonto`
+ * zum Skonto-Termin, #2538) und Zahllast bzw. Erstattung abgegebener Voranmeldungen (Zahllast fest, Erstattung erwartet:
+ * wann sie kommt, entscheidet das Finanzamt).
  */
 
 const text = (p: OpenPosition) => [p.number, p.party].filter(Boolean).join(" · ");
@@ -71,13 +73,85 @@ async function forderungen(k: Kontext, receivables: OpenPosition[], ueberfaellig
   });
 }
 
-/** Offene Posten als Posten der Vorschau; Überfälliges außer Forderungen rückt der Kern auf heute */
-export async function offenePostenPosten(k: Kontext, { ueberfaellige }: { ueberfaellige: boolean }): Promise<LiquiditaetsPosten[]> {
-  const { receivables, advanceRequests, advanceRefunds, payables, vat } = await openPositions(k.heute);
-  const verbindlichkeiten = payables.flatMap((p) =>
-    // Als Verbindlichkeit positiv: geht ab
-    postenAus(-p.open, { datum: p.dueDate, text: text(p), quelle: { art: "beleg", id: p.id }, sicherheit: "fest" }),
+/**
+ * Skonto-Termin je Beleg, dessen E-Rechnung Skonto anbietet (BT-20) und auf den Haben es ausbuchen darf: die Stufen und
+ * die Regel kommen aus der Überweisungsliste (`transferCandidates`), Steuer und Vorsteuerabzug aus dem Beleg
+ */
+async function skontoJeBeleg(k: Kontext, ids: string[]) {
+  if (ids.length === 0) return new Map<string, NonNullable<ReturnType<typeof skontoTermin>>>();
+  const kandidaten = (await transferCandidates(ids)).filter((c) => c.skontoTerms.length > 0 && c.documentDate);
+  const belege =
+    kandidaten.length === 0
+      ? []
+      : await db
+          .select({
+            id: schema.documents.id,
+            tax: schema.documents.tax,
+            gross: schema.documents.gross,
+            vorsteuerAbzug: schema.documents.vorsteuerAbzug,
+            vorsteuerAnteil: schema.documents.vorsteuerAnteil,
+          })
+          .from(schema.documents)
+          .where(
+            inArray(
+              schema.documents.id,
+              kandidaten.map((c) => c.documentId),
+            ),
+          );
+  const jeBeleg = new Map(belege.map((b) => [b.id, b]));
+  return new Map(
+    kandidaten.flatMap((c) => {
+      const beleg = jeBeleg.get(c.documentId);
+      if (!beleg) return [];
+      const termin = skontoTermin(
+        {
+          terms: c.skontoTerms,
+          belegdatum: c.documentDate!,
+          offen: c.open,
+          tax: beleg.tax,
+          gross: beleg.gross,
+          // Kleinunternehmer ziehen keine Vorsteuer ab, also nimmt das Skonto auch keine zurück
+          vorsteuerAnteil: k.kleinunternehmer(k.heute) ? 0 : gespeicherterAnteil(beleg),
+        },
+        k.heute,
+      );
+      return termin ? [[c.documentId, termin] as const] : [];
+    }),
   );
+}
+
+/** Verbindlichkeiten zur Fälligkeit, mit `skonto` zum letzten Tag der höchsten noch laufenden Skontostufe, um das Skonto gekürzt */
+async function verbindlichkeiten(k: Kontext, payables: OpenPosition[], skonto: boolean): Promise<LiquiditaetsPosten[]> {
+  const termine = skonto
+    ? await skontoJeBeleg(
+        k,
+        payables.map((p) => p.id),
+      )
+    : new Map();
+  return payables.flatMap((p) => {
+    const termin = termine.get(p.id);
+    const basis = { text: text(p), quelle: { art: "beleg" as const, id: p.id }, sicherheit: "fest" as const };
+    // Als Verbindlichkeit positiv: geht ab
+    if (!termin || p.open <= 0) return postenAus(-p.open, { ...basis, datum: p.dueDate });
+    return postenAus(-(p.open - termin.abzug), {
+      ...basis,
+      datum: termin.datum,
+      skonto: { faellig: p.dueDate, prozent: termin.prozent, abzug: termin.abzug },
+      // Das Skonto mindert die Vorsteuer: Die Zahllast steigt (§ 17 Abs. 1 Satz 2 UStG)
+      ...(termin.vorsteuer !== 0 ? { steuer: { betrag: termin.vorsteuer, datum: termin.datum } } : {}),
+    });
+  });
+}
+
+/**
+ * Offene Posten als Posten der Vorschau; Überfälliges außer Forderungen rückt der Kern auf heute. `skonto`: Verbindlichkeiten
+ * zum Skonto-Termin statt zur Fälligkeit (Schalter der Seite, ab Werk aus).
+ */
+export async function offenePostenPosten(
+  k: Kontext,
+  { ueberfaellige, skonto = false }: { ueberfaellige: boolean; skonto?: boolean },
+): Promise<LiquiditaetsPosten[]> {
+  const { receivables, advanceRequests, advanceRefunds, payables, vat } = await openPositions(k.heute);
   const voranmeldungen = vat.flatMap((v) =>
     // Zahllast positiv, Erstattung negativ
     postenAus(-v.open, {
@@ -90,5 +164,5 @@ export async function offenePostenPosten(k: Kontext, { ueberfaellige }: { ueberf
   // Im neuen Anzahlungsverfahren der GmbH stehen Rechnungen vor der Leistung als Anforderung und Erstattungen von
   // Anzahlungen getrennt (`advanceOpenPositions`); gezahlt wird beides wie eine Forderung
   const forderungsListe = [...receivables, ...advanceRequests, ...advanceRefunds];
-  return [...(await forderungen(k, forderungsListe, ueberfaellige)), ...verbindlichkeiten, ...voranmeldungen];
+  return [...(await forderungen(k, forderungsListe, ueberfaellige)), ...(await verbindlichkeiten(k, payables, skonto)), ...voranmeldungen];
 }

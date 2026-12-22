@@ -35,6 +35,7 @@ export function zahlungKurz(werte: {
   tage: number | string;
   faellig: string | null;
   skonto: boolean;
+  factoring?: boolean;
 }): string {
   if (!werte.rechnung) return "";
   if (werte.zahlungsart === "bereits_bezahlt") return ZAHLUNGSART.bereits_bezahlt;
@@ -45,6 +46,7 @@ export function zahlungKurz(werte: {
     tage !== null && (tage === 1 ? "1 Tag" : `${tage} Tage`),
     werte.faellig && `fällig ${formatDate(werte.faellig)}`,
     werte.skonto && "Skonto",
+    werte.factoring && "abweichender Zahlungsempfänger",
   ]);
 }
 
@@ -92,7 +94,7 @@ export const anhaengeKurz = (dateien: number): string => zaehle(dateien, "Datei"
  * `deliveryAddress`, im Browser `delivery…` je Feld.
  */
 const FELDER = {
-  zahlung: /^(term|paymentTermDays|paymentMethod|paidVia|paidOn|mandateId|bankverbindungId|skonto\w*)$/,
+  zahlung: /^(term|paymentTermDays|paymentMethod|paidVia|paidOn|mandateId|bankverbindungId|factoring\w*|skonto\w*)$/,
   steuer: /^(tax|taxTreatment|taxDetails|exemption\w*|currency|exchangeRate|exchangeRateDate|propertyRetention|arbeitskosten\w*)$/,
   bezug: /^(buyerOrderReference|sellerOrderReference|despatchAdviceReference|delivery\w*)$/,
   dokument: /^(variant|advanceType|format|attachmentsInEInvoice|language)$/,

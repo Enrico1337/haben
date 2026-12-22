@@ -35,6 +35,9 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Tags, Kontaktfelder und Verlauf (Pos
       "/ContactCustomField": () => customFieldFixture.ContactCustomField.objects,
       "/ContactCustomFieldSetting": () => customFieldFixture.ContactCustomFieldSetting.objects,
       "/Feed": () => feed,
+      "/DocumentFolder": () => [],
+      "/ContactTimeTracking": () => [],
+      "/TextTemplate": () => [],
     };
     sevdesk.setSevdeskClientFactory(
       (o) =>
@@ -64,12 +67,23 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Tags, Kontaktfelder und Verlauf (Pos
   const decode = (content: unknown) => new TextDecoder().decode(content as Uint8Array);
 
   it("endet still, wenn sevDesk die Endpunkte nicht kennt (404)", async () => {
-    for (const path of ["/Tag", "/TagRelation", "/ContactCustomField", "/ContactCustomFieldSetting", "/Feed"]) status[path] = 404;
+    // /Contact braucht schon der erste Schritt; sein Stand kommt leer ins Archiv
+    for (const path of [
+      "/Tag",
+      "/TagRelation",
+      "/ContactCustomField",
+      "/ContactCustomFieldSetting",
+      "/DocumentFolder",
+      "/ContactTimeTracking",
+      "/TextTemplate",
+      "/Feed",
+    ])
+      status[path] = 404;
     await sevdesk.startSevdeskImport("test-user", { wait: true });
     const latest = (await sevdesk.latestSevdeskImport())!;
     expect(latest.status).toBe("fertig");
     expect(latest.progress.failed).toEqual([]);
-    expect(await sql`select 1 from sevdesk_list_snapshots`).toHaveLength(0);
+    expect(await sql`select 1 from sevdesk_list_snapshots where endpoint <> 'Contact'`).toHaveLength(0);
     expect(await feedRows()).toEqual([]);
     for (const path of Object.keys(status)) delete status[path];
   });
@@ -80,7 +94,16 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Tags, Kontaktfelder und Verlauf (Pos
     const latest = (await sevdesk.latestSevdeskImport())!;
     expect(latest.status).toBe("fertig");
     expect(latest.progress.failed.map((f) => f.number)).toEqual(["Verlauf"]);
-    expect(latest.progress.sevdeskLists).toEqual({ Tag: 4, TagRelation: 5, ContactCustomField: 3, ContactCustomFieldSetting: 2 });
+    expect(latest.progress.sevdeskLists).toEqual({
+      Tag: 4,
+      TagRelation: 5,
+      ContactCustomField: 3,
+      ContactCustomFieldSetting: 2,
+      Contact: 0,
+      DocumentFolder: 0,
+      ContactTimeTracking: 0,
+      TextTemplate: 0,
+    });
     expect(await feedRows()).toEqual([]);
     delete status["/Feed"];
   });

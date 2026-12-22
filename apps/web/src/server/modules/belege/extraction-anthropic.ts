@@ -1,9 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { DocumentKind } from "../../storage.ts";
+import { ANTHROPIC_FORMAT } from "./extraction-anthropic-format.ts";
 import type { ExtractionConfig } from "./extraction-config.ts";
 import { estimateTokens, openGate, type RequestGate } from "./extraction-limits.ts";
-import { EXTRACTION_INSTRUCTIONS, EXTRACTION_REQUEST, ExtractionError, extractionSchema, readableKind, type ProviderResult } from "./extraction-schema.ts";
+import { EXTRACTION_INSTRUCTIONS, EXTRACTION_REQUEST, ExtractionError, readableKind, type ProviderResult } from "./extraction-schema.ts";
 import { pdfPageTexts } from "./pdf-seitentext.ts";
 
 type AnthropicConfig = Extract<ExtractionConfig, { provider: "anthropic" }>;
@@ -25,8 +25,7 @@ export async function extractWithAnthropic(
   gate: RequestGate = openGate,
 ): Promise<ProviderResult> {
   const readable = readableKind(kind);
-  const format = betaZodOutputFormat(extractionSchema);
-  await gate(await requestTokens(bytes, readable === "pdf", JSON.stringify(format).length));
+  await gate(await requestTokens(bytes, readable === "pdf", JSON.stringify(ANTHROPIC_FORMAT).length));
   const data = Buffer.from(bytes).toString("base64");
   const source: Anthropic.Beta.BetaContentBlockParam =
     readable === "pdf"
@@ -39,7 +38,7 @@ export async function extractWithAnthropic(
     betas: ["server-side-fallback-2026-07-01"],
     // Bei einer Ablehnung beantwortet ein passendes Ersatzmodell dieselbe Anfrage (bei Anthropic, kein anderer Anbieter).
     fallbacks: "default",
-    output_config: { effort: "medium", format },
+    output_config: { effort: "medium", format: ANTHROPIC_FORMAT },
     system: EXTRACTION_INSTRUCTIONS,
     messages: [{ role: "user", content: [source, { type: "text", text: EXTRACTION_REQUEST }] }],
   });

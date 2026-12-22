@@ -1,4 +1,5 @@
 import {
+  abziehbareNebenleistungen,
   ACCOUNT_NAMES,
   ACCOUNTS,
   ASSET_ACCOUNT_NAMES,
@@ -7,7 +8,9 @@ import {
   EXPENSE_CATEGORIES,
   hatEigenschaft,
   KAPG_STEUER_KONTEN,
+  nichtAbziehbareNebenleistungen,
   STEUER_KONTEN,
+  STEUER_KONTO_NAMEN,
   type ExpenseCategory,
 } from "@haben/core";
 import { RANGES, type Kontenrahmen } from "../datev.ts";
@@ -26,6 +29,9 @@ import { RANGES, type Kontenrahmen } from "../datev.ts";
  *   Anlagenverzeichnis. Die Einfuhrumsatzsteuer bleibt außen vor, sie braucht den Bescheid.
  * - Neutrale Konten (NEUTRAL_NAMES): Name des DATEV-Kontos und Kontoart. legacyNeutralKind ordnet den Namen bei GmbH und UG
  *   ein wie den einer Kategorie aus Lexoffice; die Kontoart trägt dieselben Werte wie LegacyAccountKind in @haben/core.
+ * - Nebenleistungen zu Steuern (steuerzahlung.ts): abziehbare (Zinsen und Verspätungszuschläge zur Umsatzsteuer) sind
+ *   „Sonstiger Aufwand“ unter dem Namen des DATEV-Kontos; nicht abziehbare (§ 4 Abs. 5b, § 12 Nr. 3 EStG, § 10 Nr. 2 KStG)
+ *   sind neutral mit der Kontoart der Ertragsteuern, wie die Gewerbesteuer.
  * - Erlöskonto nach den Kontenbereichen des DATEV-Imports (RANGES): „Erlöse“.
  *
  * Stehen beide Nummern da, müssen sie dasselbe ergeben; eine nicht erkannte Nummer zählt als eigenes Ergebnis. Mehrere
@@ -44,6 +50,32 @@ export type SevAccountCategory =
 
 /** Felder des Kontostamms, die zählen */
 export type SevAccountNumbers = { skr03?: string | null; skr04?: string | null };
+
+/**
+ * Kontenrahmen je `accountingSystem` in sevDesk (GET /AccountingSystem): 1 SKR03, 2 SKR04; die übrigen (SKRAT, SKRCH,
+ * Frankreich, …) kennt Haben nicht.
+ */
+export const SEV_ACCOUNTING_SYSTEMS: Record<string, Kontenrahmen> = { "1": "SKR03", "2": "SKR04" };
+
+const filled = (value: string | null | undefined) => (value ?? "").trim() !== "";
+
+/**
+ * Nummern einer gespeicherten Antwort von GET /AccountingType/{id}?embed=accountingSystemNumber: `skr03` und `skr04`, wie
+ * sevDesk sie nennt. Eigene Konten aus sevDesk (Kategorien, die man selbst anlegt) haben beide nicht, nur
+ * `accountingSystemNumber` mit `number` (ohne führende Null) und `accountingSystem`, dem Kontenrahmen des sevDesk-Kontos
+ * (#3629, test-fixtures/sevdesk/buchhaltung-1.0/accounting-type-eigene.json). Dann zählt diese Nummer in diesem
+ * Kontenrahmen; ohne erkannten Kontenrahmen keine Nummer.
+ */
+export function sevAccountNumbersOf(raw: { skr03?: unknown; skr04?: unknown; accountingSystemNumber?: unknown }): SevAccountNumbers {
+  const text = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : null);
+  const [skr03, skr04] = [text(raw.skr03), text(raw.skr04)];
+  if (filled(skr03) || filled(skr04)) return { skr03, skr04 };
+  const own = raw.accountingSystemNumber as { number?: unknown; accountingSystem?: { id?: unknown } | null } | null | undefined;
+  const number = text(own?.number)?.trim() ?? "";
+  const chart = SEV_ACCOUNTING_SYSTEMS[text(own?.accountingSystem?.id) ?? ""];
+  if (number === "" || !chart) return { skr03: null, skr04: null };
+  return chart === "SKR03" ? { skr03: number, skr04: null } : { skr03: null, skr04: number };
+}
 
 /** Nummern eines Buchungskontos aus Buchhaltungsversion 2.0 (`accountDatev`) wie im Kontostamm von 1.0 */
 export function sevDatevNumbers(account: { number?: string | number | null; number03?: string | number | null }): SevAccountNumbers {
@@ -142,6 +174,8 @@ const STANDARD_AUFWAND: Record<string, StandardAufwand> = {
   werkzeuge: { SKR03: "4985", SKR04: "6845", kategorie: "betriebsbedarf" },
   rohstoffe: { SKR03: "3000", SKR04: "5100", kategorie: "wareneinkauf" },
   garage: { SKR03: "4550", SKR04: "6550", kategorie: "kfzSonstige" },
+  // Der nicht abziehbare Teil einer Bewirtung: Haben führt die ganze Bewirtung in einer Kategorie und teilt sie in der EÜR
+  bewirtungNichtAbziehbar: { SKR03: "4654", SKR04: "6644", kategorie: "bewirtung" },
   zinsenKurz: { SKR03: "2110", SKR04: "7310", name: "Zinsaufwendungen für kurzfristige Verbindlichkeiten" },
   zinsenLang: { SKR03: "2120", SKR04: "7320", name: "Zinsaufwendungen für langfristige Verbindlichkeiten" },
   minijobLohn: { SKR03: "4195", SKR04: "6035", name: "Löhne für Minijobs" },
@@ -162,6 +196,11 @@ function numberKey(kr: Kontenrahmen, value: string | null | undefined): string |
     if (entry[kr] === padded) return "kategorie" in entry ? `ausgabe:${entry.kategorie}` : `aufwand:${key}`;
   }
   // Schlüssel nach der Art der Anlage, damit SKR03 und SKR04 dasselbe ergeben
+  // Nebenleistungen zu Steuern: Schlüssel nach der Stelle in der Liste, die in SKR03 und SKR04 dieselbe Reihenfolge hat
+  const abziehbar = abziehbareNebenleistungen(kr).indexOf(padded);
+  if (abziehbar >= 0) return `nebenleistung:${abziehbareNebenleistungen("SKR03")[abziehbar]}`;
+  const nichtAbziehbar = nichtAbziehbareNebenleistungen(kr).indexOf(padded);
+  if (nichtAbziehbar >= 0) return `nebenleistungNicht:${nichtAbziehbareNebenleistungen("SKR03")[nichtAbziehbar]}`;
   const anlage = Object.entries(ASSET_ACCOUNTS[kr].anlage).find(([, konto]) => konto === padded);
   if (anlage) return `anlage:${ASSET_ACCOUNTS.SKR03.anlage[anlage[0] as keyof typeof ASSET_ACCOUNTS.SKR03.anlage]}`;
   const neutral = NEUTRAL[kr].get(padded);
@@ -177,6 +216,8 @@ function fromKey(key: string): SevAccountCategory | null {
   if (art === "ausgabe") return { art, kategorie: rest as ExpenseCategory, name: EXPENSE_CATEGORIES[rest as ExpenseCategory].label };
   if (art === "aufwand") return { art: "ausgabe", kategorie: "sonstiges", name: (STANDARD_AUFWAND[rest] as { name: string }).name };
   if (art === "anlage") return { art, name: ASSET_ACCOUNT_NAMES.SKR03[rest]! };
+  if (art === "nebenleistung") return { art: "ausgabe", kategorie: "sonstiges", name: STEUER_KONTO_NAMEN.SKR03[rest]! };
+  if (art === "nebenleistungNicht") return { art: "neutral", name: STEUER_KONTO_NAMEN.SKR03[rest]!, kontoart: "ertragsteuern" };
   if (art === "neutral") {
     const [name, kontoart] = NEUTRAL_NAMES[rest as NeutralKey];
     return { art, name, kontoart };
@@ -184,13 +225,14 @@ function fromKey(key: string): SevAccountCategory | null {
   return null;
 }
 
-/** Kategorie aus allen gespeicherten Antworten zu einem Konto; null = unklar, die Position bleibt „Sonstiges“ */
+/**
+ * Kategorie aus allen gespeicherten Antworten zu einem Konto; null = unklar, die Position bleibt „Sonstiges“. Eine Antwort
+ * ohne Nummer zählt nicht, etwa ein Abruf vor `accountingSystemNumber` neben einem späteren mit.
+ */
 export function sevAccountCategory(answers: readonly SevAccountNumbers[]): SevAccountCategory | null {
   const keys = new Set<string>();
   for (const answer of answers) {
-    const own = [numberKey("SKR03", answer.skr03), numberKey("SKR04", answer.skr04)].filter((k): k is string => k !== null);
-    if (own.length === 0) return null;
-    for (const k of own) keys.add(k);
+    for (const k of [numberKey("SKR03", answer.skr03), numberKey("SKR04", answer.skr04)]) if (k !== null) keys.add(k);
   }
   if (keys.size !== 1) return null;
   return fromKey([...keys][0]!);

@@ -14,7 +14,7 @@ import {
 } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { createContext, useContext, useState, type FormEvent } from "react";
 import { searchOptions } from "../../lib/combobox.ts";
 import { errorMessage } from "../../lib/format.ts";
 import { land } from "../../lib/land.ts";
@@ -32,16 +32,20 @@ export type Data = Awaited<ReturnType<typeof getPauschalen>>;
 
 export const parseKm = (value: string) => Number(value.replace(/\./g, "").replace(",", "."));
 
+/** KOST1 der Seite für die Pauschale, die das Formular bucht (#484); leer: ohne Kostenstelle */
+export const Kost1Kontext = createContext("");
+
 /** Sendet die Eingabe, lädt neu und meldet das Ergebnis */
 export function useSubmit(onNotice: (n: Notice) => void) {
   const router = useRouter();
+  const kost1Id = useContext(Kost1Kontext);
   const create = useServerFn(createPauschaleFn);
   const [busy, setBusy] = useState(false);
   async function submit(input: Parameters<typeof create>[0]["data"], form: HTMLFormElement, label: string) {
     setBusy(true);
     onNotice(null);
     try {
-      const result = await create({ data: input });
+      const result = await create({ data: { ...input, kost1Id: kost1Id || null } });
       await router.invalidate();
       form.reset();
       onNotice({ tone: "ok", text: `${label} über ${formatEuro(result.amount)} gebucht.` });

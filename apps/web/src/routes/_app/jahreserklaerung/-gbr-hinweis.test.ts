@@ -1,8 +1,15 @@
+import { OHNE_SONDERBETRIEB } from "@haben/core";
 import { describe, expect, it, vi } from "vitest";
 import { schluesselHinweis, schluesselKurz } from "./-gbr.tsx";
 
 // Der Abschnitt holt Server-Funktionen; hier zählt nur der Satz
-vi.mock("../../../server/functions/gbr.ts", () => ({ getGbrReportCsv: vi.fn(), saveGbrPartnerFn: vi.fn(), saveGbrSharesFn: vi.fn() }));
+vi.mock("../../../server/functions/gbr.ts", () => ({
+  getGbrReportCsv: vi.fn(),
+  saveGbrPartnerFn: vi.fn(),
+  saveGbrSharesFn: vi.fn(),
+  saveGbrSpecialItemFn: vi.fn(),
+  deleteGbrSpecialItemFn: vi.fn(),
+}));
 
 /* Ohne Schlüssel kündigt die Seite gleiche Teile nur an, wenn der Vermerk der Anlage EÜR sie noch festschreiben wird (#639) */
 
@@ -13,6 +20,8 @@ const gesellschafter = (number: number, gewicht: number | null = null) => ({
   name: `Testperson ${number}`,
   gewicht,
   gewinnanteil: null,
+  sonderbetrieb: OHNE_SONDERBETRIEB,
+  gewinnGesamt: null,
   einlagen: 0,
   entnahmen: 0,
 });
@@ -23,6 +32,8 @@ const report = (rows: Report["rows"]): Report => ({
   gewichtSumme: rows.reduce((summe, row) => summe + (row.gewicht ?? 0), 0),
   rows,
   ohneZuordnung: { einlagen: 0, entnahmen: 0 },
+  sonderergebnis: 0,
+  sonderposten: [],
   abgegeben: null,
   abweichungen: [],
 });

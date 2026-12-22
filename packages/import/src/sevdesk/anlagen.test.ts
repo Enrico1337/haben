@@ -4,7 +4,7 @@ import assetsV1 from "../../test-fixtures/sevdesk/buchhaltung-1.0/asset.json" wi
 import assetsV2 from "../../test-fixtures/sevdesk/buchhaltung-2.0/asset.json" with { type: "json" };
 import { takeoverProblems } from "../csv-import/assets.ts";
 import { mapSevAsset, sevAnlageKeys, sevAnlageNotiz, sevAnlageRow, sevKontoHinweis } from "./anlagen.ts";
-import { type SevAsset, sevAssetSchema } from "./types.ts";
+import { type SevAsset, sevAssetSchema } from "./types-anlagen.ts";
 
 /* Anlagenverzeichnis aus sevDesk (#472): anonymisierte Antworten von GET /Asset?embed=accountingType, Version 1.0 */
 

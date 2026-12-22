@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { depreciationSchedule, type ScheduleAsset } from "./afa.ts";
 import { anlagenspiegelZeile, EBILANZ_AUFFANG, ebilanzPosition } from "./ebilanz.ts";
-import { GEWST_HINZURECHNUNG_KONTEN } from "./koerperschaft.ts";
+import { GEWST_HINZURECHNUNG_KONTEN } from "./gewerbesteuer.ts";
+import { postenForSaldo } from "./hgb.ts";
+import { STEUER_KONTEN } from "./steuerzahlung.ts";
+import { ustVerrechnungskonten } from "./ust-verrechnung.ts";
 
 const PKW = "bs.ass.fixAss.tan.otherEquipm.passengerCars";
 const GWG = "bs.ass.fixAss.tan.otherEquipm.gwg";
@@ -90,6 +93,17 @@ describe("ebilanzPosition", () => {
     // Geparkte Umsatzsteuer nach § 13b (#2181, „Umsatzsteuer in Folgeperiode fällig“): Verbindlichkeit aus Umsatzsteuer
     ["SKR03", "1725", -1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
     ["SKR04", "3865", -1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
+    // „Umsatzsteuer laufendes Jahr“ aus dem Abschluss einer Kanzlei (#2949): im DATEV-Kontenrahmen 2026 derselbe Posten wie die
+    // Umsatzsteuer Vorjahr; Taxonomie „Umsatzsteuerforderungen“ bzw. „Umsatzsteuerverbindlichkeiten“, nicht die Auffangposition
+    ["SKR03", "1789", 1_900, "bs.ass.currAss.receiv.other.vat"],
+    ["SKR03", "1789", -1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
+    ["SKR04", "3840", 1_900, "bs.ass.currAss.receiv.other.vat"],
+    ["SKR04", "3840", -1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
+    // Forderungen und Verbindlichkeiten aus Vorauszahlungen führt der Kontenrahmen nur auf einer Seite der Bilanz
+    ["SKR03", "1545", -1_900, "bs.ass.currAss.receiv.other.vat"],
+    ["SKR04", "1420", -1_900, "bs.ass.currAss.receiv.other.vat"],
+    ["SKR03", "1797", 1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
+    ["SKR04", "3860", 1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
     // Erlöse zu 0 % nach § 12 Abs. 3 UStG (#3407): eigene Position der Taxonomie, die Erlöse ohne Kennzahl bleiben „unknownVAT“
     ["SKR03", "8290", -1_000, "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.0VATrateUStG12_3"],
     ["SKR04", "4290", -1_000, "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.0VATrateUStG12_3"],
@@ -126,6 +140,22 @@ describe("ebilanzPosition", () => {
     ["SKR04", "7399", -25_000, "is.netIncome.incomeSharing.loss.typPart"],
   ] as const)("%s %s Saldo %i → %s", (kontenrahmen, account, saldo, position) => {
     expect(ebilanzPosition(kontenrahmen, account, saldo)).toBe(position);
+  });
+});
+
+describe("ebilanzPosition: Verrechnung der Umsatzsteuer mit dem Finanzamt (#2949)", () => {
+  it.each(["SKR03", "SKR04"] as const)("%s: jedes Konto wie die Umsatzsteuer Vorjahr, keins auf einer Auffangposition", (kontenrahmen) => {
+    const vorjahr = STEUER_KONTEN[kontenrahmen].ustVorjahr;
+    const auffang = new Set(Object.values(EBILANZ_AUFFANG));
+    for (const konto of ustVerrechnungskonten(kontenrahmen)) {
+      for (const saldo of [100, -100]) {
+        const position = ebilanzPosition(kontenrahmen, konto, saldo);
+        expect(auffang.has(position), `${konto} ${saldo}`).toBe(false);
+        // Gleicher Bilanzposten, gleiche Position
+        if (postenForSaldo(kontenrahmen, konto, saldo) === postenForSaldo(kontenrahmen, vorjahr, saldo))
+          expect(position, `${konto} ${saldo}`).toBe(ebilanzPosition(kontenrahmen, vorjahr, saldo));
+      }
+    }
   });
 });
 

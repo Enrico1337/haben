@@ -1,6 +1,6 @@
 import { betriebeAktiv, betriebeGruppe, GRUPPE_OHNE_BETRIEB, GRUPPE_OHNE_KOST1, type BetriebeGruppe } from "@haben/core";
 import { db, type Db, type Tx } from "../../db/index.ts";
-import { listBetriebe, listCostCenters } from "../kostenstellen/index.ts";
+import { betriebJeKennung, listBetriebe, listCostCenters } from "../kostenstellen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { addiere, gruppenBuchungen, guvZeilen, leereSumme } from "./kost1-bericht.ts";
 
@@ -23,7 +23,7 @@ export interface BetriebeZeitraum {
 export async function betriebeBericht({ von, bis, gruppe, seite }: BetriebeZeitraum, q: Db | Tx = db) {
   if (!betriebeAktiv(await loadCompany(q))) return null;
   const [zeilen, kostenstellen, betriebe] = await Promise.all([guvZeilen(von, bis, q), listCostCenters(q), listBetriebe(q)]);
-  const betriebJeKennung = new Map(kostenstellen.flatMap((k) => (k.dimension === "kost1" && k.betriebId ? [[k.code, k.betriebId] as const] : [])));
+  const kennungen = betriebJeKennung(kostenstellen);
   const fallback = betriebe.find((b) => b.isFallback);
   const summen = new Map<BetriebeGruppe, ReturnType<typeof leereSumme>>(
     [...betriebe.map((b) => b.id), GRUPPE_OHNE_BETRIEB, GRUPPE_OHNE_KOST1].map((g) => [g, leereSumme()]),
@@ -31,7 +31,7 @@ export async function betriebeBericht({ von, bis, gruppe, seite }: BetriebeZeitr
   const gesamt = leereSumme();
   const mitZeilen = new Set<BetriebeGruppe>();
   for (const zeile of zeilen) {
-    const g = betriebeGruppe(zeile.code, betriebJeKennung);
+    const g = betriebeGruppe(zeile.code, kennungen);
     const summe = summen.get(g)!;
     addiere(summe, zeile.art, zeile.betrag);
     addiere(gesamt, zeile.art, zeile.betrag);
@@ -52,6 +52,6 @@ export async function betriebeBericht({ von, bis, gruppe, seite }: BetriebeZeitr
     },
   ];
   if (gruppe === undefined) return { gruppen, gesamt, buchungen: [], weitere: false };
-  const passende = zeilen.filter((z) => betriebeGruppe(z.code, betriebJeKennung) === gruppe);
+  const passende = zeilen.filter((z) => betriebeGruppe(z.code, kennungen) === gruppe);
   return { gruppen, gesamt, ...(await gruppenBuchungen(von, bis, passende, seite, q)) };
 }

@@ -10,6 +10,9 @@ import {
   quoteEditProblem,
   quoteInvoiceProblem,
   quoteStatus,
+  quoteBaseNumber,
+  quoteRevisionNumber,
+  quoteRevisionProblem,
   stornoOpen,
   vatReturnCorrectionProblem,
   vatReturnSendProblem,
@@ -102,7 +105,7 @@ describe("offener Betrag eines Belegs", () => {
 });
 
 describe("Lebenszyklus eines Angebots", () => {
-  const angebot = { status: "final" as const, decision: null, invoiceId: null, validUntil: "2026-05-31" };
+  const angebot = { status: "final" as const, decision: null, invoiceId: null, validUntil: "2026-05-31", replacedBy: null };
 
   it.each([
     ["Entwurf", { ...angebot, status: "draft" as const }, "entwurf"],
@@ -112,6 +115,7 @@ describe("Lebenszyklus eines Angebots", () => {
     ["angenommen, auch nach Ablauf", { ...angebot, decision: "angenommen" as const, validUntil: "2026-01-01" }, "angenommen"],
     ["abgelehnt", { ...angebot, decision: "abgelehnt" as const }, "abgelehnt"],
     ["abgerechnet vor allem anderen", { ...angebot, decision: "angenommen" as const, invoiceId: "x" }, "abgerechnet"],
+    ["ersetzt, auch nach Ablehnung (#1570)", { ...angebot, decision: "abgelehnt" as const, replacedBy: "AN-1 Rev. 2" }, "ersetzt"],
   ] as const)("%s", (_, facts, status) => {
     expect(quoteStatus(facts, today)).toBe(status);
   });
@@ -127,6 +131,35 @@ describe("Lebenszyklus eines Angebots", () => {
     expect(quoteInvoiceProblem({ ...angebot, status: "draft" })).toMatch(/Nur festgeschriebene/);
     expect(quoteInvoiceProblem({ ...angebot, invoiceId: "x" })).toMatch(/bereits eine Rechnung/);
     expect(quoteInvoiceProblem({ ...angebot, decision: "abgelehnt" })).toMatch(/abgelehnt/);
+  });
+
+  it("eine ersetzte Fassung lässt sich weder annehmen noch abrechnen (#1570)", () => {
+    const ersetzt = { ...angebot, replacedBy: "AN-1 Rev. 2" };
+    expect(quoteDecisionProblem(ersetzt)).toMatch(/ersetzt durch AN-1 Rev\. 2/);
+    expect(quoteInvoiceProblem(ersetzt)).toMatch(/ersetzt durch AN-1 Rev\. 2/);
+  });
+
+  it("neue Revision: nur aus einer festgeschriebenen Fassung, die weder angenommen, abgerechnet noch ersetzt ist (#1570)", () => {
+    const ohne = { invoice: false, orderConfirmation: false };
+    expect(quoteRevisionProblem(angebot, ohne)).toBeNull();
+    expect(quoteRevisionProblem({ ...angebot, decision: "abgelehnt" }, ohne)).toBeNull();
+    const abgelaufen = { ...angebot, validUntil: "2026-01-01" };
+    expect(quoteRevisionProblem(abgelaufen, ohne)).toBeNull();
+    expect(quoteRevisionProblem({ ...angebot, status: "draft" }, ohne)).toMatch(/Entwurf/);
+    expect(quoteRevisionProblem({ ...angebot, decision: "angenommen" }, ohne)).toMatch(/angenommen/);
+    expect(quoteRevisionProblem({ ...angebot, invoiceId: "x" }, ohne)).toMatch(/Rechnung/);
+    expect(quoteRevisionProblem({ ...angebot, replacedBy: "AN-1 Rev. 2" }, ohne)).toMatch(/ersetzt/);
+    // Annahme nach Abschlag oder Auftragsbestätigung zurückgenommen: Die Belege zeigen weiter auf diese Fassung
+    expect(quoteRevisionProblem({ ...angebot, decision: "abgelehnt" }, { ...ohne, invoice: true })).toMatch(/Rechnung/);
+    expect(quoteRevisionProblem(angebot, { ...ohne, orderConfirmation: true })).toMatch(/Auftragsbestätigung/);
+  });
+
+  it("Nummer einer Revision: gleiche Nummer, ab Revision 2 mit Zusatz (#1570)", () => {
+    expect(quoteRevisionNumber("AN-2026-004", null)).toBe("AN-2026-004");
+    expect(quoteRevisionNumber("AN-2026-004", 2)).toBe("AN-2026-004 Rev. 2");
+    expect(quoteBaseNumber("AN-2026-004", null)).toBe("AN-2026-004");
+    expect(quoteBaseNumber("AN-2026-004 Rev. 2", 2)).toBe("AN-2026-004");
+    expect(quoteRevisionNumber(quoteBaseNumber("AN-2026-004 Rev. 9", 9), 10)).toBe("AN-2026-004 Rev. 10");
   });
 });
 

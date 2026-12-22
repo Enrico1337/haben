@@ -10,7 +10,8 @@ import { invoiceSchema, requestSchemas, responseSchemas } from "./schemas.ts";
 /*
  * POST /rechnungen/{id}/festschreiben (#1918): Ein Dienst wie eine eBay-Anbindung schreibt seine Entwürfe fest und
  * versendet sie auf Wunsch per E-Mail. Das Recht rechnungen:festschreiben gilt nur für die eine Quelle, die beim Anlegen
- * des Tokens in Haben gewählt wurde; Storno, Korrektur und ELSTER bleiben ein Klick in Haben.
+ * des Tokens in Haben gewählt wurde; Storno, Korrektur und ELSTER bleiben ein Klick in Haben. Entwürfe, die nicht
+ * „Bereits bezahlt“ sind, schreibt nur ein Token fest, an dem beim Anlegen der Schalter dafür gesetzt wurde.
  */
 
 const finalizeRequestSchema = z
@@ -25,7 +26,7 @@ const versandSchema = z
     status: z
       .enum(["gesendet", "schon_gesendet", "nicht_verlangt", "fehlgeschlagen"])
       .describe(
-        "gesendet: jetzt per E-Mail; schon_gesendet: früher schon erfolgreich, keine zweite Mail; fehlgeschlagen: festgeschrieben, Mail nicht gesendet",
+        "gesendet: jetzt per E-Mail; schon_gesendet: schon erfolgreich gegangen, keine zweite Mail; fehlgeschlagen: festgeschrieben, Mail nicht gesendet",
       ),
     fehler: z.string().optional().describe("Bei fehlgeschlagen: warum; in Haben auf der Rechnung unter „Per E-Mail“ nachholbar"),
   })
@@ -47,6 +48,7 @@ async function finalizeInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
     source: request.finalizeSource,
     senden: parsed.data.senden,
     umsatzStand: kleinunternehmerStand,
+    auchUnbezahlt: request.finalizeUnpaid,
   });
   if (!result.ok) {
     return fail(result.code, result.message, result.issues ? { issues: result.issues.map((message) => ({ path: "", message })) } : {});
@@ -65,7 +67,8 @@ export const INVOICE_FINALIZE_ROUTES: ApiRoute[] = [
     tag: "Rechnungen",
     summary: "Rechnungsentwurf festschreiben und versenden",
     description:
-      "Nur Entwürfe mit externer Referenz aus der Quelle, für die das Token in Haben freigegeben ist, mit der Zahlungsart „Bereits bezahlt“. " +
+      "Nur Entwürfe mit externer Referenz aus der Quelle, für die das Token in Haben freigegeben ist, mit der Zahlungsart „Bereits bezahlt“; " +
+      "andere Zahlungsarten (Überweisung, Lastschrift) nur mit einem Token, an dem in Haben „Auch unbezahlte Entwürfe“ gewählt ist. " +
       "Haben schreibt fest wie bei „Sofort festschreiben“ der wiederkehrenden Rechnungen: Nummer, PDF, E-Rechnung und Buchung. " +
       "Mit senden geht die Rechnung danach mit der Vorlage an die E-Mail-Adresse des Kunden. Idempotent: Eine festgeschriebene " +
       "Rechnung kommt unverändert zurück, eine Mail geht nur, solange noch keine erfolgreich gegangen ist. Storno und Korrektur gibt es nur in Haben.",
@@ -75,7 +78,7 @@ export const INVOICE_FINALIZE_ROUTES: ApiRoute[] = [
     },
     errors: {
       403: "Dem Token fehlt das Recht rechnungen:festschreiben, oder die Rechnung kommt aus einer anderen Quelle",
-      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfrage zur Kleinunternehmergrenze), nicht „Bereits bezahlt“, ohne externe Referenz, oder mit senden ohne E-Mail-Adresse oder E-Mail-Zugang; der Entwurf bleibt unverändert",
+      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfrage zur Kleinunternehmergrenze), nicht „Bereits bezahlt“ und das Token ohne „Auch unbezahlte Entwürfe“, ohne externe Referenz, mit senden ohne E-Mail-Adresse oder E-Mail-Zugang, mit senden für eine stornierte Rechnung, oder während des Festschreibens dreimal in Folge geändert; der Entwurf bleibt unverändert",
     },
     handler: finalizeInvoiceHandler,
   },

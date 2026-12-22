@@ -23,6 +23,18 @@ describe("TaxYearStatus", () => {
     expect(html({ ust: gesendet, euer: offen })).toBe("");
   });
 
+  it("wartet bei der gewerblichen GbR auf die Prüfung der Pflicht oder den Vermerk", () => {
+    const basis = { ust: gesendet, euer: vermerkt, gbr: {}, history: [] };
+    const pflicht = { gespeichert: true, steuer: { erklaerungsgruende: ["gewerbeertrag"] } };
+    expect(html({ ...basis, gbrGewerbesteuer: { gespeichert: false } })).toBe("");
+    expect(html({ ...basis, gbrGewerbesteuer: pflicht })).toBe("");
+    expect(html({ ...basis, gbrGewerbesteuer: pflicht, history: [{ form: "gewst", kind: "test", ok: true }] })).toBe("");
+    expect(html({ ...basis, gbrGewerbesteuer: pflicht, history: [{ form: "gewst", kind: "send", ok: false }] })).toBe("");
+    expect(html({ ...basis, gbrGewerbesteuer: pflicht, history: [{ form: "gewst", kind: "send", ok: true }] })).toContain("Alle abgegeben");
+    expect(html({ ...basis, gbrGewerbesteuer: pflicht, history: [{ form: "gewst", kind: "vermerk", ok: true }] })).toContain("Alle abgegeben");
+    expect(html({ ...basis, gbrGewerbesteuer: { gespeichert: true, steuer: { erklaerungsgruende: [] } } })).toContain("Alle abgegeben");
+  });
+
   it("meldet alle abgegeben, übermittelt oder außerhalb vermerkt (#2174)", () => {
     expect(html({ ust: gesendet, euer: vermerkt })).toContain("Alle abgegeben");
   });

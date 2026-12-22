@@ -27,7 +27,7 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     await leeren(
       sql,
     )`truncate delivery_notes, order_confirmations, mail_log, quote_lines, quotes, quote_number_counters, document_amounts, documents, journal_lines, journal_entries, invoice_lines, invoices,
-      invoice_number_counters, contact_versions, contacts, allocations, bank_transactions, bank_imports, bank_accounts, loans, vat_returns, zm_submissions, pauschalen, cash_entries, company cascade`;
+      invoice_number_counters, contact_versions, contacts, allocations, bank_transactions, bank_imports, bank_accounts, loans, vat_returns, zm_submissions, pauschalen, cash_entries, company, order_confirmation_number_counters, delivery_note_number_counters cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank, payment_term_days)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
               'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank', 21)`;

@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { formatEuro, legacySettlement } from "@haben/core";
 import { lexDate } from "@haben/import";
 import { sql, type SQL } from "drizzle-orm";
 import type { LegacyPayment, LegacySource } from "../../db/schema.ts";
@@ -63,7 +63,13 @@ const STORNO_PAIRS = sql.raw(`(select coalesce(jsonb_object_agg(member.id, membe
  */
 export function effectivePayment(alias: string): SQL<LegacyPayment | null> {
   const v = sql.raw(alias);
-  const itemType = sql`case when ${v}.source in ('import', 'papierkram-export') then 'payment' else 'partPaymentFinancialTransaction' end`;
+  // sevDesk (#3629): Korrekturen und Zahlungen aus dem Statusverlauf erkennt Haben an der Originalantwort
+  const itemType = sql`case when ${v}.source in ('import', 'papierkram-export') then 'payment'
+      when p.raw->>'objectName' = 'AccountingCorrection' then case p.raw->>'correctionType'
+        when 'CB' then 'cashDiscount' when 'O' then 'paymentDifference' when 'OF' then 'dunningFee' when 'CF' then 'exchangeRateDifference'
+        else 'unknown' end
+      when p.raw->>'objectName' in ('InvoiceLog', 'VoucherLog', 'CreditNoteLog') then 'manualPayment'
+      else 'partPaymentFinancialTransaction' end`;
   const paymentItems = sql`jsonb_agg(jsonb_build_object(
       'type', ${itemType}, 'date', p.date::text, 'amount', p.amount, 'account', p.account_name)
       order by p.date, p.external_id)`;
@@ -107,14 +113,13 @@ export function effectivePayment(alias: string): SQL<LegacyPayment | null> {
 }
 
 /**
- * Belegte Einzelzahlungen erklären den Zahlungsstand nur, wenn sie in eine Richtung gehen und genau aufgehen. Eine Zuordnung
- * über 0 € hat keine Richtung (#472).
+ * Belegte Einzelzahlungen erklären den Zahlungsstand nur, wenn sie in eine Richtung gehen und mit den Korrekturen genau
+ * aufgehen. Eine Zuordnung über 0 € hat keine Richtung (#472).
  */
 function historyIssue(gross: number, payment: LegacyPayment): string | null {
-  const signs = new Set(payment.items.filter((i) => i.amount !== 0).map((i) => Math.sign(i.amount)));
-  if (signs.size > 1)
+  const { mixed, settled: sum } = legacySettlement(payment.items);
+  if (mixed)
     return "sevDesk-Zahlungshistorie unvollständig: Die Einzelzahlungen enthalten Zahlung und Rückbuchung; Monatswerte und Stand am Stichtag müssen geklärt werden";
-  const sum = payment.items.reduce((s, i) => s + Math.abs(i.amount), 0);
   const paid = Math.abs(gross) - Math.abs(payment.openAmount);
   return sum === paid
     ? null

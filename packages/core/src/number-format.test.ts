@@ -9,6 +9,7 @@ import {
   issueDateBeforeLastFinalized,
   DEFAULT_CUSTOMER_NUMBER_FORMAT,
   DEFAULT_INVOICE_NUMBER_FORMAT,
+  DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT,
   DEFAULT_QUOTE_NUMBER_FORMAT,
   formatDocumentNumber,
   numberFormatError,
@@ -21,6 +22,12 @@ describe("formatDocumentNumber", () => {
   it("bleibt ab Werk bei 2026-034 und AN-2026-007", () => {
     expect(formatDocumentNumber(DEFAULT_INVOICE_NUMBER_FORMAT, "2026-01-15", 34)).toBe("2026-034");
     expect(formatDocumentNumber(DEFAULT_QUOTE_NUMBER_FORMAT, "2026-01-15", 7)).toBe("AN-2026-007");
+  });
+
+  it("Auftragsbestätigungen bleiben ab Werk bei AB-2026-001, wie vor dem einstellbaren Format (#3610)", () => {
+    expect(formatDocumentNumber(DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT, "2026-01-15", 1)).toBe("AB-2026-001");
+    expect(formatDocumentNumber(DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT, "2026-12-31", 1234)).toBe("AB-2026-1234");
+    expect(formatDocumentNumber("AB{NNNN}", "2027-01-02", 647)).toBe("AB0647");
   });
 
   it("setzt Präfix, zweistelliges Jahr und Stellenzahl ein", () => {

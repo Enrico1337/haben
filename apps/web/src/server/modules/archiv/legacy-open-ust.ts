@@ -1,5 +1,6 @@
 import { DIRECT_BOOKINGS, isLegacyVatPayment, type LegacyAccountKind } from "@haben/core";
 import type { schema } from "../../db/index.ts";
+import { papierkramExportAccountKinds } from "./papierkram-kategorie.ts";
 import { loadSevdeskAccountKinds, sevdeskAccountKinds, sevdeskPositionAccountsOf } from "./sevdesk-kategorie.ts";
 
 type LegacyVoucher = typeof schema.lexofficeVouchers.$inferSelect;
@@ -20,9 +21,9 @@ export function vatPaymentBlocker(voucher: LegacyVoucher, accountKinds: AccountK
   return `Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „${zweck}“ zuordnen`;
 }
 
-/** Kontoart je Position für Belege aus sevDesk; der Kontostamm wird nur gelesen, wenn einer dabei ist */
+/** Kontoart je Position für Belege aus sevDesk und der Export-ZIP von Papierkram; der Kontostamm wird nur gelesen, wenn sevDesk dabei ist */
 export async function accountKindsLookup(vouchers: readonly LegacyVoucher[]): Promise<(v: LegacyVoucher) => AccountKinds> {
-  if (!vouchers.some((v) => v.source === "sevdesk")) return () => null;
+  if (!vouchers.some((v) => v.source === "sevdesk")) return papierkramExportAccountKinds;
   const kinds = await loadSevdeskAccountKinds();
-  return (v) => (v.source === "sevdesk" ? sevdeskAccountKinds(v.categories, sevdeskPositionAccountsOf(v.raw), kinds) : null);
+  return (v) => (v.source === "sevdesk" ? sevdeskAccountKinds(v.categories, sevdeskPositionAccountsOf(v.raw), kinds) : papierkramExportAccountKinds(v));
 }

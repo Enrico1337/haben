@@ -11,10 +11,13 @@ import {
   gbrFeststellung,
   gbrKapitalkonten,
   gbrOhneZuordnung,
+  gbrGewstAnsicht,
   kapgErklaerungen,
   meinElsterWerte,
   submitAnnual,
   submitKapg,
+  submitGbrGewst,
+  gbrGewstVersandSchema,
   vermerkBetrag,
   vermerkFelder,
   vermerkPruefung,
@@ -63,6 +66,7 @@ export const getAnnualReturns = createServerFn({ method: "GET" })
       // Der Abruf der Jahresaufstellung hängt an der Datenlage, nicht an der Zahl der Anlage EÜR (#2934): ein Beleg auf
       // Ziel steht im Journal und damit auf dem Blatt, in figures.arbeitszimmer erst mit der Zahlung (§ 11 EStG)
       arbeitszimmerAufstellung: await arbeitszimmerAufstellungVorhanden(year),
+      gbrGewerbesteuer: gbr ? await gbrGewstAnsicht(year, overview.euer.gewinn) : null,
       // Zeilen der Anlage EÜR aus derselben Fassung, die übermittelt wird: Der Ausschluss der Tagespauschale fällt
       // aus der Zeile und nicht nur aus der Summe (#3151)
       euerRows: euerZeilenFuerListe(overview.euer),
@@ -206,6 +210,34 @@ export const submitKapgReturn = createServerFn({ method: "POST" })
           today: today(),
         });
         return { ok: result.ok, code: result.code, message: result.message, transferTicket: result.transferTicket ?? null };
+      },
+    }),
+  );
+
+export const submitGbrGewstReturn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    z.object({
+      year: yearSchema,
+      kind: z.enum(["validate", "test", "send"]),
+      pin: z.string().max(64).optional(),
+      angaben: gbrGewstVersandSchema,
+    }),
+  )
+  .handler(({ data, context }) =>
+    starteAuftrag({
+      schluessel: `jahreserklaerung.gewst.${data.year}`,
+      vorgang: data.kind,
+      actor: context.user.id,
+      arbeit: async () => {
+        const { ok, code, message, transferTicket } = await submitGbrGewst(context.user.id, data.year, elsterClient(), {
+          kind: data.kind,
+          pin: data.pin,
+          angaben: data.angaben,
+          today: today(),
+          herstellerId: env().ELSTER_HERSTELLER_ID,
+        });
+        return { ok, code, message, transferTicket: transferTicket ?? null };
       },
     }),
   );

@@ -8,6 +8,7 @@
 export { datevKostenstellenProblem, datevZeilen } from "./datev-kostenstellen.ts";
 export { reverseLinesIn } from "./gegenbuchung.ts";
 export {
+  assetIdOfDocument,
   assetInputSchema,
   assetUpdateSchema,
   canBookYear,
@@ -15,6 +16,7 @@ export {
   deleteAsset,
   getAsset,
   listAssets,
+  type Asset,
   updateAsset,
 } from "./assets.ts";
 export {
@@ -37,6 +39,7 @@ export {
   pendingLeasedVehicles,
   updateLeasedVehicle,
   vehiclePrivateUseForMonth,
+  vehicleWithdrawalsForEuer,
 } from "./leased-vehicles.ts";
 export { anlagenFuerBwa, fahrzeugeFuerBwa } from "./assets-bwa.ts";
 export { bookDepreciation } from "./assets-buchen.ts";
@@ -64,6 +67,7 @@ export {
   uebernahmen,
   type LedgerRange,
 } from "./ledger.ts";
+export { umgebuchteUst } from "./ust-umbuchung.ts";
 export {
   activeOpenings,
   firstEntryBefore,
@@ -87,6 +91,8 @@ export { createPauschale, listPauschalen, pauschaleInputSchema, reversePauschale
 export { jahrespauschaleBetrag, tagespauschaleAusschluss } from "./pauschalen-ausschluss.ts";
 export {
   iabBestand,
+  iabBetriebAendern,
+  iabBetriebe,
   iabErfassen,
   iabErfassungSchema,
   iabEuerWerte,

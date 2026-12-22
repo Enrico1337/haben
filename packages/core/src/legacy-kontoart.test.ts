@@ -63,6 +63,15 @@ describe("legacyAccountKind", () => {
     expect(legacyAccountKind(kr, account)).toBeNull();
   });
 
+  // #3629: nicht abziehbare Nebenleistungen zu Steuern wie die Gewerbesteuer; die abziehbaren bleiben Ausgabe
+  it.each([
+    ["SKR03", ["2102", "2104", "2105", "2108", "4397"], ["2103", "2107", "2111", "4396"]],
+    ["SKR04", ["7302", "7304", "7306", "7308", "6437"], ["7303", "7305", "7311", "6436"]],
+  ] as const)("%s: nicht abziehbare Zinsen und Zuschläge zu Steuern sind Ertragsteuern, abziehbare Ausgabe", (kr, nicht, abziehbar) => {
+    for (const account of nicht) expect(legacyAccountKind(kr, account), account).toBe("ertragsteuern");
+    for (const account of abziehbar) expect(legacyAccountKind(kr, account), account).toBeNull();
+  });
+
   it("füllt kurze Nummern auf vier Stellen auf", () => {
     expect(legacyAccountKind("SKR03", "730")).toBe("gesellschafter");
   });
@@ -95,13 +104,13 @@ describe("legacyAccountKindOf", () => {
     expect(legacyAccountKindOf([{ skr03: "", skr04: "3820" }])).toBe("umsatzsteuer");
     expect(legacyAccountKindOf([{ skr03: "1800", skr04: "6815" }])).toBeNull();
     expect(legacyAccountKindOf([{ skr03: "1800" }, { skr03: "1780" }])).toBeNull();
-    // Eine spätere Antwort ohne Nummer macht die Kontoart unsicher
+    // Eine Antwort ohne Nummer zählt nicht: Eigene Konten aus sevDesk hatten vor embed=accountingSystemNumber keine (#3629)
     expect(
       legacyAccountKindOf([
         { skr03: "1800", skr04: "2100" },
         { skr03: "", skr04: null },
       ]),
-    ).toBeNull();
+    ).toBe("privat");
     expect(legacyAccountKindOf([{ skr03: null, skr04: null }])).toBeNull();
     expect(legacyAccountKindOf([])).toBeNull();
   });

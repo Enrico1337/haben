@@ -14,8 +14,10 @@ import {
   type UnitLabel,
 } from "@haben/core";
 import { texts } from "@haben/dokumente";
-import { and, eq, sql } from "drizzle-orm";
-import { schema, type Tx } from "../../db/index.ts";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { db, schema, type Tx } from "../../db/index.ts";
+import { today as germanToday } from "../../today.ts";
+import { cancelledIds } from "./cancelled-invoices.ts";
 import { listInvoices, type Invoice } from "./invoices.ts";
 import { calcLines, orderCalculation, orderLines } from "./quote-calculation.ts";
 import type { Quote, QuoteLine } from "./quote-draft-schema.ts";
@@ -50,13 +52,7 @@ async function rowInvoice(tx: Tx, quoteId: string, row: number) {
   const [invoice] = await tx
     .select({ number: schema.invoices.number })
     .from(schema.invoices)
-    .where(
-      and(
-        eq(schema.invoices.quoteId, quoteId),
-        eq(schema.invoices.paymentPlanRow, row),
-        sql`not exists (select 1 from invoices s where s.corrects_id = ${schema.invoices.id} and s.kind = 'storno' and s.status = 'final')`,
-      ),
-    )
+    .where(and(eq(schema.invoices.quoteId, quoteId), eq(schema.invoices.paymentPlanRow, row), sql`${schema.invoices.id} not in (${cancelledIds})`))
     .limit(1);
   return invoice ?? null;
 }
@@ -135,4 +131,79 @@ export async function quotePlanOverview(quoteId: string, today: string) {
   });
   const billed = live.filter((b) => b.status === "final").reduce((s, b) => s + b.gross, 0);
   return { rows, progress: planProgress(billed, schedule.gross), problem: planProblem(quote.paymentPlan, schedule.total) };
+}
+
+/** Entwurf einer Abschlagsrechnung: was die Liquiditätsvorschau für Termin und Steuer braucht */
+export interface PlanDraft {
+  gross: number;
+  tax: number;
+  dueDate: string;
+  paymentTermDays: number;
+  advanceType: "anzahlung" | "teilleistung" | null;
+  serviceTo: string | null;
+  paymentMethod: string | null;
+}
+
+async function planDrafts(ids: string[]): Promise<Map<string, PlanDraft>> {
+  if (ids.length === 0) return new Map();
+  const i = schema.invoices;
+  const rows = await db
+    .select({
+      id: i.id,
+      gross: i.gross,
+      tax: i.tax,
+      dueDate: i.dueDate,
+      paymentTermDays: i.paymentTermDays,
+      advanceType: i.advanceType,
+      serviceTo: i.serviceTo,
+      paymentMethod: i.paymentMethod,
+    })
+    .from(i)
+    .where(and(inArray(i.id, ids), eq(i.status, "draft")));
+  return new Map(rows.map(({ id, ...draft }) => [id, draft]));
+}
+
+/**
+ * Angenommene, festgeschriebene Angebote mit Zahlungsplan für die Liquiditätsvorschau (#2538): je Zeile Status, Beträge und
+ * der Entwurf der Abschlagsrechnung. Ohne Angebote, die schon als Ganzes oder mit der Schlussrechnung (`invoice_id`, auch
+ * als Entwurf) oder über eine Auftragsbestätigung abgerechnet werden, und ohne Pläne, die nach der Auswahl des Kunden nicht
+ * aufgehen. Die Währung steht dabei; Beträge sind in ihr.
+ */
+export async function acceptedQuotePlans(today: string) {
+  const q = schema.quotes;
+  const quotes = await db
+    .select({
+      id: q.id,
+      number: q.number,
+      currency: q.currency,
+      decidedAt: q.decidedAt,
+      serviceTo: q.serviceTo,
+      contactId: q.contactId,
+      customer: sql<string>`coalesce(${q.buyer} ->> 'name', (select c.name from contacts c where c.id = ${q.contactId}), '')`,
+    })
+    .from(q)
+    .where(
+      and(
+        eq(q.status, "final"),
+        eq(q.decision, "angenommen"),
+        isNull(q.invoiceId),
+        sql`jsonb_array_length(${q.paymentPlan}) > 0`,
+        sql`not exists (select 1 from invoices i join order_confirmations oc on oc.id = i.order_confirmation_id
+          where oc.quote_id = ${q.id} and i.kind = 'rechnung' and i.id not in (${cancelledIds}))`,
+      ),
+    )
+    .orderBy(q.number);
+  const plans = [];
+  // Nacheinander: jede Übersicht liest Angebot, Positionen und Rechnungen
+  for (const quote of quotes) {
+    const overview = await quotePlanOverview(quote.id, today);
+    if (!overview || overview.problem) continue;
+    const drafts = await planDrafts(overview.rows.flatMap((r) => (r.status === "entwurf" && r.invoice ? [r.invoice.id] : [])));
+    plans.push({
+      ...quote,
+      decidedOn: germanToday(quote.decidedAt ?? undefined),
+      rows: overview.rows.map((r) => ({ ...r, draft: r.status === "entwurf" && r.invoice ? (drafts.get(r.invoice.id) ?? null) : null })),
+    });
+  }
+  return plans;
 }

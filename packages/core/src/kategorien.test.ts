@@ -29,6 +29,8 @@ const NEU: [ExpenseCategory, string, string, "sonstigeAufwendungen" | "personala
   ["ausgangsfrachten", "4730", "6740", "sonstigeAufwendungen", `${OC}.freight`],
   // #3374: Eingangsfrachten beim Wareneinkauf gehören zu § 275 Abs. 2 Nr. 5a HGB (Material/Waren), nicht zur Nr.-5-Auffangposition
   ["bezugsnebenkosten", "3800", "5800", "materialaufwand", `${MAT}.material.misc`],
+  // #3601: Zölle und Einfuhrabgaben, DATEV 3850/5840, wie die Bezugsnebenkosten Anschaffungsnebenkosten der Ware
+  ["zoelle", "3850", "5840", "materialaufwand", `${MAT}.material.misc`],
   ["reparatur", "4805", "6470", "sonstigeAufwendungen", `${OC}.fixing`],
   ["kfzSonstige", "4580", "6570", "sonstigeAufwendungen", `${OC}.vehicles`],
   ["berufsgenossenschaft", "4138", "6120", "personalaufwand", `${SOCIAL}.socExp.other`],

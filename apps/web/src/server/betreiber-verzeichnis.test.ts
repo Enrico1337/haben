@@ -234,6 +234,8 @@ it.each([
   ["open", "same_tab", "same-tab, new-tab oder frame"],
   ["oeffnen", "hier", "unbekannt"],
   ["ziel", "tab", "unbekannt"],
+  ["mode", "ja", "true oder false"],
+  ["mode", "true", "true oder false"],
 ])("nennt bei ungültigem Feld %s am zweiten Link Datei, Eintrag und Grund", (feld, wert, grund) => {
   const zweite = { name: "Hilfe", url: "https://hilfe.example", [feld]: wert };
   const toml =
@@ -243,6 +245,40 @@ it.each([
       .map(([k, v]) => `${k} = "${v}"`)
       .join("\n");
   expect(() => mitLinks(toml)).toThrow(new RegExp(`betreiber.toml.*links\\[2\\].${feld}.*${grund}`));
+});
+
+it("nimmt mode = true an Links im selben und im neuen Tab (#3394)", () => {
+  const { links } = mitLinks(`[[links]]
+name = "Portal"
+url = "https://portal.example"
+open = "same-tab"
+mode = true
+[[links]]
+name = "Konto"
+url = "https://konto.example"
+mode = true
+[[links]]
+name = "Hilfe"
+url = "https://hilfe.example"
+mode = false
+[[links]]
+name = "Archiv"
+url = "https://archiv.example"
+open = "frame"
+mode = false`);
+  expect(links).toEqual([
+    { id: "betreiber-1", name: "Portal", url: "https://portal.example/", position: "after", openMode: "same_tab", passesMode: true },
+    { id: "betreiber-2", name: "Konto", url: "https://konto.example/", position: "after", openMode: "new_tab", passesMode: true },
+    { id: "betreiber-3", name: "Hilfe", url: "https://hilfe.example/", position: "after", openMode: "new_tab" },
+    { id: "betreiber-4", name: "Archiv", url: "https://archiv.example/", position: "after", openMode: "frame" },
+  ]);
+  expect(links.filter((link) => "passesMode" in link).map((link) => link.id)).toEqual(["betreiber-1", "betreiber-2"]);
+});
+
+it("lehnt mode = true mit open = frame ab (#3394)", () => {
+  expect(() => mitLinks('[[links]]\nname = "Archiv"\nurl = "https://archiv.example"\nopen = "frame"\nmode = true')).toThrow(
+    /betreiber.toml.*links\[1\].mode.*same-tab oder new-tab/,
+  );
 });
 
 it("erklärt auch ein fehlendes Feld am Link auf Deutsch (#3242)", () => {

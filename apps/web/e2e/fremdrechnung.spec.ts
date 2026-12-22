@@ -610,7 +610,8 @@ test("Zu übernehmen: ein Fremdsystem liefert über die REST-API ein, die Angabe
     const form = page.getByRole("form", { name: "Neues Token" });
     const rechte = form.getByRole("group", { name: "Rechte" });
     await form.getByLabel("Name").fill("Webshop-Anbindung");
-    await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
+    await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+    await rechte.getByText("Weitere Rechte").click();
     await rechte.getByRole("checkbox", { name: /rechnungen:extern/ }).check();
     await form.getByRole("button", { name: "Token anlegen" }).click();
     const auth = { Authorization: `Bearer ${await page.getByLabel(/Token für „Webshop-Anbindung“/).inputValue()}` };
@@ -722,6 +723,47 @@ test("Abgerufene Mails: eine abgelegte Ausgangsrechnung steht nicht als „Über
     await expect(zeile).not.toContainText("Übersprungen");
   });
 });
+
+for (const { art, nummer, titel } of [
+  { art: "eigene Rechnung", nummer: "FS-3543", titel: "Als Ausgangsrechnung übernommen" },
+  { art: "Gutschrift", nummer: "GS-3543", titel: "Als Gutschrift übernommen" },
+]) {
+  test(`${art} als Beleg hochgeladen, dann als Ausgangsrechnung: Der Beleg ist erledigt und verweist auf die Rechnung (#3543)`, async () => {
+    const pdf = await fremdesPdf(page, nummer);
+    await gehe(page, "/belege");
+    await page.locator("input[type=file][multiple]").setInputFiles([{ name: `${nummer}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(pdf) }]);
+    await expect(page.getByText(`${nummer}.pdf: abgelegt.`)).toBeVisible();
+
+    await formularOeffnen(page);
+    await datei(page, `${nummer}.pdf`, pdf);
+    if (art === "Gutschrift") {
+      await page.getByLabel("Der Kunde hat diese Rechnung ausgestellt (Gutschrift)").check();
+      await page.getByLabel("Nummer der Gutschrift").fill(nummer);
+      await page.getByLabel("Gutschriftdatum").fill(day(-7));
+      await page.getByLabel("Netto 1 (€)").fill("9,02");
+      await page.getByLabel("Steuer 1 (€)").fill("1,71");
+    } else {
+      await angabenEintragen(nummer);
+    }
+    await kundeWaehlen(page, KUNDE);
+    await page.getByRole("button", { name: "Übernehmen", exact: true }).click();
+    await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+
+    await gehe(page, "/belege");
+    await page
+      .getByRole("link", { name: new RegExp(`${nummer}\\.pdf`) })
+      .first()
+      .click();
+    await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+    const hinweis = page.getByRole("status").filter({ hasText: titel });
+    await expect(hinweis).toBeVisible();
+    await expect(page.getByRole("button", { name: "Buchen", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Rückgängig" })).toHaveCount(0);
+    expect(await axeVerstoesse(page)).toEqual([]);
+    await hinweis.getByRole("link", { name: "Zur Rechnung" }).click();
+    await expect(page.getByRole("heading", { name: `Rechnung ${nummer}` })).toBeVisible();
+  });
+}
 
 test("Beleg-Gutschrift: erkannt, ohne zweiten Upload übernommen, Beleg abgelegt (#2584)", async () => {
   // Ohne KI-Auslesung erkennt Haben die Gutschrift am Titel und an der eigenen Steuernummer im Text

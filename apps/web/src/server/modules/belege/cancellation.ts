@@ -322,6 +322,8 @@ export async function reenterDocument(actor: string, id: string): Promise<string
           serviceFrom: d.serviceFrom,
           serviceTo: d.serviceTo,
           payment: d.payment,
+          // Dieselbe Zahlung wie am stornierten Beleg: auch ihr „Bezahlt am“ (#3625)
+          paidAt: d.paidAt,
           note: d.note,
           currency: d.currency,
           exchangeRate: d.exchangeRate,

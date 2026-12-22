@@ -210,6 +210,29 @@ describe.skipIf(!testDatabaseUrl)("REST-API POST /angebote/{id}/rechnung (Postgr
     expect((await without.json()).error.message).toContain("bereits eine Rechnung");
   });
 
+  it("die Referenz einer stornierten Rechnung: 409 mit Nummer und ID statt der Rechnung, nicht storniert 200 (#1315)", async () => {
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+    const quote = await finalQuote();
+    const reference = { externalSource: "alfcon", externalId: "auftrag-storniert" };
+    const { id } = await (await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference)).json();
+    const final = await rechnungen.finalizeInvoice(actor, id, kleinunternehmerStand);
+    const again = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ id, status: "final" });
+
+    await rechnungen.cancelInvoice(actor, id, today);
+    const cancelled = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference);
+    expect(cancelled.status).toBe(409);
+    const { error } = await cancelled.json();
+    expect(error).toMatchObject({ code: "conflict", existingId: id });
+    expect(error.message).toContain(final.number);
+    expect(error.message).toContain(id);
+    expect(error.message).toContain("replacesInvoiceId");
+    // Kein zweiter Entwurf zum Angebot
+    const rows = await sql`select id from invoices where quote_id = ${quote.id} and kind = 'rechnung'`;
+    expect(rows.map((row) => row.id)).toEqual([id]);
+  });
+
   it("lehnt Entwürfe, unbekannte Angebote, halbe Referenzen und fehlende Rechte ab", async () => {
     const draft = await rechnungen.createQuoteDraft(actor, {
       contactId,

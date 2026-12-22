@@ -127,12 +127,15 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
       ueberfaellig: true,
       faellig: "2026-11-01",
       privat: false,
+      // Jeder Posten verlinkt seine Quelle wie die Seite
+      link: expect.stringMatching(/\/rechnungen\/[0-9a-f-]{36}$/),
     });
     expect(ergebnis.posten[2]).toMatchObject({
       datum: "2026-12-01",
       betrag: 5000,
       richtung: "ausgang",
       quelle: { art: "Dauerbeleg" },
+      link: expect.stringMatching(/\/dauerbelege\/[0-9a-f-]{36}$/),
       sicherheit: "erwartet",
       ueberfaellig: false,
     });
@@ -153,12 +156,19 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
     expect(ohne.zusammenfassung).toMatchObject({ eingaenge: 1500, ende: 8500 });
     expect(ohne.link).toMatch(/\?horizont=4w&ueberfaellige=false$/);
 
+    // Skonto ab Werk aus; an steht es in Ergebnis und Link (ohne E-Rechnung mit Skonto ändert es hier nichts)
+    expect(kurz).toMatchObject({ skonto: false });
+    const skonto = await run({ horizont: "4w", skonto: true });
+    expect(skonto).toMatchObject({ skonto: true, total: 3 });
+    expect(skonto.link).toMatch(/\?horizont=4w&skonto=true$/);
+
     const monate = await run({ horizont: "12m" });
     expect(monate.zeitraeume[1]).toMatchObject({ von: "2026-12-01", bis: "2026-12-31" });
   });
 
-  it("vermerkt private Posten, etwa die Einkommensteuer im Einzelunternehmen, und nennt die Quelle lesbar", async () => {
-    const { postenAusgabe } = await import("./liquiditaet.ts");
+  it("vermerkt private Posten, etwa die Einkommensteuer im Einzelunternehmen, und nennt die Quelle lesbar mit Link", async () => {
+    const { postenAusgabe: ausgabe } = await import("./liquiditaet.ts");
+    const postenAusgabe = (p: Parameters<typeof ausgabe>[0]) => ausgabe(p, (pfad) => `https://haben.example${pfad}`);
     expect(
       postenAusgabe({
         datum: "2026-12-10",
@@ -178,6 +188,7 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
       sicherheit: "geschätzt",
       ueberfaellig: false,
       privat: true,
+      link: "https://haben.example/bank?umsatz=2026&konto=alle&filter=alle",
     });
     // Löhne aus früheren Zeiträumen haben keine Quelle: id null statt leerem Text
     expect(
@@ -190,6 +201,40 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
         sicherheit: "fest",
       }).quelle,
     ).toEqual({ art: "Lohn", id: null });
+    // Abschlag aus dem Zahlungsplan: Link auf das Angebot (#2538)
+    expect(
+      postenAusgabe({
+        datum: "2026-12-04",
+        betrag: 357_000,
+        richtung: "ein",
+        text: "1. Anzahlung 30 % · AN-2026-004 · Muster GmbH",
+        quelle: { art: "abschlag", id: "a1" },
+        sicherheit: "geschaetzt",
+      }),
+    ).toMatchObject({ quelle: { art: "Abschlag", id: "a1" }, link: "https://haben.example/angebote/a1" });
+    // Nachzahlung der Vorjahre: Umsatzsteuer in die Jahreserklärung, Körperschaftsteuer in den Abschluss
+    expect(
+      postenAusgabe({
+        datum: "2026-12-02",
+        betrag: 200_000,
+        richtung: "aus",
+        text: "Körperschaftsteuer und Soli 2025, Nachzahlung laut Steuerberechnung",
+        quelle: { art: "nachzahlung", id: "kst-2025" },
+        sicherheit: "erwartet",
+      }),
+    ).toMatchObject({ quelle: { art: "Nachzahlung", id: "kst-2025" }, link: "https://haben.example/abschluss/2025" });
+    // Zum Skonto-Termin: Betrag schon gekürzt, dazu Fälligkeit, Satz und Abzug in Euro
+    expect(
+      postenAusgabe({
+        datum: "2026-09-22",
+        betrag: 21_132,
+        richtung: "aus",
+        text: "RE-2026/0815 · Netzwerk Hosting GmbH",
+        quelle: { art: "beleg", id: "b1" },
+        sicherheit: "fest",
+        skonto: { faellig: "2026-09-29", prozent: 250, abzug: 431 },
+      }),
+    ).toMatchObject({ betrag: 211.32, skonto: { faelligkeit: "2026-09-29", prozent: 2.5, abzug: 4.31 }, link: "https://haben.example/belege/b1" });
     // Zahlungsverhalten liefert den erwarteten Termin und die Fälligkeit getrennt (#2759)
     expect(
       postenAusgabe({
@@ -245,7 +290,7 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
         datum: "2027-01-01",
         stand: 6500,
         fehlt: 1500,
-        text: "Kontostand unterschreitet Mindestbestand am 01.01.2027. Erwartet 6.500,00 €, 1.500,00 € unter dem Mindestbestand von 8.000,00 €",
+        text: "Kontostand unterschreitet Mindestbestand am 01.01.2027. Erwartet 6.500,00 €, 1.500,00 € unter dem Mindestbestand von 8.000,00 €.",
       },
     });
     expect(await liquiditaet.mindestbestandWarnung(HEUTE)).toMatchObject({ datum: "2027-01-01", stand: 650_000 });
@@ -263,7 +308,12 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
       expect.stringContaining("kein Konto im Startwert"),
       (await import("../liquiditaet/vorauszahlungen.ts")).EST_VORAUSZAHLUNG_UNBEKANNT,
     ]);
-    expect(ergebnis.konten.map((k) => k.warnung)).toEqual(Array(3).fill(expect.stringContaining("Kein Kontostand bekannt")));
+    // Die Rücklage zählt nicht zum Startwert; ohne Stand fehlt sie in der Rücklage
+    expect(ergebnis.konten.map((k) => [k.name, k.warnung])).toEqual([
+      ["Giro", "Kein Kontostand bekannt; das Konto fehlt im Startwert."],
+      ["Rücklage", "Kein Kontostand bekannt; das Konto fehlt in der Rücklage."],
+      ["Steuerkonto", "Kein Kontostand bekannt; das Konto fehlt im Startwert."],
+    ]);
     expect(ergebnis.konten.map((k) => [k.stand, k.datum])).toEqual(Array(3).fill([null, null]));
   });
 

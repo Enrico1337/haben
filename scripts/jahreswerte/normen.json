@@ -131,6 +131,14 @@
       "sha256": "3f99c7eec3bb470154df8c269d5684ab00a2ff20d71461ccba8eb065c2434aec"
     },
     {
+      "id": "estg-35",
+      "norm": "§ 35 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__35.html",
+      "zweck": "Anteile der Gesellschafter am Gewerbesteuer-Messbetrag nach dem allgemeinen Schlüssel (Abs. 2 Satz 2), als Prozentsatz mit zwei Nachkommastellen (Satz 4), und an der Gewerbesteuer (Satz 1, Abs. 4)",
+      "stellen": ["packages/core/src/gewerbesteuer.ts", "apps/web/src/server/modules/jahreserklaerung/gbr-gewerbesteuer.ts", "docs/gbr-gewerbesteuer.md"],
+      "sha256": "0bc39fa4a35400de2b924ce1b2e2b919f835deef561f45a6b65ea9a13a305233"
+    },
+    {
       "id": "estg-41",
       "norm": "§ 41 EStG",
       "url": "https://www.gesetze-im-internet.de/estg/__41.html",
@@ -154,25 +162,68 @@
       "id": "gewstg-8",
       "norm": "§ 8 GewStG",
       "url": "https://www.gesetze-im-internet.de/gewstg/__8.html",
-      "zweck": "Hinzurechnung nach § 8 Nr. 1 (Anteile je Gruppe, Freibetrag 200.000 €, halbe Hinzurechnung für Elektrofahrzeuge und Fahrräder): Gewerbesteuer einer GmbH oder UG und Gewerbesteuererklärung",
-      "stellen": ["packages/core/src/koerperschaft.ts", "packages/elster/src/gewst.ts", "docs/gmbh-abschluss.md"],
+      "zweck": "Hinzurechnung nach § 8 Nr. 1 (Anteile je Gruppe, Freibetrag 200.000 €, halbe Hinzurechnung für Elektrofahrzeuge und Fahrräder): Gewerbesteuer einer GmbH oder UG aus den Salden, der gewerblichen GbR aus den Ausgaben der EÜR, und Gewerbesteuererklärung",
+      "stellen": ["packages/core/src/gewerbesteuer.ts", "packages/elster/src/gewst.ts", "docs/gmbh-abschluss.md", "docs/gbr-gewerbesteuer.md"],
       "sha256": "66ca8150ad9bcf47b3a4909dd1a8bf62867935f9f8571e0a4982e33ddc86d36d"
     },
     {
       "id": "gewstg-16",
       "norm": "§ 16 GewStG",
       "url": "https://www.gesetze-im-internet.de/gewstg/__16.html",
-      "zweck": "Mindesthebesatz der Gewerbesteuer (200 % bis 2026, 280 % ab 2027): Prüfung und Vorschlag des Hebesatzes einer GmbH oder UG",
-      "stellen": ["packages/core/src/koerperschaft.ts", "apps/web/src/server/modules/koerperschaft/koerperschaft.ts", "docs/gmbh-abschluss.md"],
+      "zweck": "Mindesthebesatz der Gewerbesteuer (200 % bis 2026, 280 % ab 2027): Prüfung und Vorschlag des Hebesatzes einer GmbH oder UG und einer gewerblichen GbR",
+      "stellen": [
+        "packages/core/src/gewerbesteuer.ts",
+        "apps/web/src/server/modules/koerperschaft/koerperschaft.ts",
+        "apps/web/src/server/modules/jahreserklaerung/gbr-gewerbesteuer.ts",
+        "docs/gmbh-abschluss.md",
+        "docs/gbr-gewerbesteuer.md"
+      ],
       "sha256": "0417e1743f74ad9942502cf736959ee5fd56c037931c6fbfca31b5f6b49e52f9"
     },
     {
       "id": "gewstg-36",
       "norm": "§ 36 GewStG",
       "url": "https://www.gesetze-im-internet.de/gewstg/__36.html",
-      "zweck": "Zeitliche Anwendung, darunter die halbe Hinzurechnung für Elektrofahrzeuge und Fahrräder letztmals für 2030 (Abs. 4) und der Mindesthebesatz ab 2027 (Abs. 5b)",
-      "stellen": ["packages/core/src/koerperschaft.ts", "docs/gmbh-abschluss.md"],
+      "zweck": "Zeitliche Anwendung, darunter die halbe Hinzurechnung für Elektrofahrzeuge und Fahrräder letztmals für 2030 (Abs. 4), die Kürzung um die Grundsteuer ab 2025 (Abs. 4b) und der Mindesthebesatz ab 2027 (Abs. 5b)",
+      "stellen": [
+        "packages/core/src/gewerbesteuer.ts",
+        "apps/web/src/routes/_app/jahreserklaerung/-gbr-gewerbesteuer.tsx",
+        "docs/gmbh-abschluss.md",
+        "docs/gbr-gewerbesteuer.md"
+      ],
       "sha256": "38499b26399d567a30b339a8fad2242dae9cfa4681008d0e6aabc9af39bc756d"
+    },
+    {
+      "id": "gewstg-9",
+      "norm": "§ 9 GewStG",
+      "url": "https://www.gesetze-im-internet.de/gewstg/__9.html",
+      "zweck": "Kürzungen, Nr. 1 für Grundbesitz (ab 2025 die gebuchte Grundsteuer): Hinweis zu den Kürzungen der gewerblichen GbR",
+      "stellen": ["apps/web/src/routes/_app/jahreserklaerung/-gbr-gewerbesteuer.tsx", "docs/gbr-gewerbesteuer.md"],
+      "sha256": "6422041793a5985001acd446408ede543ee2206500c329471b65f29eb0157c77"
+    },
+    {
+      "id": "gewstg-10a",
+      "norm": "§ 10a GewStG",
+      "url": "https://www.gesetze-im-internet.de/gewstg/__10a.html",
+      "zweck": "Gewerbeverlust mit Mindestbesteuerung (Sockel 1 Mio. €, darüber 60 %), Zurechnung an Mitunternehmer (Sätze 4 und 5, nicht gerechnet), Feststellung (Satz 6)",
+      "stellen": ["packages/core/src/steuer-rechnen.ts", "packages/core/src/gewerbesteuer.ts", "docs/gbr-gewerbesteuer.md"],
+      "sha256": "c77070c489b0ba5a2d49930dc449a6e701dd4317f77c97d19f7202804ba9657f"
+    },
+    {
+      "id": "gewstg-11",
+      "norm": "§ 11 GewStG",
+      "url": "https://www.gesetze-im-internet.de/gewstg/__11.html",
+      "zweck": "Abrunden auf volle 100 €, Freibetrag 24.500 € für Personengesellschaften (Abs. 1 Satz 3 Nr. 1), Steuermesszahl 3,5 % (Abs. 2)",
+      "stellen": ["packages/core/src/gewerbesteuer.ts", "docs/gbr-gewerbesteuer.md"],
+      "sha256": "97adc140ec3a642633d44cb99e730e6a073bc349340596da2e16289d9dec80cd"
+    },
+    {
+      "id": "gewstdv-25",
+      "norm": "§ 25 GewStDV",
+      "url": "https://www.gesetze-im-internet.de/gewstdv_1955/__25.html",
+      "zweck": "Pflicht zur Gewerbesteuererklärung: Gewerbeertrag über 24.500 € (Abs. 1 Nr. 1), festgestellter Fehlbetrag des Vorjahres (Nr. 6)",
+      "stellen": ["packages/core/src/gewerbesteuer.ts", "apps/web/src/routes/_app/jahreserklaerung/-gbr-gewerbesteuer.tsx", "docs/gbr-gewerbesteuer.md"],
+      "sha256": "073568d07aa277faa6b0cc349812c5f23c9c26d5465866863b3494117d69caad"
     },
     {
       "id": "ao-146a",

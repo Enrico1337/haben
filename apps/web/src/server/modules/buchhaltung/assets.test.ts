@@ -23,7 +23,7 @@ describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
 
   beforeEach(async () => {
     await leeren(sql)`truncate asset_depreciations, assets, allocations, bank_transactions, bank_imports, bank_accounts,
-      journal_lines, journal_entries, document_amounts, documents, company cascade`;
+      journal_lines, journal_entries, document_amounts, documents, cost_centers, company cascade`;
     await sql`insert into company (id, name, versteuerung, kontenrahmen, bundesland) values (1, 'Testfirma', 'ist', 'SKR03', 'BY')`;
   });
 
@@ -197,6 +197,26 @@ describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
     expect(updated.openingBookValue).toBe(2_300_000);
     await assets.deleteAsset(actor, asset.id);
     expect(await assets.listAssets(2026)).toEqual([]);
+  });
+
+  it("weist die AfA des Laptops im Zweckbetrieb aus (#3325)", async () => {
+    await sql`update company set rechtsform = 'gmbh', sphaeren = true`;
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const kost1Id = await createCostCenter(actor, { dimension: "kost1", code: "3", name: "Kurse", sphaere: "zweckbetrieb" });
+    await assets.createAsset(actor, {
+      ...takeover,
+      name: "Laptop",
+      kind: "edv",
+      acquisitionDate: "2026-01-01",
+      cost: 1800_00,
+      openingBookValue: 1800_00,
+      usefulLifeMonths: 36,
+      kost1Id,
+    });
+    await assets.bookDepreciation(actor, 2026, "2026-12-05");
+    const { sphaerenBericht } = await import("../auswertungen/index.ts");
+    const bericht = await sphaerenBericht({ von: "2026-01-01", bis: "2026-12-31", seite: 1 });
+    expect(bericht!.gruppen.find((g) => g.gruppe === "zweckbetrieb")?.aufwand).toBe(600_00);
   });
 
   it("übernimmt beide Dimensionen in die Aufwandzeile der AfA, auch wenn KOST1 inzwischen archiviert ist (#313)", async () => {

@@ -6,7 +6,7 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "start": "bun src/main.ts",
-    "typecheck": "bun --bun tsc -p ."
+    "typecheck": "bun check --no-script -p ."
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.0",

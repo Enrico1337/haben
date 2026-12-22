@@ -9,6 +9,7 @@ import { fastbillPartlyCanceledByYear } from "./fastbill-abgleich.ts";
 import { fastbillWaitingByYear } from "./fastbill-belege.ts";
 import { mocoOverpaidByYear } from "./moco-abgleich.ts";
 import { papierkramBankSums } from "./papierkram-bank.ts";
+import { papierkramExportAccountKinds } from "./papierkram-kategorie.ts";
 import { abgleichJahr } from "./umzug-abgleich-jahr.ts";
 import { legacyTaxSetFields } from "./sevdesk-steuerarten.ts";
 import { latestImportFor } from "./umzug-lauf.ts";
@@ -34,7 +35,7 @@ async function reconciliationData() {
   const [known, kinds] = await Promise.all([loadSevdeskAccountCategories(), loadSevdeskAccountKinds()]);
   const classified = voucherRows.map((v) => {
     const categories = sevdeskCategories(v.categories, v.positionAccounts, known);
-    const accountKinds = sevdeskAccountKinds(v.categories, v.positionAccounts, kinds);
+    const accountKinds = sevdeskAccountKinds(v.categories, v.positionAccounts, kinds) ?? papierkramExportAccountKinds(v);
     return {
       ...v,
       categories,

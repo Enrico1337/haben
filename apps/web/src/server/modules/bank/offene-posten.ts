@@ -1,5 +1,5 @@
 import { compactIban, documentOpen, invoiceOpen, paidTaxShares, skontoZahlfristen, type InvoiceTotals, type OpenItem } from "@haben/core";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import { documentNotCancelled } from "../../db/document-cancelled.ts";
 import {
@@ -43,7 +43,8 @@ async function finalInvoiceRows() {
       buyerOrderReference: schema.invoices.buyerOrderReference,
       sellerOrderReference: schema.invoices.sellerOrderReference,
       paymentReference: schema.invoices.paymentReference,
-      seller: schema.invoices.seller,
+      // Bei abgetretenen Forderungen ist das eigene Bankkonto kein Ziel für die Kundenzahlung.
+      zielIban: sql<string | null>`case when ${schema.invoices.factoring} is null then ${schema.invoices.seller} ->> 'iban' end`,
     })
     .from(schema.invoices)
     .leftJoin(schema.contacts, eq(schema.contacts.id, schema.invoices.contactId))
@@ -206,7 +207,7 @@ export async function openItems(): Promise<OpenItem[]> {
   // Erst wenn eine Rechnung auf ein weiteres Zahlungskonto lautet (#1887), sagt das Konto etwas; sonst stünde es an jedem
   // Vorschlag, auch nach einem Wechsel der eigenen IBAN
   const weitere = new Set((await listBankverbindungen()).map((b) => b.iban));
-  const mitZielkonto = invoices.some((inv) => inv.seller?.iban && weitere.has(compactIban(inv.seller.iban)));
+  const mitZielkonto = invoices.some((inv) => inv.zielIban && weitere.has(compactIban(inv.zielIban)));
   const items: OpenItem[] = [];
   for (const inv of invoices) {
     const paid = invoicePaid.get(inv.id) ?? 0;
@@ -229,7 +230,7 @@ export async function openItems(): Promise<OpenItem[]> {
       ...(inv.paymentReference ? { paymentReference: inv.paymentReference } : {}),
       currency: inv.currency,
       ...(skonto.length > 0 ? { skonto } : {}),
-      ...(mitZielkonto && inv.seller?.iban ? { zielIban: inv.seller.iban } : {}),
+      ...(mitZielkonto && inv.zielIban ? { zielIban: inv.zielIban } : {}),
     });
   }
   attachOpenCorrections(items, invoices);

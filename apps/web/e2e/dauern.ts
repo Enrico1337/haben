@@ -17,7 +17,6 @@ export const DAUER_AUSNAHMEN: Readonly<Record<string, number>> = {
   "rechnungen-artikel": 320,
   "belege-steuern-belege": 300,
   "mit-daten": 280,
-  steuerbefreiung: 250,
 };
 
 /** Ein Test, wie der Reporter ihn sieht: Projekt, Beginn und Dauer in Millisekunden */

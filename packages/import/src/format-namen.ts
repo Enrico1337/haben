@@ -3,7 +3,7 @@ import type { StatementFormat } from "./types.ts";
 
 /**
  * Name der Quelle je Format, für Meldungen und die Kontenliste der Bankseite. Gleicher Name heißt gleiche Quelle beim Wechsel
- * (quellenHinweis in apps/web, modules/bank/quellen.ts). Als `Record<StatementFormat, …>` meldet tsc ein neues Format, das hier fehlt.
+ * (quellenHinweis in apps/web, modules/bank/quellen.ts). Als `Record<StatementFormat, …>` meldet der Typecheck ein neues Format, das hier fehlt.
  */
 export const FORMAT_NAMEN: Record<StatementFormat, string> = {
   "dkb-csv": "DKB",

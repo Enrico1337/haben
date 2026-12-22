@@ -1,6 +1,7 @@
 import { UserError } from "../../errors.ts";
 import { adoptForeignInvoiceFile, eindeutigeFremdrechnung, UmsatzgrenzeError, type UmsatzStand } from "../rechnungen/index.ts";
-import { markOutgoingAdopted, outgoingFile } from "./inbox-ausgang.ts";
+import { outgoingFile } from "./inbox-ausgang.ts";
+import { rechnungUebernommen } from "./rechnung-uebernommen.ts";
 
 /*
  * „Alle eindeutigen übernehmen“ unter „Zu übernehmen“ (#2628): erst prüfen, welche wartenden Ausgangsrechnungen eindeutig sind
@@ -69,9 +70,8 @@ export async function eindeutigeUebernehmen(actor: string, ids: readonly string[
       continue;
     }
     try {
-      const { id: invoiceId } = await adoptForeignInvoiceFile(actor, geprueft.angaben, geprueft.file, umsatzStand, (tx, rechnung) =>
-        markOutgoingAdopted(actor, id, rechnung, tx),
-      );
+      const danach = rechnungUebernommen(actor, { postfach: id, art: geprueft.angaben.art });
+      const { id: invoiceId } = await adoptForeignInvoiceFile(actor, geprueft.angaben, geprueft.file, umsatzStand, danach);
       ergebnis.push({ id, nummer: geprueft.nummer, invoiceId });
     } catch (error) {
       if (error instanceof UmsatzgrenzeError) {

@@ -466,12 +466,14 @@ test("Aktionen unter dem Titel stehen rechtsbündig, wenn der Kopf umbricht", as
   expect(Math.abs(ende - rechts)).toBeLessThanOrEqual(1);
 });
 
-test("Bank: keine Konto- oder Importaktion im Kopf", async ({ page }) => {
+test("Bank: im Kopf nur Aktionen des gewählten Kontos, keine Kontoanlage", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await gehe(page, "/bank");
   const head = page.locator(".main > .page-head");
   await expect(head.getByRole("heading", { name: "Bank", exact: true })).toBeVisible();
-  await expect(head.getByRole("button")).toHaveCount(0);
+  await expect(head.getByRole("button")).toHaveCount(2);
+  await expect(head.getByRole("button", { name: "Datei importieren", exact: true })).toBeVisible();
+  await expect(head.getByRole("button", { name: /^Aktionen für / })).toBeVisible();
 });
 
 // Am Handy stehen die Aktionen des Rechnungsentwurfs in der Leiste (#396, #355 Variante E); die Leiste des

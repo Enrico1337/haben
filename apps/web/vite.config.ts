@@ -11,7 +11,7 @@ import { redact } from "@tanstack/redact/vite";
 const VERSION = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version;
 
 /**
- * Dateien aus public/ und /sw.js haben keinen Hash im Namen (Icons, Skripte für die Importe): Nach
+ * Dateien aus public/, /sw.js und /sevdesk-sicherung.js haben keinen Hash im Namen (Icons, Skripte für die Importe): Nach
  * einem Update fragt der Browser mit dem ETag nach, statt bis zu Stunden eine alte Fassung aus seinem oder dem Cache
  * eines CDN zu nehmen. Je Datei eine Regel, damit sie sich nicht mit `/assets/**` (immutable, von Nitro) oder den
  * Seiten überschneidet; die bekommen ihren Cache-Control in src/start.ts.
@@ -23,49 +23,76 @@ const publicRouteRules = Object.fromEntries(
       .filter((entry) => entry.isFile())
       .map((entry) => `/${relative(PUBLIC_DIR, join(entry.parentPath, entry.name)).replaceAll("\\", "/")}`),
     "/sw.js",
+    "/sevdesk-sicherung.js",
   ].map((pfad) => [pfad, { headers: { "cache-control": "no-cache" } }]),
 );
 
 const SW_EINSTIEG = fileURLToPath(new URL("src/share-worker.ts", import.meta.url));
+const SEVDESK_EINSTIEG = fileURLToPath(new URL("../../packages/import/src/sevdesk/web-sicherung/skript.ts", import.meta.url));
 
-/**
- * Bündelt src/share-worker.ts samt Upload-Logik zu einem klassischen Skript: Module als Service Worker kennt nicht
- * jeder Browser, und importScripts bräuchte einen zweiten Namen mit Hash.
- */
-async function serviceWorkerBauen(minify: boolean): Promise<string> {
+/** Bündelt einen Einstieg zu einem klassischen Skript (IIFE) unter festem Namen */
+async function skriptBauen(einstieg: string, name: string, minify: boolean, banner = ""): Promise<string> {
   const ergebnis = await build({
     configFile: false,
     root: fileURLToPath(new URL(".", import.meta.url)),
     publicDir: false,
     logLevel: "warn",
-    build: { write: false, minify, rolldownOptions: { input: SW_EINSTIEG, output: { format: "iife", entryFileNames: "sw.js" } } },
+    build: { write: false, minify, rolldownOptions: { input: einstieg, output: { format: "iife", entryFileNames: name, banner } } },
   });
   const ausgaben = (Array.isArray(ergebnis) ? ergebnis : [ergebnis]) as { output: { type: string; fileName: string; code?: string }[] }[];
-  const skript = ausgaben.flatMap((ausgabe) => ausgabe.output).find((datei) => datei.type === "chunk" && datei.fileName === "sw.js");
-  if (!skript?.code) throw new Error("Service Worker nicht gebaut");
+  const skript = ausgaben.flatMap((ausgabe) => ausgabe.output).find((datei) => datei.type === "chunk" && datei.fileName === name);
+  if (!skript?.code) throw new Error(`${name} nicht gebaut`);
   return skript.code;
 }
 
 /**
- * Der Service Worker unter festem Namen /sw.js, ohne Hash: Installierte Apps registrieren ihn dort, und der Browser
- * erkennt ein Update am geänderten Inhalt. Im Build liegt er neben den Dateien aus public/, im Entwicklungsserver
- * wird er je Abruf gebaut.
+ * Kopf des Sicherungsskripts für sevDesk; „Skript ansehen“ zeigt ihn zuerst. Das Bündel bleibt unverkleinert, damit es
+ * lesbar ist (docs/sevdesk.md, „Ohne REST-API“).
  */
-function serviceWorker(): Plugin {
+const SEVDESK_KOPF = `/*
+ * Sicherung aus sevDesk für den Umzug nach Haben, ohne REST-API (Tarife ohne Buchhaltung Pro).
+ *
+ * Ausführen: In my.sevdesk.de anmelden, die Entwicklerwerkzeuge öffnen (F12), in der Konsole dieses Skript einfügen und
+ * mit Enter starten. Es fragt mit deiner Anmeldung dieselben Adressen ab wie der Abruf mit API-Token und lädt die
+ * Antworten als ZIP-Dateien herunter (je höchstens etwa 50 MB), danach je Jahr den DATEV-Export. Lade die ZIP-Teile in
+ * Haben unter Einstellungen › Import › sevDesk hoch, die DATEV-Exporte im Schritt „DATEV-Export übernehmen“.
+ *
+ * Das Skript liest nur. Jede Anfrage prüft pruefeSevdeskAnfrage (unten, aus pruefung.ts), bevor sie hinausgeht: nur GET
+ * unter /api/v1; einziger POST ist der DATEV-Exportauftrag mit enshrineDocuments=false (nichts wird festgeschrieben);
+ * Pfade mit BookingJob sind gesperrt. Es öffnet keine Seite, auch nicht „Mein Steuerberater“.
+ *
+ * Läuft die Anmeldung ab (nach etwa einer Stunde), hält es an: Seite neu laden und das Skript erneut einfügen. Es setzt
+ * fort, ohne etwas doppelt abzurufen; die Antworten liegen bis dahin im Speicher des Browsers für my.sevdesk.de.
+ *
+ * Gebündelt aus packages/import/src/sevdesk/web-sicherung/ samt dem sevDesk-Client von Haben (AGPL-3.0).
+ */`;
+
+/**
+ * Skripte unter festem Namen, ohne Hash: der Service Worker /sw.js (installierte Apps registrieren ihn dort, der Browser
+ * erkennt ein Update am geänderten Inhalt) und das Sicherungsskript /sevdesk-sicherung.js, das denselben sevDesk-Client
+ * bündelt wie der Abruf mit Token. Im Build liegen sie neben den Dateien aus public/, im Entwicklungsserver werden sie je
+ * Abruf gebaut.
+ */
+function festeSkripte(): Plugin {
+  const skripte = [
+    { pfad: "/sw.js", bauen: (minify: boolean) => skriptBauen(SW_EINSTIEG, "sw.js", minify) },
+    { pfad: "/sevdesk-sicherung.js", bauen: () => skriptBauen(SEVDESK_EINSTIEG, "sevdesk-sicherung.js", false, SEVDESK_KOPF) },
+  ];
   return {
-    name: "haben:service-worker",
+    name: "haben:feste-skripte",
     configureServer(server) {
-      server.middlewares.use("/sw.js", (_req, res, next) => {
-        serviceWorkerBauen(false).then((code) => {
-          res.setHeader("content-type", "text/javascript; charset=utf-8");
-          res.setHeader("cache-control", "no-cache");
-          res.end(code);
-        }, next);
-      });
+      for (const { pfad, bauen } of skripte)
+        server.middlewares.use(pfad, (_req, res, next) => {
+          bauen(false).then((code) => {
+            res.setHeader("content-type", "text/javascript; charset=utf-8");
+            res.setHeader("cache-control", "no-cache");
+            res.end(code);
+          }, next);
+        });
     },
     async generateBundle() {
       if (this.environment.name !== "client") return;
-      this.emitFile({ type: "asset", fileName: "sw.js", source: await serviceWorkerBauen(true) });
+      for (const { pfad, bauen } of skripte) this.emitFile({ type: "asset", fileName: pfad.slice(1), source: await bauen(true) });
     },
   };
 }
@@ -91,7 +118,7 @@ export default defineConfig(({ command }) => ({
   define: { __HABEN_VERSION__: JSON.stringify(VERSION) },
   plugins: [
     keepNativeExternal(),
-    serviceWorker(),
+    festeSkripte(),
     tanstackStart(),
     // die native Bindung löst der Server zur Laufzeit aus apps/web/node_modules auf
     // compressPublicAssets: .br/.gz neben den Assets, auch ohne komprimierenden Proxy davor;

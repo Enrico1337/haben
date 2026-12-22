@@ -6,6 +6,7 @@ import { naechsterTermin } from "@haben/elster/vorauszahlung-zeitraum";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day, YEAR } from "./daten.ts";
+import { erwarteErklaerung } from "./bank-panel.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import {
   axeVerstoesse,
@@ -591,7 +592,7 @@ test("Skonto: Vorgabe und Kunde, Rechnung mit Skonto, Zahlung mit Skonto abgleic
   await warteAufSeite(page);
   const panel = page.getByRole("complementary", { name: "Zuordnung" });
   await expect(panel.getByRole("heading", { name: "Kontor Lindner KG" })).toBeVisible();
-  await expect(panel.getByText("Betrag stimmt mit 3 % Skonto (35,70 €), in der Frist")).toBeVisible();
+  await erwarteErklaerung(panel, "Betrag stimmt mit 3 % Skonto (35,70 €), in der Frist");
   await axe(new URL(page.url()).pathname + new URL(page.url()).search, (p) =>
     expect(p.getByRole("button", { name: "Zuordnen, Rest 35,70 € als Skonto" })).toBeVisible(),
   );
@@ -766,7 +767,7 @@ test("Voranmeldung außerhalb von Haben abgegeben: Abgabe vermerken, Zahllast im
   const panel = page.getByRole("complementary", { name: "Zuordnung" });
   await expect(panel.getByRole("heading", { name: "Finanzamt Regensburg" })).toBeVisible();
   await expect(panel.getByText(`Voranmeldung USt 06/${year}`)).toBeVisible();
-  await expect(panel.getByText("Zeitraum im Verwendungszweck")).toBeVisible();
+  await erwarteErklaerung(panel, "Zeitraum im Verwendungszweck");
   await mitServerAufrufen(page, () => panel.getByRole("button", { name: "Zuordnen", exact: true }).click());
   // Ohne weiteren offenen Umsatz bleibt der Umsatz im Blick, nur ohne die Zuordnung
   await expect(panel.getByRole("button", { name: "Zuordnen", exact: true })).toBeHidden();

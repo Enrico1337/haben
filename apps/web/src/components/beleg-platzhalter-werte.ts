@@ -59,6 +59,8 @@ export function belegPlatzhalter(editor: InvoiceEditorModel, firma: string | nul
   const datum = (iso: string) => (iso ? t.date(iso) : "");
   const person = editor.contactPersons.find((p) => p.id === editor.contactPersonId);
   const konto = editor.bankverbindungen.find((b) => b.id === editor.bankverbindungId);
+  const factoring = editor.kind === "rechnung" && editor.paymentMethod === "ueberweisung" ? editor.factoring : null;
+  const iban = factoring ? factoring.iban : konto?.iban;
   const values: Record<string, string | undefined> = {
     art: editor.kind === "angebot" ? t.titles.angebot : invoiceKindTitle(t, { kind: editor.kind, variant: editor.variant }),
     nummer: editor.nextNumber,
@@ -71,7 +73,7 @@ export function belegPlatzhalter(editor: InvoiceEditorModel, firma: string | nul
     ansprechpartner: person?.name ?? "",
     anrede: anredeVon(person),
     firma: firma ?? undefined,
-    iban: konto ? gruppierteIban(konto.iban) : undefined,
+    iban: iban ? gruppierteIban(iban) : undefined,
   };
   return placeholderGroups(quote ? ANGEBOT_PLATZHALTER : RECHNUNG_PLATZHALTER, values);
 }

@@ -368,7 +368,7 @@ export function ErgebnisSchritt({
       )}
       <div className="banner banner-info">
         <span>
-          Neue Dateien importierst du auf der Bankseite beim ausgewählten Konto oder über <strong>⋯ › Datei importieren</strong> seiner Karte.
+          Neue Dateien importierst du auf der Bankseite beim gewählten Konto über <strong>Datei importieren</strong>.
         </span>
       </div>
       <div className="actions" style={{ justifyContent: "flex-start" }}>

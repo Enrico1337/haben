@@ -6,7 +6,7 @@ import { type DocumentPreview, PreviewButton } from "../../../components/Documen
 import { DocumentStatus } from "../../../components/DocumentStatus.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
-import { alsVorlageAnlegenMoeglich, GUTSCHRIFT_GRUND, istVorlagegrundlage, VORLAGE_NEU_AUSLESEN_TEXT } from "../../../lib/belegliste.ts";
+import { ablegenRuecknehmbar, alsVorlageAnlegenMoeglich, istVorlagegrundlage, VORLAGE_NEU_AUSLESEN_TEXT } from "../../../lib/belegliste.ts";
 import { useKuerzelText } from "../../../lib/tastatur.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { BUCHEN_KUERZEL } from "../../../lib/tastenkuerzel.ts";
@@ -186,7 +186,7 @@ export function belegMenuItems(
     ...(headState.inhaber && original && !doc.abgelegtAm && !data.inVorlage
       ? [{ key: "ablegen", label: "Ablegen — kein Buchungsbeleg", disabled: gesperrt, onSelect: () => headState.api.current?.ablegen() }]
       : []),
-    ...(headState.inhaber && data.zustand === "abgelegt" && doc.abgelegtGrund !== GUTSCHRIFT_GRUND
+    ...(headState.inhaber && data.zustand === "abgelegt" && ablegenRuecknehmbar(data)
       ? [{ key: "zuruecknehmen", label: "Ablegen rückgängig", disabled: gesperrt, onSelect: () => headState.api.current?.ablegenZuruecknehmen() }]
       : []),
     ...(offen && auslesbar

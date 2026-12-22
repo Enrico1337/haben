@@ -14,6 +14,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { sha256Of } from "../../storage.ts";
+import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { BankError } from "./bank-error.ts";
 import { importStatement, type ImportResult, storeStatement, UnbekannteCsvError } from "./statement-import.ts";
 import type { DateiStichtagModus } from "./datei-stichtag.ts";
@@ -146,7 +147,7 @@ async function importMapped(
   const hinweis = futureDateHint(result.statement.transactions, today());
   const statement = hinweis ? { ...result.statement, warnings: [...result.statement.warnings, hinweis] } : result.statement;
   const dateiHash = sha256Of(file.bytes);
-  return withActor(actor, async (tx) => {
+  const ergebnis = await withActor(actor, async (tx) => {
     const imported = await storeStatement(tx, statement, { filename: file.filename, sha256: dateiHash, csvMapping: mapping }, accountId, stichtagModus);
     // Nur eine neue oder geänderte Zuordnung schreiben: jedes UPDATE steht im Änderungsprotokoll
     const [account] = await tx.select({ csvMapping: schema.bankAccounts.csvMapping }).from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId));
@@ -162,6 +163,8 @@ async function importMapped(
       zuordnungGespeichert: changed,
     };
   });
+  if (ergebnis.added > 0) await zuordnenNachImport();
+  return ergebnis;
 }
 
 /** Importiert mit der Zuordnung aus der Vorschau (im Browser gerechnet, mit demselben Parser) und speichert sie am Konto */

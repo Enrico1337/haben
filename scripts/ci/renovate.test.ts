@@ -33,7 +33,7 @@ describe("Renovate", () => {
     const manager = konfiguration().customManagers.find((m) => m.managerFilePatterns.some((p) => new RegExp(p.slice(1, -1)).test(datei)));
     const text = readFileSync(new URL(`../../${datei}`, import.meta.url), "utf8");
     const treffer = (manager?.matchStrings ?? []).flatMap((m) => [...text.matchAll(new RegExp(m, "g"))].map((t) => t.groups?.currentValue));
-    // Ohne Import: scripts/ prüft tsc ohne die Bun-Typen von deploy/
+    // Ohne Import: scripts/ prüft der Typecheck ohne die Bun-Typen von deploy/
     expect(treffer).toEqual([/CADDY_IMAGE = "caddy:([^"]+)"/.exec(text)?.[1]]);
   });
 });

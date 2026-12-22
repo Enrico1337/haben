@@ -1,7 +1,8 @@
 import type { ScheduleYear } from "./afa.ts";
 import { afaJahr, jahresende } from "./afa-stufenplan.ts";
 
-// § 7g Abs. 1 EStG: getrennte Grenzen für Gewinn und offene Abzugsbeträge je Betrieb.
+// § 7g Abs. 1 EStG: getrennte Grenzen für Gewinn und offene Abzugsbeträge je Betrieb (BMF vom 15.06.2022, Rz. 10: betriebsbezogener
+// Höchstbetrag; Rz. 15: bei mehreren Betrieben für jeden gesondert zu prüfen). Der Aufrufer übergibt den Bestand des Betriebs.
 const IAB_GRENZE = 20_000_000;
 
 export function iabAbzug(gewinn: number | null, offenerAltbestand: number | null, erwarteteKosten: number): number | null {

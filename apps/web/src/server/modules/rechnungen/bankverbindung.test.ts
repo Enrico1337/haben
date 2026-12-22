@@ -88,6 +88,66 @@ describe.skipIf(!testDatabaseUrl)("Weitere Zahlungskonten an Rechnung, Angebot u
   /** Zahlungsempfänger in der CII-XML (BG-17) */
   const konto = (xml: string | null) => xml?.match(/<ram:PayeePartyCreditorFinancialAccount>([\s\S]*?)<\/ram:PayeePartyCreditorFinancialAccount>/)?.[1] ?? "";
 
+  it("speichert die Abtretung bewusst; ohne Angabe bleibt sie gespeichert, null entfernt sie", async () => {
+    const factoring = { name: "Testfactor AG", iban: NORD, accountHolder: "Testfactor Treuhand", notice: "Abgetreten.\nBitte an den Factor zahlen." };
+    const draft = await invoices.createDraft(actor, { ...draftInput(), factoring: { ...factoring, iban: "de02 1203 0000 0000 2020 51" } });
+    expect(draft.factoring).toEqual(factoring);
+    expect((await invoices.updateDraft(actor, draft.id, draftInput())).factoring).toEqual(factoring);
+    expect((await invoices.updateDraft(actor, draft.id, { ...draftInput(), factoring: null })).factoring).toBeNull();
+  });
+
+  it("beachtet Abtretungsangaben nur bei Überweisung und prüft Name, IBAN und Hinweis", async () => {
+    const factoring = { name: "Testfactor AG", iban: NORD, notice: "Die Forderung ist abgetreten." };
+    for (const invalid of [
+      { name: " " },
+      { name: "\u000BTestfactor" },
+      { iban: "DE02120300000000202052" },
+      { accountHolder: "Treuhand\uD800" },
+      { notice: " " },
+      { notice: "Abgetreten\u0000" },
+    ]) {
+      const input = { ...draftInput(), factoring: { ...factoring, ...invalid } };
+      expect(invoices.draftSchema.safeParse(input).success).toBe(false);
+      await expect(invoices.createDraft(actor, input)).rejects.toThrow();
+    }
+    const input = { ...draftInput(), factoring };
+    const draft = await invoices.createDraft(actor, input);
+    for (const paymentMethod of ["lastschrift", "bereits_bezahlt"] as const) {
+      expect(invoices.draftSchema.safeParse({ ...input, paymentMethod }).success).toBe(false);
+      await expect(invoices.updateDraft(actor, draft.id, { ...draftInput(), paymentMethod })).rejects.toThrow(/nur bei Rechnungen per Überweisung/);
+    }
+    // Eine REST-Änderung übernimmt die Angaben aus der gesperrten Zeile, auch wenn sie selbst null übergibt.
+    expect((await invoices.updateDraft(actor, draft.id, { ...draftInput(), factoring: null }, undefined, "beibehalten")).factoring).toEqual(factoring);
+  });
+
+  it("versiegelt die Abtretung, übernimmt sie nur beim gezielten Ersatz und erstellt dafür keine Mahnung", async () => {
+    const factoring = { name: "Testfactor AG", iban: NORD, notice: "Die Forderung ist abgetreten." };
+    const input = { ...draftInput({ note: "Zahlung an {iban}." }), factoring };
+    const draft = await invoices.createDraft(actor, input);
+    const final = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+
+    expect(final.factoring).toEqual(factoring);
+    expect(final.note).toContain("DE02 1203 0000 0000 2020 51");
+    expect(konto(final.xml)).toContain(NORD);
+    expect(final.xml).not.toContain(STANDARD);
+    expect(
+      (
+        await sql`select seal.format, (doc.body::jsonb -> 'factoring') as factoring
+        from seals seal join seal_documents doc on doc.seal_id = seal.id
+        where seal.table_name = 'invoices' and seal.row_id = ${final.id}`
+      )[0],
+    ).toMatchObject({ format: 5, factoring });
+    expect((await integrity.checkIntegrity("2026-10-10")).problems.filter((p) => p.zeile === final.id)).toEqual([]);
+    expect((await invoices.copyInvoice(actor, final.id, "2026-10-10")).factoring).toBeNull();
+    expect((await invoices.overdueInvoices("2026-10-10")).find((item) => item.id === final.id)?.abgetreten).toBe(true);
+    await expect(invoices.dunningDraft(final.id, "2026-10-10")).rejects.toThrow(/abgetretene Forderungen/);
+    const korrektur = await invoices.createCorrection(actor, final.id, "2026-10-10");
+    expect(korrektur.factoring).toBeNull();
+    await invoices.deleteDraft(actor, korrektur.id);
+    expect((await invoices.cancelInvoice(actor, final.id, "2026-10-10")).factoring).toBeNull();
+    expect((await invoices.copyInvoice(actor, final.id, "2026-10-10", { replacement: true })).factoring).toEqual(factoring);
+  });
+
   it("prüft IBAN und BIC, lehnt die Standard-IBAN und doppelte ab", async () => {
     expect(
       stammdaten.bankverbindungSchema.parse({ bezeichnung: " Rücklage ", iban: "de02 1203 0000 0000 2020 51", bic: "", bank: "", kontoinhaber: "" }),
@@ -163,11 +223,19 @@ describe.skipIf(!testDatabaseUrl)("Weitere Zahlungskonten an Rechnung, Angebot u
   it("Bankabgleich: offene Rechnungen nennen ihr Zielkonto, sobald eine auf ein weiteres Zahlungskonto lautet", async () => {
     const { openItems } = await import("../bank/offene-posten.ts");
     const standard = await invoices.finalizeInvoice(actor, (await invoices.createDraft(actor, draftInput())).id, kleinunternehmerStand);
+    const factoring = { name: "Testfactor AG", iban: "DE75512108001245126199", notice: "Die Forderung ist abgetreten." };
+    const abgetreten = await invoices.finalizeInvoice(
+      actor,
+      (await invoices.createDraft(actor, { ...draftInput({ bankverbindungId: nordId }), factoring })).id,
+      kleinunternehmerStand,
+    );
     expect((await openItems()).find((i) => i.id === standard.id)?.zielIban).toBeUndefined();
     const nord = await invoices.finalizeInvoice(actor, (await invoices.createDraft(actor, draftInput({ bankverbindungId: nordId }))).id, kleinunternehmerStand);
     const items = await openItems();
     expect(items.find((i) => i.id === nord.id)?.zielIban).toBe(NORD);
     expect(items.find((i) => i.id === standard.id)?.zielIban).toBe(STANDARD);
+    expect(items.find((i) => i.id === abgetreten.id)).toMatchObject({ open: abgetreten.gross });
+    expect(items.find((i) => i.id === abgetreten.id)?.zielIban).toBeUndefined();
   });
 
   it("Storno nennt das weitere Zahlungskonto der Rechnung; ist es gelöscht, das heutige Standardkonto", async () => {

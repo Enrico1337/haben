@@ -91,8 +91,11 @@ export function enableBankingStatement(input: {
     .map((t, order) => ({ t, order }))
     .sort((a, b) => a.t.bookingDate.localeCompare(b.t.bookingDate) || a.order - b.order)
     .map(({ t }, index) => ({ ...t, providerRowIndex: t.index, index }));
+  // Am Wochenende bucht manche Bank schon zum nächsten Werktag (#3592). `booking_date` ist der Tag, an dem der Umsatz in den
+  // Büchern steht (https://enablebanking.com/docs/api/reference/, Transaction): Nach dem Stichtag des Saldos zählt er nicht dazu
+  const inWindow = transactions.filter((t) => t.bookingDate <= input.dateTo);
   // Wie applyStatedBalance: nicht vor dem letzten Buchungstag, nicht nach dem Ende des Abrufs
-  const lastBooking = transactions.reduce<string | undefined>((latest, t) => (!latest || t.bookingDate > latest ? t.bookingDate : latest), undefined);
+  const lastBooking = inWindow.at(-1)?.bookingDate;
   const balance = bookedBalance(input.balances, (date = input.dateTo) => (!lastBooking || date >= lastBooking) && date <= input.dateTo);
   const statement: ParsedStatement = {
     format: "enablebanking",
@@ -104,6 +107,6 @@ export function enableBankingStatement(input: {
     transactions,
     warnings,
   };
-  applyStatedBalance(statement, balance ? { date: balance.date ?? input.dateTo, amount: balance.amount } : undefined);
+  applyStatedBalance(statement, balance ? { date: balance.date ?? input.dateTo, amount: balance.amount } : undefined, inWindow);
   return statement;
 }

@@ -36,6 +36,13 @@ describe("Fristen der Erklärungen je Rechtsform", () => {
     expect(arten(erklaerungFristen(kontext("gbr"), []))).toEqual(["ust", "euer"]);
   });
 
+  it("gewerbliche GbR mit GewSt-Vermerk und noch offener EÜR", () => {
+    const c = kontext("gbr");
+    const fristen = erklaerungFristen({ ...c, company: { ...c.company, einkunftsart: "gewerbe" } }, [{ form: "gewst", year: 2025 }]);
+    expect(fristen.find((f) => f.id === "gewst-2025")?.status).toBe("erledigt");
+    expect(fristen.find((f) => f.id === "euer-2025")?.status).toBe("offen");
+  });
+
   // Die Einkommensteuererklärung gibt man in Mein ELSTER ab; ohne Vermerk in Haben bliebe ihre Frist offen (#2739)
   it("Einzelunternehmen mit persönlichen Angaben: EÜR, ohne Einkommensteuer", () => {
     expect(arten(erklaerungFristen(kontext("einzelunternehmen"), []))).toEqual(["ust", "euer"]);

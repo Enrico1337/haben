@@ -288,7 +288,7 @@ export async function aufraeumen(): Promise<number> {
 
 /**
  * Startet den Takt des Zustellers; mehrfaches Starten richtet nur einen Timer ein. `abgleich` läuft vor jedem Lauf und
- * meldet Ereignisse, die sich aus keiner einzelnen Aktion ergeben (rechnung.bezahlt); er liegt in einem Modul darüber.
+ * meldet Ereignisse, die sich aus keiner einzelnen Aktion ergeben (rechnung.bezahlt, rechnung.zahlung, beleg.bezahlt); er liegt in einem Modul darüber.
  */
 export function zustellerStarten(abgleich?: () => Promise<unknown>): void {
   const state = globalThis as { __habenWebhooks?: boolean };

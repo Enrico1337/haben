@@ -1,3 +1,4 @@
+import { direktBuchen } from "./bank-panel.ts";
 import { expect, type Page, test } from "@playwright/test";
 import { day } from "./daten.ts";
 import { CUSTOMERS, dkb, durchlaufSeite, einrichten, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
@@ -91,7 +92,7 @@ test("Kleinunternehmer: Karten-Cashback im Bankabgleich buchen (#2374)", async (
   await gehe(page, page.url());
 
   const panel = page.getByRole("complementary", { name: "Zuordnung" });
-  if (await panel.getByRole("button", { name: "Direkt buchen" }).isVisible()) await panel.getByRole("button", { name: "Direkt buchen" }).click();
+  await direktBuchen(panel);
   await panel.getByLabel("Buchen als").selectOption("kategorie");
   await waehleKategorie(panel.getByRole("combobox", { name: "Kategorie", exact: true }), "kartenCashback");
   await expect(panel.getByRole("combobox", { name: "Steuersatz" })).toHaveCount(0);

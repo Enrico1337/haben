@@ -6,17 +6,19 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { sniff } from "../../storage.ts";
 import { today } from "../../today.ts";
-import { ZEHN_TAGE_REGEL, zehnTageKennzeichen } from "../auswertungen/index.ts";
+import { UST_ZAHLUNGEN_BETRIEBE, ustZahlungenZumEinfrieren, ZEHN_TAGE_REGEL, zehnTageKennzeichen } from "../auswertungen/index.ts";
 import { MAX_DOCUMENT_SIZE } from "../belege/index.ts";
 import { underSendLock } from "../elster/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { AnnualError, annualOverview } from "./annual.ts";
+import { mitGewerbesteuer } from "./gbr-gewerbesteuer.ts";
+import { gbrGewstFesthalten } from "./gbr-gewst-abgabe.ts";
 import { feststellungFestschreiben } from "./gbr.ts";
 import { gerechneteZahlen } from "./gerechnete-zahlen.ts";
 
 /*
- * Abgabe vermerken: Eine Jahreserklärung (Umsatzsteuererklärung oder Anlage EÜR, bei GmbH und UG
- * Körperschaft- und Gewerbesteuererklärung), die außerhalb von Haben abgegeben wurde (WISO, Accountable, ELSTER-Portal,
+ * Abgabe vermerken: Eine Jahreserklärung (Umsatzsteuererklärung oder Anlage EÜR, Gewerbesteuer der gewerblichen GbR,
+ * bei GmbH und UG Körperschaft- und Gewerbesteuererklärung), die außerhalb von Haben abgegeben wurde (WISO, Accountable, ELSTER-Portal,
  * Steuerberatung über DATEV), wird mit Tag der Abgabe, Transferticket,
  * Betrag und Übermittlungsprotokoll an der Erklärung festgehalten. Die Frist ist damit erledigt; der Vorgang steht im
  * Verlauf und im Jahresüberblick. Das Gegenstück für die Voranmeldung ist umsatzsteuer/vermerk.ts.
@@ -33,8 +35,8 @@ export type VermerkForm = "euer" | "ust" | "kst" | "gewst";
 /** Erklärungen, deren Übermittlungsprotokoll keinen Steuerbetrag nennt: Er entsteht erst mit dem Bescheid (#1073) */
 const mitBetrag = (form: VermerkForm): form is "ust" | "euer" => form === "ust" || form === "euer";
 
-/** Körperschaft- und Gewerbesteuer gibt es nur für GmbH und UG; sie folgen dem Jahresabschluss */
-const KAPG_FORMS = new Set<VermerkForm>(["kst", "gewst"]);
+/** Bei Kapitalgesellschaften folgen beide Erklärungen dem Abschluss. Die gewerbliche GbR rechnet aus der EÜR. */
+const nachAbschluss = (form: VermerkForm, gbrGewst: boolean) => form === "kst" || (form === "gewst" && !gbrGewst);
 
 export interface JahresvermerkInput {
   /** Tag der Abgabe laut Übermittlungsprotokoll, JJJJ-MM-TT */
@@ -159,21 +161,25 @@ async function eingabePruefen(form: VermerkForm, year: number, input: Jahresverm
   const { rechtsform } = firma;
   const kapg = isKapitalgesellschaft(rechtsform);
   if (form === "euer" && gewinnermittlungImJahr(firma, year) === "bilanz") throw new AnnualError("Im Bilanzjahr gibt es keine Anlage EÜR.");
-  if (KAPG_FORMS.has(form) && !kapg) throw new AnnualError(`Die ${FORM_LABEL[form]} gibt es nur für GmbH und UG.`);
+  const gbrGewst = form === "gewst" && rechtsform === "gbr" && firma.einkunftsart === "gewerbe";
+  if (nachAbschluss(form, gbrGewst) && !kapg) {
+    const weitere = form === "gewst" ? " sowie gewerbliche GbR" : "";
+    throw new AnnualError(`Die ${FORM_LABEL[form]} gibt es nur für GmbH und UG${weitere}.`);
+  }
   // Bei Umsatzsteuer und EÜR steht der Betrag in der abgegebenen Erklärung; das Übermittlungsprotokoll der
   // Körperschaft- und Gewerbesteuer nennt keinen, er entsteht erst mit dem Bescheid (#1073)
   if (!mitBetrag(form) && data.amount !== undefined)
     throw new AnnualError(`Das Übermittlungsprotokoll der ${FORM_LABEL[form]} nennt keinen Betrag; der Vermerk bleibt ohne.`);
   if (mitBetrag(form) && data.amount === undefined) throw new AnnualError("Der Betrag laut Übermittlungsprotokoll fehlt.");
-  return data;
+  return { data, gbrGewst };
 }
 
 /**
  * Unter der Sendesperre: Stand des Jahres (abgeschlossen), schon vermerkt oder über Haben übermittelt, Transferticket frei.
  */
-async function bestandPruefen(form: VermerkForm, year: number, transferTicket: string): Promise<void> {
+async function bestandPruefen(form: VermerkForm, year: number, transferTicket: string, gbrGewst: boolean): Promise<void> {
   const [closed] = await db.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, year));
-  if (KAPG_FORMS.has(form) && !closed) throw new AnnualError(`Die ${FORM_LABEL[form]} lässt sich erst vermerken, wenn ${year} abgeschlossen ist.`);
+  if (nachAbschluss(form, gbrGewst) && !closed) throw new AnnualError(`Die ${FORM_LABEL[form]} lässt sich erst vermerken, wenn ${year} abgeschlossen ist.`);
   if (closed && form === "euer") throw new AnnualError(`Das Jahr ${year} ist abgeschlossen; eine Abgabe außerhalb von Haben lässt sich nicht mehr vermerken.`);
   const [schonVermerkt] = await db
     .select({ id: schema.annualSubmissions.id })
@@ -209,11 +215,12 @@ async function bestandPruefen(form: VermerkForm, year: number, transferTicket: s
  * ohne Ausweg brächte nur, dass eine bereits erfolgte Abgabe nicht in Haben steht.
  */
 export async function vermerkeJahresabgabe(actor: string, form: VermerkForm, year: number, input: JahresvermerkInput, heute = today()): Promise<Jahresvermerk> {
-  const data = await eingabePruefen(form, year, input, heute);
+  const { data, gbrGewst } = await eingabePruefen(form, year, input, heute);
   const transferTicket = data.transferTicket.trim();
 
   return underSendLock(`haben.jahreserklaerung.${form}.${year}`, "send", async () => {
-    await bestandPruefen(form, year, transferTicket);
+    await bestandPruefen(form, year, transferTicket, gbrGewst);
+    const gewst = gbrGewst ? await gbrGewstFesthalten(year) : {};
 
     // Eine erfolgte Abgabe lässt sich nicht zurücknehmen: Der Betrag laut Protokoll gilt, aber eine Abweichung muss
     // ausdrücklich bestätigt werden, statt sie stillschweigend zu übernehmen.
@@ -224,6 +231,8 @@ export async function vermerkeJahresabgabe(actor: string, form: VermerkForm, yea
 
     // Wie bei der Übermittlung: Welche Januarzahlungen die abgegebene EÜR verschiebt, bleibt fest (ZEHN_TAGE_REGEL, #583)
     const zehnTage = form === "euer" ? { [ZEHN_TAGE_REGEL]: await zehnTageKennzeichen(year) } : {};
+    // Mit eingeschalteten Betrieben auch, wie die Zahlungen ans Finanzamt verteilt sind (betriebe-ust-einfrieren.ts)
+    const betriebe = form === "euer" ? await ustZahlungenZumEinfrieren(year) : null;
     // Alle gerechneten Zahlen wie bei einer Übermittlung, damit die Prüfung gegen das Journal später jede Zeile vergleicht
     // (erklaert-pruefen.ts; Vorschlag von thomas-baumeister in #1144). Körperschaft- und Gewerbesteuer prüft
     // dieser Abgleich nicht; sie haben hier keine.
@@ -233,6 +242,7 @@ export async function vermerkeJahresabgabe(actor: string, form: VermerkForm, yea
       // GbR: Die Anlage EÜR gehört zur Feststellung; ihr Schlüssel wird festgeschrieben und sie liegt am Vermerk (#639),
       // mit dem Gewinn laut Protokoll: Mit bestätigter Abweichung wurde nicht der in Haben gerechnete festgestellt
       const feststellung = form === "euer" && data.amount !== undefined ? await feststellungFestschreiben(tx, year, data.amount) : {};
+      if (feststellung.feststellung) feststellung.feststellung = await mitGewerbesteuer(feststellung.feststellung);
       const [row] = await tx
         .insert(schema.annualSubmissions)
         .values({
@@ -248,8 +258,10 @@ export async function vermerkeJahresabgabe(actor: string, form: VermerkForm, yea
             ...(data.amount === undefined ? {} : { amount: data.amount }),
             ...(pruefung && abweichung !== 0 ? { berechnet: pruefung.berechnet, abweichung, abweichungBestaetigt: true } : {}),
             ...zehnTage,
+            ...(betriebe && { [UST_ZAHLUNGEN_BETRIEBE]: betriebe }),
             ...gerechnet,
             ...feststellung,
+            ...gewst,
           },
           filedOn: data.filedOn,
           note: data.note,

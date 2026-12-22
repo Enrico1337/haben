@@ -1,4 +1,4 @@
-import { kalenderjahr, kalenderjahrZeitraum, type EuerAusJournal, type EuerLineKey } from "@haben/core";
+import { beitragsTeile, kalenderjahr, kalenderjahrZeitraum, type EuerAusJournal } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import { euerAusJournal } from "./euer-journal.ts";
 import type { EuerBeitraege } from "./euer-journal-buchungen.ts";
@@ -26,20 +26,8 @@ function beitragJeKostenstelle(quelle: Quelle, beitrag: EuerAusJournal, dimensio
     text: quelle.sourceType === "verrechnung" ? "Verrechnung" : (quelle.beschreibung ?? ""),
     belegId: quelle.sourceType === "verrechnung" ? quelle.documentId : null,
   };
-  const kontensummen = new Map<EuerLineKey, number>();
-  for (const konto of beitrag.konten ?? []) {
-    const key = konto.zeile;
-    if (key === "bewirtungNichtAbziehbar" || key === "geschenkeNichtAbziehbar" || key === "gewerbesteuerNichtAbziehbar") continue;
-    kontensummen.set(key, (kontensummen.get(key) ?? 0) + konto.betrag);
-    for (const teil of konto.kostenanteile ?? [{ kost1: null, kost2: null, betrag: konto.betrag }]) {
-      if (teil.betrag !== 0) {
-        zeilen.push({ ...grundlage, key, art: euerZeilenart(key), betrag: teil.betrag, konto: konto.konto, code: teil[dimension] });
-      }
-    }
-  }
-  for (const [key, betrag] of Object.entries(beitrag.zeilen) as [EuerLineKey, number][]) {
-    const rest = betrag - (kontensummen.get(key) ?? 0);
-    if (rest !== 0) zeilen.push({ ...grundlage, key, art: euerZeilenart(key), betrag: rest, konto: null, code: null });
+  for (const teil of beitragsTeile(beitrag)) {
+    zeilen.push({ ...grundlage, key: teil.key, art: euerZeilenart(teil.key), betrag: teil.betrag, konto: teil.konto, code: teil[dimension] });
   }
 }
 

@@ -92,6 +92,8 @@ describe.skipIf(!ericHome)("Erklärungen der GmbH mit ERiC", () => {
           }),
         ),
       );
+      await pruefe(buildGewStXml(gewst(year, { rechtsform: "gbr", verlustvortrag: 100_000 })));
+      await pruefe(buildGewStXml(gewst(year, { rechtsform: "egbr", grundsteuer: year === 2025 ? 25_000 : 0 })));
       const verlust = gewst(year, { rechtsform: "ug", gewinn: -250_000 });
       verlust.hinzurechnungen.stilleGesellschafter = -120_000;
       await pruefe(buildGewStXml(verlust));

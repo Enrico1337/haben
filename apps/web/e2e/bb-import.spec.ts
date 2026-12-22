@@ -132,7 +132,7 @@ test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser 
   await einrichten(page);
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "BuchhaltungsButler");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   const card = page.getByRole("region", { name: "BuchhaltungsButler-Exporte prüfen und importieren" });
   await card.getByLabel("BuchhaltungsButler-Exporte").setInputFiles(exportFiles());
   // Dateiauswahl von Haben statt des Dateifelds des Browsers (#927)

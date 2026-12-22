@@ -20,6 +20,12 @@ export function aktiveKontovorgabe(
   return { kost1Id: aktiv(konto?.defaultKost1Id), kost2Id: aktiv(konto?.defaultKost2Id) };
 }
 
+/** Die früher immer gewählte KOST1 (#3325); hat sie gewechselt oder ist sie archiviert, bleibt es bei der Vorgabe des Kontos */
+export function gelernteKostenwahl(ids: readonly string[] | undefined, kostenstellen: readonly KostenstellenWahlwert[]): BankKostenwahl {
+  const kost1Id = ids?.length === 1 ? kostenstellen.find((k) => k.id === ids[0] && !k.archivedAt)?.id : undefined;
+  return kost1Id ? { kost1Id } : {};
+}
+
 export function BankKostenstellenWahl({
   kostenstellen,
   wert,

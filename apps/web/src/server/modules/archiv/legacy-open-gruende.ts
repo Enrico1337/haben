@@ -49,10 +49,12 @@ const LOAN_REASON = "Darlehen – kein offener Posten; die Zahlung im Bankabglei
 
 /*
  * Steuern des Einzelunternehmers: Im Abgleich zählt die Gewerbesteuer als Ausgabe der alten Bücher, als Beleg übernommen
- * zöge Haben sie aber als Betriebsausgabe ab. Sie ist keine (§ 4 Abs. 5b EStG); Haben führt sie über „Steuerzahlung“ nur
+ * zöge Haben sie aber als Betriebsausgabe ab. Sie ist keine (§ 4 Abs. 5b EStG), ebenso wenig die nicht abziehbaren Zinsen und
+ * Zuschläge zu Steuern aus sevDesk (legacy-kontoart.ts); Haben führt sie über „Steuerzahlung“ nur
  * nachrichtlich. Einkommen- und Kirchensteuer sind privat (§ 12 Nr. 3 EStG); Lexoffice setzt dafür nicht immer „privat“.
  */
-const TRADE_TAX_REASON = "Gewerbesteuer – keine Betriebsausgabe, kein offener Posten; die Zahlung im Bankabgleich als „Steuerzahlung“ zuordnen";
+const TRADE_TAX_REASON =
+  "Gewerbesteuer oder nicht abziehbare Nebenleistung zu Steuern – keine Betriebsausgabe, kein offener Posten; die Zahlung im Bankabgleich als „Steuerzahlung“ zuordnen";
 const INCOME_TAX_REASON = "Einkommensteuer – privat, kein offener Posten; die Zahlung im Bankabgleich als „Steuerzahlung“ zuordnen";
 
 function ownerTaxBlocker(voucher: LegacyVoucher, accountKinds: AccountKinds, rechtsform: Rechtsform): string | null {

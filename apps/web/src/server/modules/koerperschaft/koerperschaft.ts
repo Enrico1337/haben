@@ -104,7 +104,8 @@ export type KapgErklaerungInput = z.input<typeof kapgErklaerungSchema>;
 
 /*
  * Gespeichert je Jahr als ein JSON: die Steuerangaben (Hebesatz, Vorträge) oben, die Angaben zur Erklärung unter
- * „erklaerung“. Beide Formulare speichern ihren Teil, der andere bleibt.
+ * „erklaerung“, die Gewerbesteuer einer gewerblichen GbR unter „gbrGewerbesteuer“ (#2542). Jedes Formular speichert seinen
+ * Teil, die anderen bleiben.
  */
 async function storedRow(year: number, q: Db | Tx = db): Promise<Record<string, unknown> | null> {
   const [row] = await q.select({ data: schema.corporateTaxInputs.data }).from(schema.corporateTaxInputs).where(eq(schema.corporateTaxInputs.year, year));
@@ -157,6 +158,16 @@ async function merge(actor: string, year: number, patch: Record<string, unknown>
         set: { data: sql`${schema.corporateTaxInputs.data} || excluded.data`, updatedAt: new Date() },
       }),
   );
+}
+
+/** Teil „gbrGewerbesteuer“ der Angaben (#2542), ungeprüft; die Angaben der GmbH bleiben außen vor */
+export async function gbrGewerbesteuerGespeichert(year: number): Promise<unknown> {
+  return (await storedRow(year))?.gbrGewerbesteuer;
+}
+
+/** Speichert nur den Teil „gbrGewerbesteuer“; einen anderen Schlüssel kann der Aufrufer nicht überschreiben */
+export async function gbrGewerbesteuerSpeichern(actor: string, year: number, angaben: Record<string, unknown>): Promise<void> {
+  await merge(actor, year, { gbrGewerbesteuer: angaben });
 }
 
 /**

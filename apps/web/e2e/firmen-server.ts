@@ -33,6 +33,7 @@ name = "Zum Kundenportal"
 url = "https://portal.example/"
 position = "before"
 open = "same-tab"
+mode = true
 
 [[links]]
 name = "Hilfeseite"

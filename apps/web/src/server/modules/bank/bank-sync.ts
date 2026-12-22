@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { EnableBankingApiError, enableBankingStatement } from "@haben/import";
 import { and, eq, gt } from "drizzle-orm";
+import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { BankError } from "./bank-error.ts";
 import { storeStatement, type ImportResult } from "./statement-import.ts";
 import { storeBatch } from "./import-batch.ts";
@@ -217,7 +218,11 @@ export interface SyncResult {
 export async function syncConnection(actor: string, connectionId: string, today = todayInGermany(), ausloeser: AbrufAusloeser = "hand"): Promise<SyncResult> {
   const [connection] = await db.select().from(schema.bankConnections).where(eq(schema.bankConnections.id, connectionId));
   if (!connection) throw new BankError("Verbindung nicht gefunden.");
-  return protokolliereBankSync(actor, connection, connectionId, ausloeser, () => syncConnectionMitVerbindung(actor, connection, connectionId, today));
+  const ergebnis = await protokolliereBankSync(actor, connection, connectionId, ausloeser, () =>
+    syncConnectionMitVerbindung(actor, connection, connectionId, today),
+  );
+  if (ergebnis.added > 0) await zuordnenNachImport();
+  return ergebnis;
 }
 
 async function syncConnectionMitVerbindung(

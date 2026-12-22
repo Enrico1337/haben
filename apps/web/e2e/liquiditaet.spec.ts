@@ -7,7 +7,8 @@ import { gehe } from "./warten.ts";
 /*
  * Liquiditätsvorschau (#1381) mit den Daten aus dem Grundbestand (offene Rechnungen, Dauerbeleg Miete): über den Link der Auswertungen
  * öffnen, Horizont umschalten, einen Zeitraum aufklappen und von einem Posten zu seiner Quelle springen, Überfälliges mit Status
- * und eigentlichem Termin, überfällige Forderungen ausblenden; Mindestbestand einstellen mit Hinweis, Linie und Aufgabe in der Übersicht;
+ * und eigentlichem Termin, überfällige Forderungen ausblenden, Verbindlichkeiten zum Skonto-Termin (#2538) ein- und ausschalten;
+ * Mindestbestand einstellen mit Hinweis, Linie und Aufgabe in der Übersicht;
  * Lohn in der Vorschau einschalten, vom Posten in den Monat der Abrechnung und von den Beiträgen ins SV-Meldeportal springen.
  */
 
@@ -63,10 +64,25 @@ test("Liquidität: überfällige Forderungen ausblenden und 4 Wochen je Woche", 
   await expect(tabelle.locator("tbody tr").first()).toBeVisible();
 });
 
+test("Liquidität: Verbindlichkeiten zum Skonto-Termin, ab Werk aus, steht eingeschaltet in der Adresse", async ({ page }) => {
+  await gehe(page, "/auswertungen/liquiditaet?horizont=4w");
+  const schalter = page.getByLabel("Verbindlichkeiten zum Skonto-Termin");
+  await expect(schalter).not.toBeChecked();
+  await schalter.check();
+  await expect(page).toHaveURL(/horizont=4w&skonto=true/);
+  await expect(page.getByRole("table", { name: "Liquiditätsvorschau 4 Wochen" }).locator("tbody tr").first()).toBeVisible();
+  // Neu geladen aus der Adresse: Der Schalter bleibt an
+  await gehe(page, "/auswertungen/liquiditaet?horizont=4w&skonto=true");
+  await expect(page.getByLabel("Verbindlichkeiten zum Skonto-Termin")).toBeChecked();
+  await page.getByLabel("Verbindlichkeiten zum Skonto-Termin").uncheck();
+  await expect(page).not.toHaveURL(/skonto=/);
+});
+
 test("Liquidität am Handy: Horizont und Schalter stehen ganz im Bild", async ({ page }) => {
   await page.setViewportSize(HANDY);
   await gehe(page, "/auswertungen/liquiditaet");
-  for (const element of [page.getByLabel("Horizont"), page.locator(".liq-wahl label.checkbox")]) {
+  await expect(page.locator(".liq-wahl label.checkbox")).toHaveCount(2);
+  for (const element of [page.getByLabel("Horizont"), ...(await page.locator(".liq-wahl label.checkbox").all())]) {
     const box = await element.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);

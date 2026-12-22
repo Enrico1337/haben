@@ -201,6 +201,8 @@ export interface InvoiceDocument extends Letterhead {
   buyer: Buyer;
   lines: InvoiceDocumentLine[];
   totals: InvoiceTotals;
+  /** Abweichender Zahlungsempfänger und Hinweis zur Abtretung der Forderung. */
+  factoring?: { name: string; iban: string; accountHolder?: string; notice: string };
   /** Gesamtrabatt wie eingegeben; je Satz als Document level allowance (BG-20), abgeleitet aus Zeilennetto und Steuerzeilen */
   discount?: Discount;
   /**

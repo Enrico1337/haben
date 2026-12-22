@@ -9,6 +9,7 @@ import {
   getDocument,
   inVorlageLautKi,
   listDocuments,
+  belegOhneSphaere,
   betriebeDerPositionen,
   privatteil,
   wirksameVorsteuer,
@@ -87,6 +88,7 @@ export async function beleg({ id }: { id: string }, link: Link, today: string) {
   const fremd = d.currency !== "EUR";
   // Der Anteil, mit dem Haben bucht oder gebucht hat: offen wie beim Buchen, gebucht wie gespeichert
   const betriebe = await betriebeDerPositionen(db, positionen, company);
+  const ohneSphaere = await belegOhneSphaere(db, company, positionen);
   const wirksam = wirksameVorsteuer(company, d, amounts, positionen, betriebe);
   // Ein gebuchter Beleg ohne einheitlichen Beleganteil (#484: gemischter Satz oder verschiedene Betriebe je Satz) hat null am Beleg;
   // nur Altbestand ohne Positionsanteile fällt auf den gespeicherten Boolean zurück
@@ -142,7 +144,7 @@ export async function beleg({ id }: { id: string }, link: Link, today: string) {
           ...(fremd && p.originalNet !== null ? { nettoWaehrung: euro(p.originalNet) } : {}),
         })),
     privatanteil: privatanteil(privat, inEuro),
-    offenePunkte: d.lockedAt ? [] : bookingIssues({ ...d, inVorlage }, amounts, today, positionen, { ...company, betriebe }),
+    offenePunkte: d.lockedAt ? [] : bookingIssues({ ...d, inVorlage }, amounts, today, positionen, { ...company, betriebe, ohneSphaere }),
     link: link(`/belege/${id}`),
   };
 }

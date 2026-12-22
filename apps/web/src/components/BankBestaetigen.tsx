@@ -1,11 +1,12 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { BESTAETIGEN_HOECHSTENS, ersteMarkierbare, markierenText, umschalten } from "../lib/bestaetigen-grenze.ts";
 import { useAction } from "../lib/use-action.ts";
 import { confirmProposalsFn } from "../server/functions/bank-bestaetigen.ts";
 import { BANK_MARKIEREN_GRUPPE } from "../lib/tastenkuerzel.ts";
 import { useTastenkuerzel } from "../lib/use-tastenkuerzel.ts";
+import { Status } from "./Status.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 
 /*
@@ -62,39 +63,54 @@ export function useBestaetigen(umsaetze: readonly MitVorschlag[]) {
 
 type Bestaetigen = ReturnType<typeof useBestaetigen>;
 
-/** Leiste über der Liste: alle Vorschläge markieren und die markierten gemeinsam bestätigen */
-export function BestaetigenLeiste({ b }: { b: Bestaetigen }) {
-  if (b.markierbar.length === 0) return <NoticeBanner notice={b.notice} />;
+/**
+ * Kopf der Liste: vorn „alle markieren“, dahinter die Spalten. Ist etwas markiert, stehen statt der Spalten die Zahl und
+ * „bestätigen“ da, in derselben Höhe, damit die Liste nicht springt.
+ */
+export function ListenKopf({ b, children }: { b: Bestaetigen; children: ReactNode }) {
   const grenze = Math.min(b.markierbar.length, BESTAETIGEN_HOECHSTENS);
-  const alle = b.marked.size === grenze;
+  const n = b.marked.size;
   return (
     <>
-      <div className="tx-confirm-bar">
-        <label className="checkbox">
-          <input type="checkbox" checked={alle} onChange={(e) => b.setAlle(e.target.checked)} disabled={b.busy} />
-          <span>{markierenText(b.markierbar.length)}</span>
-        </label>
-        <button type="button" className="btn btn-primary btn-sm" disabled={b.busy || b.marked.size === 0} onClick={() => void b.confirm([...b.marked])}>
-          {b.marked.size === 0 ? "Markierte bestätigen" : `${b.marked.size} bestätigen`}
-        </button>
+      <div className="tx-kopf tx-wrap">
+        {grenze > 0 && (
+          <span className="tx-check">
+            <input
+              type="checkbox"
+              className="row-check"
+              aria-label={markierenText(b.markierbar.length)}
+              checked={n === grenze}
+              ref={(el) => {
+                if (el) el.indeterminate = n > 0 && n < grenze;
+              }}
+              onChange={(e) => b.setAlle(e.target.checked)}
+              disabled={b.busy}
+            />
+          </span>
+        )}
+        {n === 0 ? (
+          children
+        ) : (
+          <div className="tx-confirm-bar">
+            <span className="small">{n === 1 ? "1 Vorschlag markiert" : `${n} Vorschläge markiert`}</span>
+            <button type="button" className="btn btn-primary btn-sm" disabled={b.busy} onClick={() => void b.confirm([...b.marked])}>
+              {`${n} bestätigen`}
+            </button>
+          </div>
+        )}
       </div>
       <NoticeBanner notice={b.notice} />
     </>
   );
 }
 
-/** „Vorschlag: Rechnung 2026-003“ in der Zeile; bricht nur zwischen Wörtern um, nie in einer Nummer am Bindestrich */
+/** Status einer Zeile mit Vorschlag: nennt gleich, was vorgeschlagen ist („Rechnung 2026-003“) */
 export function VorschlagText({ text }: { text: string }) {
   return (
-    <span className="small" style={{ color: "var(--accent-ink)" }}>
-      Vorschlag:{" "}
-      {text.split(" ").flatMap((wort, i) => [
-        i > 0 ? " " : "",
-        <span key={`${i}-${wort}`} className="nowrap">
-          {wort}
-        </span>,
-      ])}
-    </span>
+    <Status tone="info" emphasis="notice">
+      <span className="visually-hidden">Vorschlag: </span>
+      {text}
+    </Status>
   );
 }
 

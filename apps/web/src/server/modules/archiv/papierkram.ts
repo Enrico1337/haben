@@ -59,17 +59,36 @@ export async function removePapierkramKey(actor: string): Promise<void> {
   await withActor(actor, (tx) => tx.delete(connection).where(eq(connection.id, 1)));
 }
 
-export async function startPapierkramImport(actor: string, options: { wait?: boolean; fetch?: typeof globalThis.fetch } = {}): Promise<string> {
+export async function startPapierkramImport(
+  actor: string,
+  options: { wait?: boolean; fetch?: typeof globalThis.fetch; belegeAbJahr?: number } = {},
+): Promise<string> {
   const [stored] = await db.select().from(connection).where(eq(connection.id, 1));
   if (!stored) throw new UserError("Hinterlege zuerst deinen Papierkram-Zugang.");
 
-  const progress: LexofficeImportProgress = { phase: "kontakte", contacts: 0, contactsLinked: 0, listed: 0, imported: 0, skipped: 0, files: 0, failed: [] };
+  const abruf: NonNullable<LexofficeImportProgress["papierkramAbruf"]> = { belegeAbJahr: options.belegeAbJahr };
+  const progress: LexofficeImportProgress = {
+    phase: "kontakte",
+    contacts: 0,
+    contactsLinked: 0,
+    listed: 0,
+    imported: 0,
+    skipped: 0,
+    files: 0,
+    failed: [],
+    papierkramAbruf: abruf,
+  };
   const controller = new AbortController();
   const client = createPapierkramClient({
     domain: stored.domain,
     apiKey: decrypt(stored.ciphertext).toString("utf8"),
     signal: controller.signal,
     fetch: options.fetch,
+    belegeAbJahr: options.belegeAbJahr,
+    async onRemainingQuota(quota) {
+      abruf.remainingQuota = quota;
+      await saveProgress(actor, id, progress);
+    },
   });
   await refreshImportRuns();
   const [run] = await withActor(actor, (tx) =>
@@ -83,9 +102,14 @@ export async function startPapierkramImport(actor: string, options: { wait?: boo
 
   const job = runPapierkramImport(actor, id, stored.domain, client, progress, controller.signal)
     .then(() => finish(id, progress, "fertig", null))
-    .catch((error: unknown) =>
-      finish(id, progress, controller.signal.aborted ? "abgebrochen" : "fehler", controller.signal.aborted ? "Abgebrochen." : errorMessage(error)),
-    )
+    .catch((error: unknown) => {
+      if (controller.signal.aborted) return finish(id, progress, "abgebrochen", "Abgebrochen.");
+      const quotaError = error instanceof PapierkramApiError && error.status === 429 ? error : undefined;
+      if (quotaError) abruf.remainingQuota = quotaError.remainingQuota;
+      const message = errorMessage(error);
+      const remaining = quotaError?.remainingQuota;
+      return finish(id, progress, "fehler", remaining === undefined ? message : `${message} API-Restkontingent: ${remaining}.`);
+    })
     .catch((error: unknown) => console.error("Papierkram-Abruf: Abschluss nicht gespeichert", error))
     .finally(() => running.delete(id));
 
@@ -100,6 +124,10 @@ export function cancelPapierkramImport(id: string): boolean {
   return true;
 }
 
+async function saveProgress(actor: string, id: string, progress: LexofficeImportProgress) {
+  await withActor(actor, (tx) => tx.update(schema.lexofficeImports).set({ progress, updatedAt: new Date() }).where(eq(schema.lexofficeImports.id, id)));
+}
+
 async function runPapierkramImport(
   actor: string,
   id: string,
@@ -112,7 +140,7 @@ async function runPapierkramImport(
   let lastSave = 0;
   const save = async (force = false) => {
     if (!force && Date.now() - lastSave < 1000) return;
-    await withActor(actor, (tx) => tx.update(schema.lexofficeImports).set({ progress, updatedAt: new Date() }).where(eq(schema.lexofficeImports.id, id)));
+    await saveProgress(actor, id, progress);
     lastSave = Date.now();
   };
   for await (const raw of client.list("companies")) {

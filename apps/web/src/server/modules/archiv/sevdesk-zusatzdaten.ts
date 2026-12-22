@@ -1,24 +1,33 @@
 import {
   mapSevFeed,
+  mapSevTextTemplate,
+  mapSevTimeTracking,
   SEV_FEED_NOTE,
+  sevContactArchiveFields,
   sevContactFieldValues,
   SevdeskApiError,
   sevTagNamesByObject,
   type SevContactCustomField,
   type SevContactCustomFieldSetting,
+  type SevContact,
   type SevContactFieldValue,
+  type SevContactTimeTracking,
   type SevdeskClient,
   type SevTag,
   type SevTagRelation,
+  type SevTextTemplate,
+  type SevTextTemplateRow,
+  type SevTimeEntry,
 } from "@haben/import";
-import { desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import type { LexofficeImportProgress, SevdeskListEndpoint } from "../../db/schema.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
 /*
- * Tags, eigene Kontaktfelder und Verlauf aus sevDesk ins Archiv (#2377, #2378). Haben hat dafür noch keine eigene Funktion;
+ * Tags, eigene Kontaktfelder und Verlauf aus sevDesk ins Archiv (#2377, #2378), dazu weitere Kontaktfelder, Ordner der
+ * Dateiablage, Zeiten und Textvorlagen (#3629). Haben hat dafür noch keine eigene Funktion;
  * die Antworten bleiben unverändert, damit ein späteres Feature sie über die Kennung in sevDesk nachziehen kann. Ohne
  * Buchungs- oder Steuerwirkung. Jeder Teil scheitert für sich: Ein Fehler steht im Fortschritt, der Umzug läuft weiter;
  * kennt sevDesk einen Endpunkt nicht (404), fehlt der Teil still wie bei den Bankumsätzen.
@@ -32,6 +41,10 @@ const LABELS: Record<SevdeskListEndpoint | "Feed", string> = {
   TagRelation: "Zuordnungen der Tags",
   ContactCustomField: "Eigene Kontaktfelder",
   ContactCustomFieldSetting: "Namen der eigenen Kontaktfelder",
+  Contact: "Weitere Kontaktfelder",
+  DocumentFolder: "Ordner der Dateiablage",
+  ContactTimeTracking: "Zeiten",
+  TextTemplate: "Textvorlagen",
   Feed: "Verlauf",
 };
 
@@ -76,6 +89,11 @@ export async function importSevdeskExtras(
     ["TagRelation", () => client.tagRelations()],
     ["ContactCustomField", () => client.contactCustomFields()],
     ["ContactCustomFieldSetting", () => client.contactCustomFieldSettings()],
+    // Kontakte noch einmal ganz: Behörde, Zahlungsziel, Rabatt, Bankverbindung und Mandatsreferenz hat Haben nur hier (#3629)
+    ["Contact", () => client.contacts()],
+    ["DocumentFolder", () => client.archiveList("DocumentFolder")],
+    ["ContactTimeTracking", () => client.archiveList("ContactTimeTracking")],
+    ["TextTemplate", () => client.archiveList("TextTemplate")],
   ];
   for (const [endpoint, items] of lists) {
     await part(endpoint, progress, signal, async () => {
@@ -137,7 +155,7 @@ async function importFeed(actor: string, importId: string, client: SevdeskClient
  * Jüngster gespeicherter Stand einer Liste, je Liste für sich: Scheitert in einem späteren Abruf nur /Tag, bleiben die
  * Namen des früheren Abrufs gültig. Leer, wenn nie abgerufen.
  */
-async function latestList<T>(endpoint: SevdeskListEndpoint): Promise<T[]> {
+export async function latestList<T>(endpoint: SevdeskListEndpoint): Promise<T[]> {
   const [row] = await db
     .select({ raw: schema.sevdeskListSnapshots.raw })
     .from(schema.sevdeskListSnapshots)
@@ -170,9 +188,36 @@ export async function legacyTagsOf(objectName: string, objectId: string): Promis
   );
 }
 
-/** Werte der eigenen Kontaktfelder mit dem Feldnamen */
+/**
+ * Werte der Kontaktfelder mit dem Feldnamen: erst die Felder von sevDesk, die Haben nur archiviert (Käuferreferenz,
+ * Behörde, Zahlungsziel, Rabatt, Skonto, Bankverbindung, Mandatsreferenz, #3629), dann die eigenen
+ */
 export async function legacyContactFields(): Promise<SevContactFieldValue[]> {
+  const standard = (await latestList<SevContact>("Contact")).flatMap((c) =>
+    sevContactArchiveFields(c).map((f) => ({ contactId: String(c.id), name: f.name, value: f.value })),
+  );
   const fields = await latestList<SevContactCustomField>("ContactCustomField");
-  if (fields.length === 0) return [];
-  return sevContactFieldValues(fields, await latestList<SevContactCustomFieldSetting>("ContactCustomFieldSetting"));
+  if (fields.length === 0) return standard;
+  return [...standard, ...sevContactFieldValues(fields, await latestList<SevContactCustomFieldSetting>("ContactCustomFieldSetting"))];
+}
+
+/**
+ * Zeiten aus allen Abrufen (#3629), je Eintrag die Fassung des jüngsten Abrufs, der ihn nennt: Eine in sevDesk später
+ * gelöschte Zeit bleibt im Export. Nach Tag und Kennung.
+ */
+export async function legacyTimeEntries(): Promise<SevTimeEntry[]> {
+  const snapshots = await db
+    .select({ raw: schema.sevdeskListSnapshots.raw })
+    .from(schema.sevdeskListSnapshots)
+    .where(eq(schema.sevdeskListSnapshots.endpoint, "ContactTimeTracking"))
+    .orderBy(asc(schema.sevdeskListSnapshots.createdAt), asc(schema.sevdeskListSnapshots.id));
+  const byId = new Map((snapshots.flatMap((s) => s.raw) as SevContactTimeTracking[]).map((t) => [String(t.id), t]));
+  return [...byId.values()]
+    .map(mapSevTimeTracking)
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.externalId.localeCompare(b.externalId, "de", { numeric: true }));
+}
+
+/** Textvorlagen des jüngsten Abrufs (#3629) */
+export async function legacyTextTemplates(): Promise<SevTextTemplateRow[]> {
+  return (await latestList<SevTextTemplate>("TextTemplate")).map(mapSevTextTemplate);
 }

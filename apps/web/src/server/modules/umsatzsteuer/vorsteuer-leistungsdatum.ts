@@ -150,6 +150,7 @@ async function kandidatenLaden(q: Db | Tx) {
       von: d.serviceFrom,
       bis: d.serviceTo,
       payment: d.payment,
+      paidAt: d.paidAt,
       privateShare: d.privateShare,
       vorsteuerAbzug: d.vorsteuerAbzug,
       reverseCharge: d.reverseCharge,
@@ -193,9 +194,9 @@ function zaehltNachLeistungsdatum(k: Kandidat): boolean {
 
 /** Zahlungen auf den Beleg, wie die Zahlungsart sie kennt; `datum` ist das Belegdatum */
 function zahlungenDesBelegs(k: Kandidat, datum: string, gross: Cents, nb: Nebenbuecher): Zahlung[] {
-  // Privat bezahlt ist der Beleg mit der Buchung ausgeglichen, wie im Journal (belegbuchung.ts parkt nichts): Zahltag ist
-  // das Belegdatum, an dem die Einlage gebucht wird
-  if (k.payment === "privat") return [{ date: datum, amount: gross }];
+  // Privat bezahlt ist der Beleg mit der Buchung ausgeglichen, wie im Journal: Zahltag ist „Bezahlt am“ (#3625),
+  // sonst das Belegdatum, an dem die Einlage gebucht wird
+  if (k.payment === "privat") return [{ date: k.paidAt ?? datum, amount: gross }];
   if (k.payment === "kasse") {
     const bar = nb.barAm.get(k.id);
     return bar ? [{ date: bar, amount: gross }] : [];

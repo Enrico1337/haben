@@ -11,6 +11,11 @@ export interface LegacyVatVoucher {
   taxes: { rate: BasisPoints; net: Cents; tax: Cents }[];
   /** Zahlungen mit Datum; nur für die Ist-Versteuerung gebraucht */
   payments: { date: string; amount: Cents }[];
+  /**
+   * Minderungen des Entgelts ohne Zahlung (Skonto, sonstige Differenz), brutto mit dem Vorzeichen des Belegs: berichtigen die
+   * Steuer im Monat der Minderung (§ 17 Abs. 1 UStG). Bei Ist-Versteuerung der Einnahmen stecken sie schon in der Zahlung.
+   */
+  reductions?: { date: string; amount: Cents }[];
   /** Steuerart aus Lexoffice (taxConditions.taxType bzw. taxType), fehlt = regulär */
   taxType?: string | null;
   /** taxConditions.taxSubType: "distanceSales" oder "electronicServices" bei Umsätzen über das OSS-Verfahren */
@@ -210,8 +215,19 @@ export function legacyVatByMonth(vouchers: LegacyVatVoucher[], versteuerung: Ver
   };
 
   for (const voucher of vouchers) {
+    const totals = {
+      net: voucher.net,
+      tax: voucher.tax,
+      gross: voucher.gross,
+      taxes: voucher.taxes.map((t) => ({ rate: t.rate, base: t.net, tax: t.tax })),
+    };
+    const reductions = (voucher.reductions ?? []).map((r) => ({ date: r.date, shares: paidTaxShares(totals, -r.amount) }));
     if (voucher.direction === "ausgabe") {
       addPurchase(at(voucher.date), voucher);
+      for (const r of reductions) {
+        const net = r.shares.reduce((s, x) => s + x.base, 0);
+        addPurchase(at(r.date), { ...voucher, net, tax: r.shares.reduce((s, x) => s + x.tax, 0) });
+      }
       continue;
     }
     const { bucket, byVoucherDate } = voucher.vatFields === undefined ? classify(voucher.taxType, voucher.taxSubType) : classifyCustom(voucher.vatFields);
@@ -221,14 +237,9 @@ export function legacyVatByMonth(vouchers: LegacyVatVoucher[], versteuerung: Ver
         bucket,
         voucher.taxes.map((t) => ({ rate: t.rate, base: t.net, tax: t.tax })),
       );
+      for (const r of reductions) addRevenue(r.date, bucket, r.shares);
       continue;
     }
-    const totals = {
-      net: voucher.net,
-      tax: voucher.tax,
-      gross: voucher.gross,
-      taxes: voucher.taxes.map((t) => ({ rate: t.rate, base: t.net, tax: t.tax })),
-    };
     for (const payment of voucher.payments) {
       addRevenue(payment.date, bucket, paidTaxShares(totals, payment.amount));
     }

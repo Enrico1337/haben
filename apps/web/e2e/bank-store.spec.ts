@@ -162,7 +162,7 @@ test("Store-, Etsy- und Amazon-Konto: kein „Veraltet“ nach gelungenem Abruf,
   await test.step("App Store: Abruf vor zwei Tagen, Bericht vor acht: kein Status, kein Hinweis, kein „Jetzt abrufen“ am Konto", async () => {
     await gehe(page, `/bank?konto=${konten.appstore}`);
     await expect(hinweis).toHaveCount(0);
-    const stand = page.locator(".tx-stand");
+    const stand = page.locator(".page-head");
     await expect(stand).toContainText(/App Store · \d\d\.\d\d\./);
     await expect(stand.getByRole("button", { name: "Jetzt abrufen" })).toHaveCount(0);
     // Dateien bleiben möglich: Ein Store-Konto kann zusätzlich Berichte von Hand bekommen
@@ -235,7 +235,7 @@ test("Store-, Etsy- und Amazon-Konto: kein „Veraltet“ nach gelungenem Abruf,
   await test.step("Etsy Payments: Abruf vor zwei Tagen, letzter Import vor 20, Frist 14 Tage: kein Status, kein „Jetzt abrufen“ am Konto", async () => {
     await gehe(page, `/bank?konto=${markt.etsy}`);
     await expect(hinweis).toHaveCount(0);
-    const stand = page.locator(".tx-stand");
+    const stand = page.locator(".page-head");
     await expect(stand).toContainText(/Etsy · \d\d\.\d\d\./);
     await expect(stand.getByRole("button", { name: "Jetzt abrufen" })).toHaveCount(0);
     await expect(stand.getByRole("button", { name: "Datei importieren" })).toBeVisible();

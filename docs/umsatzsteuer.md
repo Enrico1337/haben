@@ -272,7 +272,8 @@ Die Vorsteuer kommt aus gebuchten [Belegen](belege.md), bei Ist- wie bei Soll-Ve
 | Leistung bis zum Belegdatum ausgeführt | Belegdatum | § 15 Abs. 1 Satz 1 Nr. 1 UStG |
 | Leistung erst nach dem Belegdatum (Rechnung im Voraus, Abschlag; **Leistung von/bis** am Beleg) | Monat der Ausführung, auch wenn erst später oder nie bezahlt wird; bis dahin steht sie auf dem Zwischenkonto SKR03 1548 / SKR04 1434 | § 15 Abs. 1 Satz 1 Nr. 1 UStG |
 | Vorher über die Bank gezahlt oder verrechnet | der bezahlte Teil im Monat der Zahlung, frühestens im Monat der Rechnung | § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG, UStAE 15.3 Abs. 1 |
-| Bar oder privat bezahlt | Belegdatum | |
+| Bar bezahlt oder privat ohne abweichendes „Bezahlt am“ | Belegdatum | |
+| Privat bezahlt mit abweichendem „Bezahlt am“ vor der Ausführung | Monat der Zahlung („Bezahlt am“), frühestens im Monat der Rechnung | § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG, UStAE 15.3 Abs. 1 |
 | Erhaltenes Skonto | mindert im Monat der Ausbuchung | § 17 Abs. 1 UStG |
 | Gutschrift mit **erstattet bereits Bezahltes** | mindert erst, wenn das Geld zurückkommt oder verrechnet wird, anteilig je Vorgang ([Gutschrift für schon Bezahltes](belege.md#gutschrift-für-schon-bezahltes)) | § 17 Abs. 1 Satz 2 und 8 UStG, UStAE 17.1 Abs. 2 Satz 3 |
 | andere Gutschrift | Belegdatum | |
@@ -295,7 +296,7 @@ Bei einem [importierten Kanzleijournal](belegimport.md) erkennt Haben auch die D
 
 **Vorauszahlung an einen EU-Unternehmer** (Leistung in einem Monat nach dem Belegmonat, etwa Jahresabo oder Rechnung vorab):
 
-- Die Steuer entsteht im Monat der Leistung; der vorher über die Bank gezahlte Teil im Monat der Zahlung, auch vor dem Rechnungsdatum (§ 13b Abs. 4 Satz 2 UStG, UStAE 13b.12 Abs. 3). Bar oder privat bezahlt zählt der Belegmonat.
+- Die Steuer entsteht im Monat der Leistung; der vorher über die Bank gezahlte Teil im Monat der Zahlung, auch vor dem Rechnungsdatum (§ 13b Abs. 4 Satz 2 UStG, UStAE 13b.12 Abs. 3). Bar bezahlt oder privat ohne abweichendes „Bezahlt am“ zählt der Belegmonat; mit einem „Bezahlt am“ vor der Entstehung zählt der gezahlte Teil im Monat dieses Tags.
 - Beispiel: Rechnung vom 20.11. für Dezember, am 25.11. halb bezahlt: Voranmeldung November und Dezember je zur Hälfte.
 - Ist das Jahr der Ausführung abgeschlossen, meldet Haben die Steuer erst mit der Zahlung. Bei vollem Vorsteuerabzug ändert das die Zahllast nicht (Kz 47 = Kz 67), sonst klär die Berichtigung mit der Steuerberatung.
 
@@ -340,8 +341,8 @@ Bei der [Migration aus Lexoffice](lexoffice.md) übernommene offene Posten sind 
 
 Eine Kanzlei schließt das Jahr, indem sie zum 31.12. die Salden von Umsatzsteuer, Vorsteuer und Vorauszahlungen auf 1789 bzw. 3840 bucht. Kommt ihr Journal über den [JSON-Eingang](belegimport.md) nach Haben, zählt diese Umbuchung in keiner Kennzahl, auch nicht in der Erklärung, und die [Verprobung](buchhaltung.md#abgleich-im-journal) prüft sie nicht. Haben erkennt sie an zwei Merkmalen:
 
-- Alle Zeilen stehen auf Umsatz- und Vorsteuerkonten oder auf den Konten, über die die Umsatzsteuer mit dem Finanzamt verrechnet wird. Umsatz- und Vorsteuerkonten sind alle Konten des DATEV-Kontenrahmens ([SKR03](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf#page=9), [SKR04](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf#page=5)), die eine Umsatz- oder Vorsteuer nennen, auch die, die Haben selbst nicht bebucht: SKR03 1528–1529, 1548, 1556–1579, 1584–1588, 1725, 1728, 1760–1788, 1794 und 1798; SKR04 1376–1377, 1396–1419, 1431–1434, 1436, 3798, 3800–3839, 3851 und 3865. Nicht dazu gehören die Gegenkonten für die Vorsteuer nach § 4 Abs. 3 EStG (SKR03 1580–1582, SKR04 1480–1482) und die Steuerzahlungen an andere Länder.
-- Mindestens eine Zeile steht auf einem solchen Verrechnungskonto: Vorauszahlungen, Sondervorauszahlung, „Umsatzsteuer laufendes Jahr“, Vorjahr und frühere Jahre ([SKR03](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf#page=11) 1780, 1781, 1789, 1790, 1791; [SKR04](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf#page=14) 3820, 3830, 3840, 3841, 3845). Dazu gehören auch Forderungen aus Vorauszahlungen und aus Vorjahren (SKR03 1545 und 1546, SKR04 1420, 1422 und 1425) sowie Verbindlichkeiten aus Vorauszahlungen (SKR03 1797, SKR04 3860).
+- Alle Zeilen stehen auf Umsatz- und Vorsteuerkonten oder auf den Konten, über die die Umsatzsteuer mit dem Finanzamt verrechnet wird. Umsatz- und Vorsteuerkonten sind alle Konten des DATEV-Kontenrahmens ([SKR03](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf#page=8), [SKR04](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf#page=5)), die eine Umsatz- oder Vorsteuer nennen, auch die, die Haben selbst nicht bebucht: SKR03 1528–1529, 1548, 1556–1579, 1584–1588, 1725, 1728, 1760–1788, 1794 und 1798; SKR04 1376–1377, 1396–1419, 1431–1434, 1436, 3798, 3800–3839, 3851 und 3865. Nicht dazu gehören die Gegenkonten für die Vorsteuer nach § 4 Abs. 3 EStG (SKR03 1580–1582, SKR04 1480–1482) und die Steuerzahlungen an andere Länder.
+- Mindestens eine Zeile steht auf einem solchen Verrechnungskonto: Vorauszahlungen, Sondervorauszahlung, „Umsatzsteuer laufendes Jahr“, Vorjahr und frühere Jahre ([SKR03](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf#page=11) 1780, 1781, 1789, 1790, 1791; [SKR04](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf#page=14) 3820, 3830, 3840, 3841, 3845). Dazu gehören auch Forderungen aus Vorauszahlungen und aus Vorjahren ([SKR03](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf#page=8) 1545, 1546 und 1539, [SKR04](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf#page=5) 1420, 1422 und 1425) sowie Verbindlichkeiten aus Vorauszahlungen (SKR03 1797, SKR04 3860).
 
 ### Rundung und Kz 83
 
@@ -445,6 +446,8 @@ Jede abgegebene Voranmeldung, gesendet oder vermerkt, ist ein offener Posten üb
 
 Die Sondervorauszahlung selbst ist kein Posten der Voranmeldung (siehe [Buchen](#buchen)).
 
+Bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) teilt Haben die Zahlungen für die Anlage EÜR auf die Betriebe; eine Zahlung ohne Bezug nur, wenn sie den Posten genau trifft.
+
 ### In der alten Buchhaltung bezahlt
 
 Nach einem Umzug über den [JSON-Eingang](belegimport.md#zahlungen-journal-und-eür), etwa aus den DATEV-Stapeln der Kanzlei, stehen die Zahlungen an das Finanzamt und seine Erstattungen schon im Journal. Vermerkst du eine solche Voranmeldung, setzt du im Bereich **Außerhalb von Haben abgegeben** den Haken **In der alten Buchhaltung bezahlt (Zahlung im übernommenen Journal)**. Solange keine Zahlung mit Bezug zugeordnet ist, entfällt die Aufgabe „nicht bezahlt“ und die Anmeldung bleibt auch zum 31.12. aus den [offenen Posten der Auswertungen](auswertungen.md#offene-posten). Ordnest du später eine Zahlung mit Bezug zu, zählt der verbleibende Betrag wieder als offen.
@@ -455,7 +458,7 @@ Der Haken wird mit dem Vermerk festgeschrieben und gehört zum Siegel. Vermerkst
 
 ### Zuordnen im Bankabgleich
 
-Bei einer Lastschrift oder Erstattung des Finanzamts schlägt der Bankabgleich die passende Voranmeldung vor ([Voranmeldung: Zahllast und Erstattung](bank.md#voranmeldung-zahllast-und-erstattung)); unter **Andere Rechnung** steht sie in der Auswahl **Rechnung, Beleg oder Voranmeldung**. Mehr als offen ist, lässt sich nicht zuordnen, und nur in der Richtung des Postens.
+Bei einer Lastschrift oder Erstattung des Finanzamts schlägt der Bankabgleich die passende Voranmeldung vor ([Voranmeldung: Zahllast und Erstattung](bank.md#voranmeldung-zahllast-und-erstattung)); sonst wählst du sie in der Auswahl; steht ein anderer Vorschlag da, öffnet sie **Rechnung oder Beleg wählen** am Pfeil neben dem Hauptknopf. Mehr als offen ist, lässt sich nicht zuordnen, und nur in der Richtung des Postens.
 
 - **Teilzahlung:** Der Rest bleibt offen, bis die nächste Zahlung kommt.
 - **Säumniszuschlag:** Zieht das Finanzamt nach der Fälligkeit mehr ein, schlägt Haben nur die Zahllast vor. Der Zuschlag (§ 240 AO, 1 % je angefangenem Monat, nicht bei Zahlung in der Schonfrist von drei Tagen) ist keine Umsatzsteuer, sondern Betriebsausgabe; den Rest ordnest du als [Steuerzahlung](bank-steuern-darlehen.md#steuerzahlungen) zu.

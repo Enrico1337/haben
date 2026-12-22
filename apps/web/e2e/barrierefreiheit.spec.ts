@@ -79,6 +79,7 @@ const PAGES = [
   `/konten?jahr=${YEAR}`,
   `/konten/1200?jahr=${YEAR}`,
   "/einstellungen?bereich=import",
+  "/einstellungen/umzug",
   // Altbelege aus der Web-Sicherung im Grundbestand, mit den Filtern Richtung und „Ohne Datei“
   "/archiv?ansicht=belege",
   "/archiv?ansicht=auftraege",
@@ -957,24 +958,23 @@ test("Dateiwähler: Ein Klick auf „Datei wählen“ öffnet an jeder Stelle de
     }
     await nameEnthaeltFeldname(page, path);
   }
-  // Die Dateiwähler des Umzugs stehen erst im Dialog nach „Import starten“, die Exporte im Schritt „Exporte ablegen“
-  await open(page, "/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  // Die Dateiwähler des Umzugs stehen auf seiner eigenen Seite, die Exporte im Schritt „Exporte ablegen“
+  await open(page, "/einstellungen/umzug");
   await umzugSchritt(page, "Exporte ablegen");
 
-  const imDialog = page.getByRole("dialog").locator(".file-picker");
-  expect(await imDialog.count(), "Umzug hat einen Dateiwähler").toBeGreaterThan(0);
-  for (let i = 0; i < (await imDialog.count()); i++) {
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5_000 }), imDialog.nth(i).locator(".btn").click()]);
+  const imUmzug = page.getByRole("main").locator(".file-picker");
+  expect(await imUmzug.count(), "Umzug hat einen Dateiwähler").toBeGreaterThan(0);
+  for (let i = 0; i < (await imUmzug.count()); i++) {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5_000 }), imUmzug.nth(i).locator(".btn").click()]);
     expect(chooser, `Umzug Nr. ${i + 1}`).toBeTruthy();
   }
 });
 
 test("Dateiwähler: Accountable im Umzug, der zugängliche Name enthält den sichtbaren Feldnamen", async ({ page }) => {
-  // Accountable hat einen eigenen Upload, den der Dialog des Umzugs erst nach der Wahl der Quelle zeigt
+  // Accountable hat einen eigenen Upload, den der Umzug erst nach der Wahl der Quelle zeigt
   await open(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "Accountable");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   // Der Upload dieser Quelle muss da sein; der andere Dateiwähler der Seite (Archiv) stünde sonst für ihn
   await expect(page.getByLabel("Exportdatei (ZIP)")).toBeAttached();
   await nameEnthaeltFeldname(page, "Einstellungen › Import (Accountable)");
@@ -1163,12 +1163,14 @@ test("Jahreserklärung am Handy: Titel und Kurztext im Aufklappkopf überlappen 
 });
 
 test("Import: CSV-Auswahl und alte Umzugslinks führen zum passenden Einstieg", async ({ page }) => {
-  await open(page, "/archiv?ansicht=umzug&stichtag=2025-12-30");
-  await expect(page).toHaveURL(/einstellungen\?bereich=import&stichtag=2025-12-30/);
-  const dialog = page.getByRole("dialog", { name: /Umzug aus/ });
-  await expect(dialog.getByRole("region", { name: "Offene Posten übernehmen" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  // Frühere Adressen des Umzugs mit Stichtag: Archiv › Umzug und Einstellungen › Import
+  for (const alt of ["/archiv?ansicht=umzug&stichtag=2025-12-30", "/einstellungen?bereich=import&stichtag=2025-12-30"]) {
+    await open(page, alt);
+    await expect(page).toHaveURL(/\/einstellungen\/umzug\?/);
+    expect(Object.fromEntries(new URL(page.url()).searchParams), alt).toEqual({ stichtag: "2025-12-30", schritt: "offene-posten" });
+    await expect(page.getByRole("region", { name: "Offene Posten übernehmen" })).toBeVisible();
+  }
+  await open(page, "/einstellungen?bereich=import");
   for (const [art, label] of [
     ["artikel", "Artikel"],
     ["anlagen", "Anlagen"],
@@ -1212,16 +1214,20 @@ test("Import: Die Listen öffnen ihren CSV-Import im Menü, auch bei schmalem Fe
   }
 });
 
-test("Import: API-Fragen führen Schritt für Schritt, Escape gibt den Fokus zurück", async ({ page }) => {
-  await open(page, "/einstellungen?bereich=import");
-  for (const produkt of ["Lexware Office", "sevDesk"]) {
+test("Import: Umzug als eigene Seite, Schritt in der Adresse, API-Fragen führen Schritt für Schritt", async ({ page }) => {
+  for (const [produkt, quelle] of [
+    ["Lexware Office", "lexoffice"],
+    ["sevDesk", "sevdesk"],
+  ] as const) {
+    await open(page, "/einstellungen?bereich=import");
     await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), produkt);
-    const starten = page.getByRole("button", { name: "Import starten", exact: true });
-    await starten.focus();
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: `Umzug aus ${produkt}`, exact: true });
-    await expect(dialog.getByRole("heading", { name: `Umzug aus ${produkt}`, exact: true })).toBeFocused();
-    const frage = dialog.getByRole("region", { name: `Zugang zu ${produkt}`, exact: true });
+    await page.getByRole("link", { name: "Import starten", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/einstellungen/umzug\\?quelle=${quelle}$`));
+    await expect(page.getByRole("heading", { level: 1, name: `Umzug aus ${produkt}`, exact: true })).toBeVisible();
+    // Kein Dialog mehr: Brotkrume zurück zu Einstellungen › Import
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", "/einstellungen?bereich=import");
+    const frage = page.getByRole("region", { name: `Zugang zu ${produkt}`, exact: true });
     for (const api of [true, false]) {
       await umzugSchritt(page, `Zugang zu ${produkt}`);
       await frage
@@ -1229,16 +1235,33 @@ test("Import: API-Fragen führen Schritt für Schritt, Escape gibt den Fokus zur
         .nth(api ? 0 : 1)
         .check();
       await expect(frage).toBeVisible();
-      const titel = api ? `Verbindung zu ${produkt}` : produkt === "sevDesk" ? "DATEV-Export übernehmen" : "Sicherung aus der Web-Oberfläche";
-      await dialog.getByRole("button", { name: `Weiter: ${titel}`, exact: true }).click();
+      const titel = api ? `Verbindung zu ${produkt}` : "Sicherung aus der Web-Oberfläche";
+      await page.getByRole("button", { name: `Weiter: ${titel}`, exact: true }).click();
       await expect(frage).toHaveCount(0);
-      await expect(dialog.getByRole("group", { name: new RegExp(`Schritt .*: ${titel}`) })).toBeFocused();
+      await expect(page.getByRole("group", { name: new RegExp(`Schritt .*: ${titel}`) })).toBeFocused();
       expect(await axe(page), `${produkt}, ${api ? "API" : "ohne API"}`).toEqual([]);
-      await dialog.getByRole("button", { name: "Zurück", exact: true }).click();
+      await page.getByRole("button", { name: "Zurück", exact: true }).click();
       await expect(frage).toBeVisible();
     }
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(starten).toBeFocused();
+    // Neu laden bleibt im Schritt, Zurück im Browser geht zum vorigen
+    await umzugSchritt(page, "Abgleich je Jahr");
+    await expect(page).toHaveURL(/schritt=abgleich/);
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Abgleich je Jahr" })).toBeVisible();
+    await page.goBack();
+    await expect(frage).toBeVisible();
   }
+});
+
+test("Import: Ein Schritt hinter der API-Frage aus der Adresse springt nicht beim Antworten (WCAG 3.2.2)", async ({ page }) => {
+  // Die Antwort steht nur im Zustand der Seite: Nach Neu laden ist „Verbindung“ noch nicht freigeschaltet
+  await open(page, "/einstellungen/umzug?quelle=lexoffice&schritt=verbindung");
+  const frage = page.getByRole("region", { name: "Zugang zu Lexware Office", exact: true });
+  await expect(frage).toBeVisible();
+  await expect(page).toHaveURL(/schritt=zugang/);
+  await frage.getByRole("radio").first().check();
+  // Erst „Weiter“ führt zum nächsten Schritt, nicht schon die Wahl
+  await expect(frage).toBeVisible();
+  await page.getByRole("button", { name: "Weiter: Verbindung zu Lexware Office", exact: true }).click();
+  await expect(page).toHaveURL(/schritt=verbindung/);
 });

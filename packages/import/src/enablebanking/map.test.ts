@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withDedupHashes } from "../dedup.ts";
+import { enableBankingBatch } from "./batch.ts";
 import type { EbTransaction } from "./client.ts";
 import { bookedBalance, enableBankingStatement, mapEnableBankingTransaction } from "./map.ts";
 
@@ -56,8 +57,6 @@ describe("mapEnableBankingTransaction", () => {
     expect(out.entryReference).toBeUndefined();
   });
 
-  it("lässt vorgemerkte Umsätze weg", () => {});
-
   it("nimmt das Valutadatum, wenn das Buchungsdatum fehlt", () => {
     expect(mapEnableBankingTransaction({ ...incoming, booking_date: null, value_date: "2026-09-16" }, 0)!.bookingDate).toBe("2026-09-16");
   });
@@ -105,6 +104,56 @@ describe("enableBankingStatement", () => {
       "Umsatz r9 mit Status RJCT übersprungen.",
       "Der Kontostand vom 2026-09-14 passt nicht zum Zeitraum der Umsätze; Salden werden nicht übernommen.",
     ]);
+  });
+
+  // Am Wochenende bucht die Bank schon zum nächsten Werktag (#3592): Abruf am Sonntag, 20.12.2026
+  const sundayWindow = { dateFrom: "2026-12-13", dateTo: "2026-12-20" };
+  const saturday: EbTransaction = { ...incoming, entry_reference: "ref-sa", booking_date: "2026-12-19", value_date: "2026-12-19" };
+  const monday: EbTransaction = { ...outgoing, entry_reference: "ref-mo", booking_date: "2026-12-21", value_date: "2026-12-21" };
+  const balanceOf = (balance_type: string, reference_date: string, amount = "1000.00") => ({
+    balance_amount: { currency: "EUR", amount },
+    balance_type,
+    reference_date,
+  });
+
+  it.each(["CLBD", "ITBD"])("übernimmt den Saldo (%s) vom Tag des Abrufs trotz eines Umsatzes zum nächsten Werktag", (type) => {
+    const fetched = { transactions: [monday, saturday], balances: [balanceOf(type, "2026-12-20")], ...sundayWindow };
+    const statement = enableBankingStatement({ account, ...fetched });
+    expect(statement.warnings).toEqual([]);
+    expect(statement.closingBalance).toBe(100000);
+    // Nur der Samstagsumsatz liegt zwischen Anfangs- und Endsaldo
+    expect(statement.openingBalance).toBe(100000 - 11900);
+    expect(statement.periodTo).toBe("2026-12-20");
+
+    const batch = enableBankingBatch({ externalAccountId: "konto", fetchedAt: "2026-12-20T10:00:00+01:00", fetchId: "abruf-1", ...fetched });
+    expect(batch.movements.map((m) => m.sourceEventId)).toEqual(["ref-sa"]);
+    expect(batch.unsupported.map((u) => u.sourceEventId)).toEqual(["ref-mo"]);
+  });
+
+  it("übernimmt den Saldo auch, wenn im Abruf nur Umsätze zum nächsten Werktag stehen", () => {
+    const statement = enableBankingStatement({ account, transactions: [monday], balances: [balanceOf("CLBD", "2026-12-19")], ...sundayWindow });
+    expect([statement.openingBalance, statement.closingBalance, statement.warnings]).toEqual([100000, 100000, []]);
+  });
+
+  it("nimmt den gebuchten Saldo vom Sonntag, wenn der Tagesendsaldo vor dem Samstagsumsatz liegt", () => {
+    const statement = enableBankingStatement({
+      account,
+      transactions: [saturday, monday],
+      balances: [balanceOf("CLBD", "2026-12-18", "881.00"), balanceOf("ITBD", "2026-12-20")],
+      ...sundayWindow,
+    });
+    expect([statement.openingBalance, statement.closingBalance, statement.warnings]).toEqual([88100, 100000, []]);
+  });
+
+  it("verwirft einen Saldo vor dem letzten Umsatz im Fenster weiter, auch neben einem Umsatz zum nächsten Werktag", () => {
+    const statement = enableBankingStatement({
+      account,
+      transactions: [saturday, monday],
+      balances: [balanceOf("CLBD", "2026-12-18")],
+      ...sundayWindow,
+    });
+    expect([statement.openingBalance, statement.closingBalance]).toEqual([undefined, undefined]);
+    expect(statement.warnings).toEqual(["Der Kontostand vom 2026-12-18 passt nicht zum Zeitraum der Umsätze; Salden werden nicht übernommen."]);
   });
 
   it("ergibt bei überlappenden Abrufen dieselben Hashes", () => {

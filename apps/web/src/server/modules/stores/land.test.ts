@@ -41,6 +41,7 @@ const anfrage = (body: unknown, params = {}): ApiRequest => ({
   today: tag,
   tokenName: actor,
   finalizeSource: null,
+  finalizeUnpaid: false,
   tokenId: "",
   scopes: [],
 });

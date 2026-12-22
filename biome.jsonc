@@ -27,7 +27,8 @@
     "./scripts/warten/keine-feste-wartezeit.grit",
     "./scripts/karten/keine-eigene-breite.grit",
     "./scripts/links/neuer-tab-nur-ueber-baustein.grit",
-    "./scripts/uploads/dateien-ueber-formdateien.grit"
+    "./scripts/uploads/dateien-ueber-formdateien.grit",
+    "./scripts/abfragen/kein-void-vor-abfrage.grit"
   ],
   "linter": {
     "enabled": true,

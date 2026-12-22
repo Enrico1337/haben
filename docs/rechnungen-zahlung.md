@@ -34,7 +34,7 @@ Zahlt der Kunde in der Frist den Betrag abzüglich Skonto, erkennt der [Bankabgl
 
 Auf der Rechnung steht als Zahlungskonto die Bankverbindung aus den [Firmendaten](einrichtung.md#firmendaten). Für Zahlungen auf ein anderes eigenes Konto, etwa je Objekt, Auftraggeber oder für Rücklagen, legst du unter **Einstellungen › Firma › Weitere Zahlungskonten** beliebig viele an: Bezeichnung (nur für die Auswahl), IBAN, Kontoinhaber, Bank und BIC. Das Konto aus den Firmendaten bleibt der **Standard**.
 
-Sobald es ein weiteres gibt, steht in Rechnungen mit Überweisung und in Angeboten die Auswahl **Zahlungskonto**, am [Kontakt](kontakte.md) unter **Weitere Angaben** das **Bevorzugte Zahlungskonto**. Gemeint ist immer dein Konto, auf das der Kunde zahlt, nicht seins.
+Sobald es ein weiteres gibt, steht in Rechnungen mit Überweisung und in Angeboten die Auswahl **Zahlungskonto**, am [Kontakt](kontakte.md) unter **Weitere Angaben** das **Bevorzugte Zahlungskonto**. Diese Auswahl gilt für eigene Konten. Bei einer Abtretung gelten die Angaben zum [abweichenden Zahlungsempfänger](#abweichender-zahlungsempfänger).
 
 - **Vorgabe:** Ein neuer Entwurf nimmt das bevorzugte Zahlungskonto des Kunden, sonst den Standard, auch bei wiederkehrenden Rechnungen, Rechnungen aus Zeiteinträgen und Entwürfen aus der [REST-API](api.md). Rechnung aus einem Angebot, Kopie, Storno und Korrektur übernehmen das Konto des Originals, solange es das Konto noch gibt.
 - **Auf dem Beleg:** IBAN, BIC, Bank und Kontoinhaber des Zahlungskontos stehen in Fußzeile, Zahlungsaufforderung, [GiroCode](#girocode), den Platzhaltern `{iban}` und `{bic}` und in der E-Rechnung. Mit dem Festschreiben kopiert Haben sie in den Beleg; spätere Änderungen am Zahlungskonto berühren ihn nicht, und Mahnungen nennen weiter das Konto der Rechnung.
@@ -42,17 +42,27 @@ Sobald es ein weiteres gibt, steht in Rechnungen mit Überweisung und in Angebot
 - **Löschen:** Ein Zahlungskonto lässt sich jederzeit löschen, nach einer Rückfrage. Festgeschriebene Belege behalten ihre Kopie; Entwürfe und Kontakte, die es gewählt haben, nehmen danach den Standard.
 - **Bankabgleich:** Geht eine Zahlung auf das Konto, dessen IBAN auf der Rechnung steht, zählt das für diese Rechnung ([Vorschläge](bank.md#vorschläge)).
 
+## Abweichender Zahlungsempfänger
+
+Für eine Rechnung per Überweisung kannst du im Zahlungsabschnitt **Abweichender Zahlungsempfänger** wählen. Ein abweichender Zahlungsempfänger setzt einen positiven Zahlbetrag voraus. Trage Name, IBAN und den Abtretungsvermerk ein. Wenn der Kontoinhaber anders heißt, gib ihn zusätzlich an. Haben verwendet hier den Standard-Zahlungssatz. Eine Ersatzrechnung übernimmt den Zahlungsempfänger. Bei einer normalen Kopie kannst du ihn neu wählen.
+
+Beim Festschreiben speichert Haben die Angaben mit der Rechnung. Im Rechnungsdetail unter **Angaben** siehst du den Zahlungsempfänger, die IBAN und gegebenenfalls den Kontoinhaber. PDF und E-Rechnung enthalten dieselbe Bankverbindung. Ein vorhandener [GiroCode](#girocode) verwendet sie ebenfalls. XRechnung (CII und UBL) und ZUGFeRD führen den Zahlungsempfänger im eigenen Feld. Der Abtretungsvermerk erscheint im PDF und als Bemerkung im XML. Im Standardlayout entfallen die Bankdaten des Verkäufers in der Fußzeile. Im Bankabgleich wird das Verkäuferkonto bei diesen Rechnungen nicht als erwartetes Zahlungskonto gewertet.
+
+Prüfe bei eigenem Briefpapier und freien Typst-Layouts vor dem Festschreiben in der Vorschau, ob der Beleg den Abtretungsvermerk und die richtigen Zahlungsdaten zeigt. Fest eingetragene Bankdaten auf dem Briefpapier solltest du für diese Rechnungen entfernen.
+
+Haben sperrt eigene Mahnungen für solche Rechnungen. Kläre offene Zahlungen mit dem Zahlungsempfänger.
+
 ## GiroCode
 
 Neben der Zahlungsaufforderung druckt Haben einen GiroCode, also einen EPC-QR-Code nach dem Standard des European Payments Council. Der Kunde scannt ihn mit der Banking-App, und die Überweisung ist ausgefüllt:
 
-- Empfänger, IBAN und BIC des [Zahlungskontos](#zahlungskonto) der Rechnung; als Empfänger steht der **Kontoinhaber**, ohne Angabe der Firmenname,
+- Kontoinhaber (oder Name des Zahlungsempfängers, wenn kein Kontoinhaber hinterlegt ist), IBAN des [Zahlungskontos](#zahlungskonto) und gegebenenfalls BIC,
 - der Rechnungsbetrag,
 - der Verwendungszweck „Rechnung 2026-001“.
 
 Läuft dein Konto nicht auf den Firmennamen, z. B. auf dich als Person, trag unter **Einstellungen › Firma** den **Kontoinhaber** ein. Die Bank deines Kunden vergleicht den Empfängernamen bei der Überweisung mit dem Inhaber des Kontos (Empfängerüberprüfung, seit Oktober 2025) und warnt sonst. Der Kontoinhaber steht auch in der Bankspalte der Fußzeile und in der E-Rechnung.
 
-Der Code steht nur auf Rechnungen in Euro mit Zahlbetrag und nur, wenn in den Firmendaten eine IBAN steht. Stornorechnungen und Korrekturen bekommen keinen, Rechnungen per [Lastschrift](#lastschrift) auch nicht. Mahnungen tragen den Code über den offenen Gesamtbetrag samt Gebühren und Zinsen. Im [Entwurfs-PDF](rechnungen.md#entwurf-als-pdf) steht an seiner Stelle ein Platzhalter.
+Der Code steht nur auf Rechnungen in Euro mit Zahlbetrag und einer IBAN zum gewählten Zahlungskonto oder zum abweichenden Zahlungsempfänger. Stornorechnungen und Korrekturen bekommen keinen, Rechnungen per [Lastschrift](#lastschrift) auch nicht. Mahnungen tragen den Code über den offenen Gesamtbetrag samt Gebühren und Zinsen. Im [Entwurfs-PDF](rechnungen.md#entwurf-als-pdf) steht an seiner Stelle ein Platzhalter.
 
 ## Bereits bezahlt
 

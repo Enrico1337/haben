@@ -1,3 +1,12 @@
+import {
+  GRUND_BETRAG_EXAKT,
+  GRUND_KORREKTURNUMMER,
+  GRUND_RECHNUNGSNUMMER,
+  GRUND_VERWENDUNGSZWECK,
+  GRUND_ZEITRAUM,
+  grundBestellnummer,
+  grundReferenz,
+} from "./matching-gruende.ts";
 import { formatEuro, type Cents } from "./money.ts";
 import type { VatPeriod } from "./period.ts";
 import { formatPercent, skontoGezogen, type SkontoZahlfrist } from "./skonto.ts";
@@ -236,7 +245,7 @@ function betragsHinweis(
   item: OpenItem,
   { exact, korrektur, skonto, nearRate }: { exact: boolean; korrektur?: ZahlungMitKorrektur; skonto?: SkontoZahlfrist; nearRate: boolean },
 ): Hinweis[] {
-  if (exact) return [{ score: 50, reason: "Betrag stimmt exakt" }];
+  if (exact) return [{ score: 50, reason: GRUND_BETRAG_EXAKT }];
   if (korrektur) {
     const nummern = korrektur.corrections.map((k) => k.number).join(", ");
     const summe = formatEuro(korrektur.corrections.reduce((sum, k) => sum + k.open, 0));
@@ -251,13 +260,12 @@ function betragsHinweis(
 
 /** Rechnungsnummer, sonst die Nummer einer Korrektur, sonst der Verwendungszweck der Rechnung: höchstens einer zählt */
 function nummerHinweis(tx: MatchTransaction, item: OpenItem, korrektur: ZahlungMitKorrektur | undefined, verwendungszwecke: Set<string>): Hinweis[] {
-  if (purposeContainsNumber(tx.purpose, item.number)) return [{ score: 40, reason: "Rechnungsnummer im Verwendungszweck" }];
+  if (purposeContainsNumber(tx.purpose, item.number)) return [{ score: 40, reason: GRUND_RECHNUNGSNUMMER }];
   // „abzgl. Korrektur 2026-004“: Die Nummer der Korrektur zeigt so sicher auf die Rechnung wie ihre eigene
-  if (korrektur?.corrections.some((k) => purposeContainsNumber(tx.purpose, k.number)))
-    return [{ score: 40, reason: "Nummer der Korrektur im Verwendungszweck" }];
+  if (korrektur?.corrections.some((k) => purposeContainsNumber(tx.purpose, k.number))) return [{ score: 40, reason: GRUND_KORREKTURNUMMER }];
   // Zählt wie die Rechnungsnummer, auch bei Teilbeträgen, aber nicht zusätzlich zu ihr
   const zweck = item.paymentReference;
-  return wenn(zweck && verwendungszwecke.has(compact(zweck)) && umsatzNenntVerwendungszweck(tx, zweck), 40, "Verwendungszweck der Rechnung");
+  return wenn(zweck && verwendungszwecke.has(compact(zweck)) && umsatzNenntVerwendungszweck(tx, zweck), 40, GRUND_VERWENDUNGSZWECK);
 }
 
 /**
@@ -284,9 +292,9 @@ function weitereHinweise(
   const ibanBekannt = iban && item.partyIbans.some((i) => i.replace(/\s/g, "").toUpperCase() === iban);
   const datumPasst = item.type === "document" && [item.date, item.dueDate].some((d) => d && daysBetween(d, tx.bookingDate) <= 5);
   return [
-    ...wenn(reference, 60, `Überweisung aus Haben (${reference})`),
+    ...wenn(reference, 60, grundReferenz(reference ?? "")),
     ...nummerHinweis(tx, item, korrektur, verwendungszwecke),
-    ...wenn(order, 60, `Bestellnummer im Verwendungszweck (${order})`),
+    ...wenn(order, 60, grundBestellnummer(order ?? "")),
     ...wenn(ibanBekannt, 30, item.type === "document" ? "IBAN des Lieferanten" : "IBAN bekannt vom Kontakt"),
     ...wenn(
       [...words(item.partyName)].some((w) => txWords.has(w)),
@@ -348,7 +356,7 @@ function vatPostenSuggestion(tx: MatchTransaction, item: OpenItem): Suggestion |
   if (OTHER_TAX_PURPOSE.test(tx.purpose) || SVZ_PURPOSE.test(tx.purpose)) return null;
   const hinweise = [
     ...vatBetragsHinweis(tx, item),
-    ...wenn(item.period && purposeNamesPeriod(tx.purpose, item.period), 40, "Zeitraum im Verwendungszweck"),
+    ...wenn(item.period && purposeNamesPeriod(tx.purpose, item.period), 40, GRUND_ZEITRAUM),
     ...wenn(finanzamt, 15, "Finanzamt als Gegenpartei"),
   ];
   const score = punkte(hinweise);
@@ -359,7 +367,7 @@ function vatPostenSuggestion(tx: MatchTransaction, item: OpenItem): Suggestion |
 
 /** Betrag einer Voranmeldung: exakt, Teilbetrag oder eine Lastschrift über die Zahllast mit genau dem Säumniszuschlag */
 function vatBetragsHinweis(tx: MatchTransaction, item: OpenItem): Hinweis[] {
-  if (item.open === tx.amount) return [{ score: 50, reason: "Betrag stimmt exakt" }];
+  if (item.open === tx.amount) return [{ score: 50, reason: GRUND_BETRAG_EXAKT }];
   if (Math.abs(tx.amount) < Math.abs(item.open)) return [{ score: 5, reason: "Teilbetrag des offenen Betrags" }];
   if (!(tx.amount < 0 && item.dueDate)) return [];
   const monate = saeumnisMonate(item.dueDate, tx.bookingDate, item.schonfristEnde);
@@ -377,4 +385,7 @@ export const SVZ_PURPOSE = /sondervorauszahlung|\bsvz\b|\b1\/11\b/i;
 /** Andere Steuern, die dasselbe Finanzamt einzieht oder erstattet (oft privat) */
 export const OTHER_TAX_PURPOSE = /einkommen|\best\b|\best[- ]?v|kirchen|\bkist\b|soli|gewerbe|\bgewst\b|kfz|grundsteuer|lohnsteuer|\blst\b/i;
 
+export * from "./matching-amazon.ts";
 export * from "./matching-direkt.ts";
+export * from "./matching-eindeutig.ts";
+export * from "./matching-gruende.ts";

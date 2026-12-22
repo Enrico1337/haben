@@ -19,6 +19,7 @@ import { usePageHeadHeight, useScrolled } from "../lib/use-page-head.ts";
 import { ImAppLayout, SeitenLaden } from "../components/Fehlerseiten.tsx";
 import { navigationZustand } from "../lib/app-navigation.ts";
 import { STEUERBERATUNG_START, siehtSeite } from "../lib/rollen.ts";
+import { modeForRedirect } from "../lib/theme.ts";
 import { anzeigeStand } from "../lib/anmeldestatus.ts";
 import { merkeSsoKonto, vergissSsoKonto } from "../lib/sso-erneuerung.ts";
 import { SsoErneuerungStatus } from "../components/SsoErneuerungStatus.tsx";
@@ -58,9 +59,10 @@ async function anmeldestatusPruefen(location: ParsedLocation): Promise<AppKontex
   if (!state.initialized) throw redirect({ to: "/setup" });
   // Nach Ablauf der SSO-Frist von selbst neu anmelden und hierher zurück (#2048), sonst zur Anmeldeseite
   if (!state.user && state.sitzungAbgelaufen) throw redirect({ href: `/login?anmelden=erneut&weiter=${encodeURIComponent(location.href)}` });
-  if (!state.user) throw redirect({ to: "/login" });
+  // Ein übergebener Modus geht mit, die Zielseite übernimmt ihn (#3394)
+  if (!state.user) throw redirect({ href: `/login${modeForRedirect(location.searchStr)}` });
   // Die Steuerberatung sieht nur ihre Seiten; die Server Functions prüfen das unabhängig davon selbst
-  if (!siehtSeite(state.user.role, location.pathname)) throw redirect({ to: STEUERBERATUNG_START });
+  if (!siehtSeite(state.user.role, location.pathname)) throw redirect({ href: `${STEUERBERATUNG_START}${modeForRedirect(location.searchStr)}` });
   return appKontext(state, state.user);
 }
 

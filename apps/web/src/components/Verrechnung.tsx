@@ -68,25 +68,18 @@ export function VerrechnungAnzeige({ daten, busy, onReverse }: { daten: Verrechn
 export function VerrechnenFormular({
   candidates,
   busy,
+  onAbbrechen,
   onSubmit,
 }: {
   candidates: Gegenumsatz[];
   busy: boolean;
+  onAbbrechen: () => void;
   onSubmit: (input: { counterTransactionId: string; note: string }) => void;
 }) {
-  const [offen, setOffen] = useState(false);
   const [gegenumsatz, setGegenumsatz] = useState(candidates[0]?.id ?? "");
   const [notiz, setNotiz] = useState("");
   const { form, error, check } = useSubmitCheck({ notiz: notiz.trim() === "" ? "Trag eine Notiz ein, warum sich die Umsätze aufheben." : null });
   if (candidates.length === 0) return null;
-  if (!offen) {
-    return (
-      <button type="button" className="btn" onClick={() => setOffen(true)} disabled={busy}>
-        Mit Gegenumsatz verrechnen
-      </button>
-    );
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!check() || !gegenumsatz) return;
@@ -125,7 +118,7 @@ export function VerrechnenFormular({
         )}
       </Field>
       <div className="actions">
-        <button type="button" className="btn" onClick={() => setOffen(false)} disabled={busy}>
+        <button type="button" className="btn" onClick={onAbbrechen} disabled={busy}>
           Abbrechen
         </button>
         <button type="submit" className="btn btn-primary" style={{ flexGrow: 1 }} disabled={busy}>

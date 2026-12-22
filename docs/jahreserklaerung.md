@@ -13,15 +13,19 @@ Die Erklärungen stehen untereinander in der Reihenfolge, in der sie anstehen. L
 
 ## Feststellung für die GbR
 
-Bei einer GbR verteilt Haben den Gewinn auf die Gesellschafter; die Anlage EÜR und die Feststellungserklärung gibst du in Mein ELSTER ab. Gesellschafter, Verteilungsschlüssel und Kapitalkonten: [GbR: Feststellung und Kapitalkonten](gbr-kapitalkonten.md#feststellung-für-die-gbr).
+Bei einer GbR verteilt Haben den Gewinn auf die Gesellschafter. Die Anlage EÜR und die Feststellungserklärung gibst du in Mein ELSTER ab. Die [Gewerbesteuererklärung der gewerblichen GbR](gbr-gewerbesteuer.md#abgabe) kannst du direkt aus Haben senden. Gesellschafter, Verteilungsschlüssel und Kapitalkonten: [GbR: Feststellung und Kapitalkonten](gbr-kapitalkonten.md#feststellung-für-die-gbr).
+
+Haben bildet [Vorabgewinne](gbr-sonderbetrieb.md#vorabgewinn) nicht ab. Das kann auch eine als Entnahme ausgezahlte Tätigkeitsvergütung betreffen.
+
+Haben bildet [Vorabgewinne](gbr-sonderbetrieb.md#vorabgewinn) nicht ab. Das kann auch eine als Entnahme ausgezahlte Tätigkeitsvergütung betreffen.
 
 ## Ablauf
 
 1. **Jahr abschließen:** Bankumsätze bis 31.12. zuordnen, Belege buchen, unter [Anlagen](anlagen.md) die AfA des Jahres buchen. Solange AfA oder Privatnutzung fehlen, lässt sich die Anlage EÜR nicht senden. Lässt sich das Jahr schon buchen ([ab dem 1. Dezember des Jahres, frühere Jahre gebucht](anlagen.md#afa-buchen)), steht im Fehler dazu der Knopf **AfA … buchen** (je nach Fall **AfA und Privatnutzung …** oder **Privatnutzung …**) mit derselben Rückfrage wie unter Anlagen; danach ist der Fehler weg.
-2. **Einstellungen:** Für die Anlage EÜR braucht Haben die **Einkunftsart** (selbständige Arbeit oder Gewerbebetrieb) und die **Art des Betriebs** (z. B. „Softwareentwicklung“). Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) ist je Betrieb eine eigene Anlage EÜR abzugeben; Haben erstellt sie noch gemeinsam aus den Firmendaten.
+2. **Einstellungen:** Für die Anlage EÜR braucht Haben die **Einkunftsart** (selbständige Arbeit oder Gewerbebetrieb) und die **Art des Betriebs** (z. B. „Softwareentwicklung“). Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) ist je Betrieb eine eigene Anlage EÜR abzugeben; Haben erstellt sie hier noch gemeinsam aus den Firmendaten, die Zeilen je Betrieb liefern das KI-Werkzeug `euer` und die EÜR als CSV.
 3. **Abgeben:** mit eigener Hersteller-ID **Nur prüfen**, testweise und echt senden; sonst **Für ELSTER kopieren** mit der [Erweiterung](elster-mit-erweiterung.md) und danach die Abgabe vermerken. Beides steht unter [Abgabe an ELSTER](elster-abgabe.md). Vor der echten Übermittlung immer erst prüfen oder testweise senden: Die Vordrucke ändern sich jedes Jahr ein wenig.
 
-Je Erklärung und Jahr gibt es eine Erstübermittlung. Eine aus Haben übermittelte Anlage EÜR kannst du bei geänderten Werten zum Investitionsabzugsbetrag (IAB) berichtigen, Körperschaft- und Gewerbesteuererklärungen mit gespeichertem Vergleichsstand bei Änderungen durch IAB oder Sonder-AfA. Andere Berichtigungen reichst du über Mein ELSTER oder deine Steuerberatung ein. Fristen: [Fristen und Erinnerungen](fristen.md#welche-fristen).
+Je Erklärung und Jahr gibt es eine Erstübermittlung. Eine aus Haben übermittelte Anlage EÜR kannst du bei geänderten Werten zum Investitionsabzugsbetrag (IAB) berichtigen, Körperschaft- und Gewerbesteuererklärungen von GmbH und UG mit gespeichertem Vergleichsstand bei Änderungen durch IAB oder Sonder-AfA. Andere Berichtigungen reichst du über Mein ELSTER oder deine Steuerberatung ein. Fristen: [Fristen und Erinnerungen](fristen.md#welche-fristen).
 
 ## Abgabe außerhalb von Haben vermerken
 
@@ -100,7 +104,7 @@ Grundlage ist dieselbe Rechnung wie unter [Auswertungen](auswertungen.md): Zuflu
 | Geschenke an Geschäftspartner (bis 50 €) | Geschenke (beschränkt abziehbar, Spalte „abziehbar“) |
 | Geschenke an Geschäftspartner (über 50 €, nicht abziehbar) | Geschenke, Spalte „nicht abziehbar“ (Kz 164), brutto mit der Umsatzsteuer; mindert den Gewinn nicht |
 | Bewirtung von Geschäftspartnern | Bewirtungsaufwendungen: 70 % „abziehbar“, 30 % „nicht abziehbar“. Die Vorsteuer bleibt voll abziehbar. |
-| Wareneinkauf (Handelsware), Bezugsnebenkosten | Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten |
+| Wareneinkauf (Handelsware), Bezugsnebenkosten, Zölle und Einfuhrabgaben | Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten |
 | Fremdleistungen | Bezogene Fremdleistungen |
 | Lohn, Lohnsteuer und SV-Beiträge aus dem Bankabgleich ([Lohn](lohn.md#buchung)) | Ausgaben für eigenes Personal (Gehälter, Löhne und Versicherungsbeiträge). Lohnzahlungen zwischen 22. Dezember und 10. Januar zeigt die Vorprüfung als Hinweis (§ 11 Abs. 2 Satz 2 EStG) |
 | Kontoführung und Gebühren, Sonstiger Aufwand, Sonstiger Betriebsbedarf, Entsorgung | Übrige Betriebsausgaben |
@@ -180,7 +184,7 @@ Die Werte kommen aus der [Steuerberechnung beim Jahresabschluss](gmbh-abschluss.
 - **Anteilseigner** mit Anschrift, Identifikationsnummer (oder Steuernummer im ELSTER-Format), Beteiligung in Euro (Nennbetrag der Geschäftsanteile) und Anteil in Prozent mit höchstens zwei Nachkommastellen; die Anteile ergeben zusammen 100 %. [Ausschüttungen](gmbh-abschluss.md#gewinnausschüttung-gmbh-und-ug) verteilt Haben nach der Beteiligung in Euro.
 - Für Ausschüttungen je Anteilseigner das **Kirchensteuerabzugsmerkmal**: Kirchensteuersatz (8 oder 9 %) und Religionsschlüssel aus der Antwort des Bundeszentralamts für Steuern, dazu der Name der Religionsgemeinschaft (etwa „römisch-katholisch“) für die [Steuerbescheinigung](gmbh-abschluss.md#gewinnausschüttung-gmbh-und-ug). Ohne Kirchensteuerpflicht bleibt das Feld auf „keine“.
 - **Verträge mit Anteilseignern** und nahestehenden Personen (Geschäftsführer-, Miet-, Darlehensvertrag) mit Datum und Vergütung im Jahr (Anlage WA).
-- Im Gründungsjahr das **Gründungsdatum**: Damit beginnen Steuerpflicht und erstes Wirtschaftsjahr. Liegt das Gründungsdatum der Firmendaten im Jahr, schlägt Haben es vor. Die Körperschaftsteuererklärung und die E-Bilanz nennen dann das Wirtschaftsjahr ab diesem Tag; die Gewerbesteuererklärung hat kein Feld dafür, sie nimmt den Gewinn dieses Wirtschaftsjahres (§ 10 Abs. 2 GewStG).
+- Im Gründungsjahr das **Gründungsdatum**: Damit beginnen Steuerpflicht und erstes Wirtschaftsjahr. Liegt das Gründungsdatum der Firmendaten im Jahr, schlägt Haben es vor. Die Körperschaftsteuererklärung und die E-Bilanz nennen dann das Wirtschaftsjahr ab diesem Tag. Ändere das Datum nur zusammen mit dem der Firmendaten ([Wirtschaftsjahr](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug)). Die Gewerbesteuererklärung hat kein Feld dafür, sie nimmt den Gewinn dieses Wirtschaftsjahres (§ 10 Abs. 2 GewStG).
 - Der **Bestand des steuerlichen Einlagekontos** zum Schluss des Vorjahres (meist 0) und, falls Lizenzen an im Ausland Ansässige gezahlt wurden, der Anteil nach § 50a EStG für die Gewerbesteuer.
 
 Ohne Angaben für das Jahr übernimmt die Seite Anteilseigner und Verträge aus dem Vorjahr; bitte prüfen und speichern.

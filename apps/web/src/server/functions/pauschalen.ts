@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "../middleware.ts";
+import { listCostCenters } from "../modules/kostenstellen/index.ts";
 import { createPauschale, listPauschalen, pauschaleInputSchema, reversePauschale } from "../modules/buchhaltung/index.ts";
 import { today } from "../today.ts";
 import { yearSchema } from "./schemas.ts";
@@ -8,7 +9,7 @@ import { yearSchema } from "./schemas.ts";
 export const getPauschalen = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(yearSchema)
-  .handler(async ({ data: year }) => ({ ...(await listPauschalen(year)), today: today() }));
+  .handler(async ({ data: year }) => ({ ...(await listPauschalen(year)), kostenstellen: await listCostCenters(), today: today() }));
 
 export const createPauschaleFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

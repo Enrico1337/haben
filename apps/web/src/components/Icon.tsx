@@ -113,6 +113,17 @@ const PATHS = {
   /** Seite außerhalb von Haben: Fenster mit Pfeil nach außen */
   external: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
   logout: <path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 16l-4-4 4-4M6 12h10" />,
+  // Vorschlag: Glühbirne
+  suggestion: <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />,
+  // Aufteilen: ein Weg wird zu zweien
+  split: <path d="M12 21v-7L5 7M12 14l7-7M5 12V7h5M14 7h5v5" />,
+  // Dublette: zwei gleiche Blätter
+  duplicate: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="1" />
+      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+    </>
+  ),
   check: <path d="M5 12l5 5L20 7" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   /** Entfernen einer Zeile: Mülleimer */

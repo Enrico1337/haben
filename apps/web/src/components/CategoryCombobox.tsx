@@ -25,6 +25,7 @@ export function kategorieSuchfelder(label: string, gruppe: string, value?: strin
 const STICHWORTE: Partial<Record<ExpenseCategory, readonly string[]>> = {
   verpackung: ["Karton"], // #2918
   bezugsnebenkosten: ["Eingangsfracht", "Fracht", "Lieferkosten"], // #3374
+  zoelle: ["Zoll", "Einfuhrabgaben", "Einfuhrzoll"], // #3601
   entsorgung: ["Müll", "Abfall", "Container"], // #3301
 };
 

@@ -132,4 +132,72 @@ describe.skipIf(!testDatabaseUrl)("Amazon-Abrechnung in GBP (Postgres)", () => {
       expect(Math.abs(r!.summe)).toBeLessThanOrEqual(2);
     });
   });
+
+  describe("Ausgleich zwischen zwei Amazon-Marktplatzkonten (#3659)", () => {
+    it("bucht beide Seiten eines Marktplatzausgleichs in einem Schritt als Geldtransit und lehnt unpassende Paare ab", async () => {
+      const deDatei = readFileSync(new URL("../../../../../../packages/import/test-fixtures/amazon-settlement-ausgleich-de.txt", import.meta.url));
+      const frDatei = readFileSync(new URL("../../../../../../packages/import/test-fixtures/amazon-settlement-ausgleich-fr.txt", import.meta.url));
+      const de = (await bank.createProviderAccount(actor, { name: "Amazon DE", provider: "amazon", marketplace: "Amazon.de" })).id;
+      const fr = (await bank.createProviderAccount(actor, { name: "Amazon FR", provider: "amazon", marketplace: "Amazon.fr" })).id;
+      const itKonto = (await bank.createProviderAccount(actor, { name: "Amazon IT", provider: "amazon", marketplace: "Amazon.it" })).id;
+      await bank.importStatement(actor, { bytes: new Uint8Array(deDatei), filename: "ausgleich-de.txt" }, de);
+      await bank.importStatement(actor, { bytes: new Uint8Array(frDatei), filename: "ausgleich-fr.txt" }, fr);
+
+      const [deAusgleich] = await sql`select id from bank_transactions where bank_account_id = ${de} and amount = 2136`;
+      const [frAusgleich] = await sql`select id from bank_transactions where bank_account_id = ${fr} and amount = -2136`;
+      expect(deAusgleich?.id).toBeTruthy();
+      expect(frAusgleich?.id).toBeTruthy();
+
+      // Positivfall: beide Seiten als Geldtransit buchen und Journalzeilen auf 1360 (Geldtransit) prüfen
+      await bank.allocateTransfer(actor, { transactionId: deAusgleich!.id, counterpartId: frAusgleich!.id });
+      const zuordnungen = await sql`select id, transaction_id, kind, amount from allocations where transaction_id in (${deAusgleich!.id}, ${frAusgleich!.id})`;
+      expect(zuordnungen).toHaveLength(2);
+      expect(zuordnungen.every((z) => z.kind === "geldtransit")).toBe(true);
+      expect(zuordnungen.reduce((s, z) => s + Number(z.amount), 0)).toBe(0);
+      const transitZeilen = await sql`
+        select jl.account, jl.debit, jl.credit
+        from journal_lines jl
+        join journal_entries je on je.id = jl.entry_id
+        where je.source_type = 'allocation'
+          and je.source_id in (${zuordnungen[0]!.id}, ${zuordnungen[1]!.id})
+          and jl.account = '1360'
+      `;
+      expect(transitZeilen).toHaveLength(2);
+      expect(transitZeilen.reduce((s, z) => s + Number(z.debit) - Number(z.credit), 0)).toBe(0);
+
+      // Negativfall: Ausgleich auf FR verweist auf Amazon.it (−0,07 €), Gegenseite auf IT nennt keinen Ausgleich gegen FR
+      const [frIt] = await sql`select id, import_id from bank_transactions where bank_account_id = ${fr} and amount = -7`;
+      const [itSonstig] = await sql`
+        insert into bank_transactions (import_id, bank_account_id, booking_date, amount, currency, counterparty_name, purpose, dedup_hash)
+        values (${frIt!.import_id}, ${itKonto}, '2026-09-20', 7, 'EUR', 'Amazon', 'Verkauf · Bestellung 999-1', 'hash-it-sonstig-3659')
+        returning id
+      `;
+      // transactionDetail darf einen normalen Verkauf mit demselben Betrag nicht als Gegenbuchung vorschlagen
+      const detailNurVerkauf = await bank.transactionDetail(frIt!.id);
+      expect(detailNurVerkauf?.direct?.counterpart).toBeNull();
+      await expect(bank.allocateTransfer(actor, { transactionId: frIt!.id, counterpartId: itSonstig!.id })).rejects.toThrow(
+        /verweisen nicht auf den jeweils anderen Marktplatz/,
+      );
+
+      // Gibt es neben dem zeitlich näheren Verkauf (20.09.) den echten Ausgleich (21.09.), wählt transactionDetail den Ausgleich
+      const [itAusgleich] = await sql`
+        insert into bank_transactions (import_id, bank_account_id, booking_date, amount, currency, counterparty_name, purpose, dedup_hash)
+        values (${frIt!.import_id}, ${itKonto}, '2026-09-21', 7, 'EUR', 'Amazon', 'Ausgleich gegen Amazon.fr · Cross-Account Debt Adjustment against FR', 'hash-it-ausgleich-3659')
+        returning id
+      `;
+      const detailMitAusgleich = await bank.transactionDetail(frIt!.id);
+      expect(detailMitAusgleich?.direct?.counterpart?.id).toBe(itAusgleich!.id);
+
+      // Negativfall: zwei verschiedene Zahlungsdienstleister (PayPal ↔ Amazon) bleiben abgelehnt
+      const pp = (await bank.createProviderAccount(actor, { name: "PayPal", provider: "paypal" })).id;
+      const [ppTx] = await sql`
+        insert into bank_transactions (import_id, bank_account_id, booking_date, amount, currency, counterparty_name, purpose, dedup_hash)
+        values (${frIt!.import_id}, ${pp}, '2026-09-20', 7, 'EUR', 'Amazon', 'Ausgleich gegen Amazon.fr', 'hash-pp-3659')
+        returning id
+      `;
+      await expect(bank.allocateTransfer(actor, { transactionId: frIt!.id, counterpartId: ppTx!.id })).rejects.toThrow(
+        /nicht der Zahlungsdienstleister die Gegenpartei/,
+      );
+    });
+  });
 });

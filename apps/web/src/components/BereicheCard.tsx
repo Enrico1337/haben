@@ -100,7 +100,7 @@ export function BereicheCard({ ausgeblendet }: { ausgeblendet: readonly string[]
       <section className="card stack" aria-labelledby="bereiche-funktionen">
         <h2 id="bereiche-funktionen">Funktionen</h2>
         <p className="small muted" style={{ margin: 0 }}>
-          Knöpfe und Reiter ohne eigenen Menüpunkt. Was du damit schon erstellt hast, bleibt zu sehen.
+          Knöpfe, Reiter und Hinweise ohne eigenen Menüpunkt. Was du mit den Knöpfen schon erstellt hast, bleibt zu sehen.
         </p>
         <ul className="bereiche-liste">
           {FUNKTIONEN.map((funktion) => {

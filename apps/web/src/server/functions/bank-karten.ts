@@ -18,7 +18,7 @@ import { loadAmazonZeitplan } from "../modules/amazon/index.ts";
 import { etsyAbrufStand } from "../modules/etsy/index.ts";
 import { storeConnectionsSummary } from "../modules/stores/index.ts";
 import { verbindungenUebersicht } from "../modules/zahlungsdienstleister/index.ts";
-import { listCostCenters } from "../modules/kostenstellen/index.ts";
+import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 
 /*
  * Zugänge der Kartenleiste auf der Bankseite (#1951) aus den Tabellen je Weg: Enable Banking, FinTS und die
@@ -98,7 +98,7 @@ export async function abrufUndKarten(accounts: readonly Konto[]) {
  * vergebenen Bank-Sachkonten für die Auswahl (#1853)
  */
 export async function kontenAngaben(accounts: readonly { id: string; ledgerIndex: number | null; bankLedgerIndex: number | null }[]) {
-  const [auswahl, kostenstellen] = await Promise.all([sachkontoAuswahl(), listCostCenters()]);
+  const [auswahl, kostenstellen] = await Promise.all([sachkontoAuswahl(), kostenstellenZurWahl()]);
   return {
     purposes: Object.entries(ACCOUNT_PURPOSES).map(([value, label]) => ({ value, label })),
     providers: Object.entries(PAYMENT_PROVIDERS).map(([value, p]) => ({ value, label: p.label })),

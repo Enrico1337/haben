@@ -58,7 +58,7 @@ export function InvoiceEditorDialogs({ editor }: { editor: InvoiceEditorModel })
         {quote ? (
           <>
             <p>Das Angebot bekommt sein PDF. Gebucht wird nichts.</p>
-            <p>Danach ist das Angebot nicht mehr änderbar; für ein geändertes kopierst du es.</p>
+            <p>Danach ist das Angebot nicht mehr änderbar; für ein geändertes legst du eine neue Revision an.</p>
           </>
         ) : (
           <>

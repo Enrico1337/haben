@@ -22,7 +22,7 @@ Was der Assistent über die Werkzeuge liest, geht an den Anbieter des Modells. B
 
 ## Einrichten
 
-Zugang einschalten und ein Token anlegen wie unter [REST-API › Einrichten](api.md#einrichten); unter **Rechte** ist „KI-Assistent (MCP): Buchhaltung lesen“ (`haben:lesen`) schon angekreuzt, mehr braucht ein Assistent nicht. Gib jedem Assistenten sein eigenes Token, etwa „Claude Code am Laptop“.
+Zugang einschalten und ein Token anlegen wie unter [REST-API › Einrichten](api.md#einrichten); unter **Rechte** steht **KI-Assistent (MCP)** schon auf *Lesen* (`haben:lesen`), mehr braucht ein Assistent nicht. Gib jedem Assistenten sein eigenes Token, etwa „Claude Code am Laptop“.
 
 ### Claude Code
 
@@ -82,7 +82,7 @@ Caddy signiert Zertifikate für lokale Namen wie `haben.lan` mit seiner eigenen 
 | `uebersicht` | aktuelle Voranmeldung mit Zahllast und Fälligkeit, offene und überfällige Rechnungen, Umsatz netto im Monat und im Vormonat (Erlöskonten nach Buchungsdatum wie die Übersicht), Belege zu prüfen, Bankumsätze ohne Zuordnung, ausstehende AfA, Einspruchsfristen, ELSTER-Zertifikat, nächste Fristen |
 | `fristen` | offene Steuerfristen, auf Wunsch auch Erledigtes der letzten 60 Tage |
 | `offene_posten` | offene Forderungen und Verbindlichkeiten mit Summen und Tagen über Fälligkeit |
-| `liquiditaet` | [Liquiditätsvorschau](liquiditaet.md) wie auf der Seite, mit Tiefpunkt, Warnung vor dem Mindestbestand und Posten |
+| `liquiditaet` | [Liquiditätsvorschau](liquiditaet.md) wie auf der Seite, mit Tiefpunkt, Warnung vor dem Mindestbestand und Posten samt Link zur Quelle; `skonto` nimmt Verbindlichkeiten zum Skonto-Termin |
 | `ueberfaellige_rechnungen` | überfällige Rechnungen mit letzter Mahnstufe |
 | `rechnungen` | Ausgangsrechnungen, filterbar nach Status, Jahr und Kunde oder Rechnungsnummer |
 | `lieferscheine` | festgeschriebene [Lieferscheine](angebote.md#lieferscheine), filterbar nach Jahr und Nummer, Kunde, Auftragsbestätigung oder Rechnung |
@@ -94,7 +94,7 @@ Caddy signiert Zertifikate für lokale Namen wie `haben.lan` mit seiner eigenen 
 | `umsatzsteuer_voranmeldung` | Kennzahlen eines Monats oder Quartals mit Vorprüfung und Abgleich mit dem Journal |
 | `ustva_ausfuellliste` | Werte der Voranmeldung zum Eintragen in Mein ELSTER, in der Reihenfolge des Formulars, siehe [Mein ELSTER mit KI-Assistent](elster-mit-assistent.md) |
 | `ustid_bestaetigungen` | letzte [Antwort des BZSt](kontakte.md#ust-idnr-beim-bzst-bestätigen) je USt-IdNr. oder die Nummern der nächsten Zusammenfassenden Meldung ohne frische gültige Antwort; fragt nie selbst beim BZSt |
-| `euer` | Einnahmen-Überschuss-Rechnung eines Jahres mit Monatswerten |
+| `euer` | Einnahmen-Überschuss-Rechnung eines Jahres mit Monatswerten; mit `betrieb` (Name oder id, bei eingeschalteten [Betrieben](buchhaltung.md#mehrere-betriebe)) die Zeilen dieses Betriebs ohne Monatswerte und, was ohne Zuordnung beim ersten Betrieb steht |
 | `jahreserklaerung` | Stand von Umsatzsteuererklärung und Anlage EÜR mit Hinweisen, im Einzelunternehmen der Gewinn für die Einkommensteuer |
 | `archiv_auftragsdokumente` | aus sevDesk, FastBill, MOCO oder lokalen Paketen archivierte Angebote, Auftragsbestätigungen und Lieferscheine eines Jahres, filterbar nach Art und Nummer oder Kontakt, siehe [Umzug aus sevDesk](sevdesk.md#angebote-auftragsbestätigungen-und-lieferscheine) und [Umzug aus FastBill](fastbill.md#angebote) und [Umzug aus MOCO](moco.md) |
 | `archiv_auftragsdokument` | ein archiviertes Auftragsdokument mit Positionen und Dateien |

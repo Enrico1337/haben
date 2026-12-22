@@ -43,6 +43,8 @@ export const EUER_CATEGORY_FIELDS: Record<Exclude<Aufwandskategorie, "geschenkeN
   wareneinkauf: "waren",
   // Anlage EÜR: „Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten“ (#3374)
   bezugsnebenkosten: "waren",
+  // Zoll auf eingeführte Ware gehört zu den Nebenkosten der Ware (§ 255 Abs. 1 HGB, #3601)
+  zoelle: "waren",
   fremdleistung: "fremdleistungen",
   geldverkehr: "uebrige",
   kfzBetrieb: "kfzSonstige",

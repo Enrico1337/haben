@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { filterKnopf } from "./bank-panel.ts";
 import { SESSION } from "./daten.ts";
 import { warteAufSeite } from "./warten.ts";
 
@@ -68,14 +69,11 @@ test("Am Handy rücken Umsätze, Verbindungen und Accordion des Editors um den I
   const bank = await page.evaluate(() => {
     // Innenkante: linker Rand plus Innenabstand; die Karte hat 1 px Linie und 16 px Innenabstand
     const innenkante = (el: Element) => el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft);
-    const stand = document.querySelector(".tx-stand");
     const filter = document.querySelector(".tx-filter-zeile");
-    const karte = stand?.closest(".card");
-    if (!stand || !filter || !karte) return null;
-    const kante = karte.getBoundingClientRect().left + 1 + 16;
-    return { stand: Math.round(innenkante(stand) - kante), filter: Math.round(innenkante(filter) - kante) };
+    const karte = filter?.closest(".card");
+    return filter && karte && Math.round(innenkante(filter) - (karte.getBoundingClientRect().left + 1 + 16));
   });
-  expect(bank, "Stand und Filter der Umsätze bündig mit der Innenkante der Karte").toEqual({ stand: 0, filter: 0 });
+  expect(bank, "Filter der Umsätze bündig mit der Innenkante der Karte").toBe(0);
 
   // Unter Einstellungen › Bank stehen nur eingerichtete Gruppen; ihr Inhalt fluchtet mit dem Gruppentitel (#2910)
   await oeffnen(page, "/einstellungen?bereich=bank");
@@ -141,7 +139,7 @@ for (const breite of [375, 1280]) {
   test(`Umsätze bei ${breite} px: Kästchen der Vorschläge und „alle markieren“ an der Innenkante, Kopf bündig mit den Zeilen`, async ({ page }) => {
     await page.setViewportSize({ width: breite, height: 812 });
     await oeffnen(page, "/bank");
-    const kaestchen = page.locator(".tx-wrap > .tx-check input").first();
+    const kaestchen = page.locator(".tx-wrap:not(.tx-kopf) > .tx-check input").first();
     await expect(kaestchen).toBeVisible();
     const m = await kaestchen.evaluate((input) => {
       const karte = input.closest(".card")!;
@@ -149,19 +147,16 @@ for (const breite of [375, 1280]) {
       const kopf = karte.querySelector(".table-row.head.tx-cols > *")!;
       const box = input.getBoundingClientRect();
       const ziel = input.closest(".tx-wrap")!.querySelector(".tx-row")!.getBoundingClientRect();
-      const alle = karte.querySelector(".tx-confirm-bar > .checkbox input")!.getBoundingClientRect();
-      const alleText = karte.querySelector(".tx-confirm-bar > .checkbox span")!.getBoundingClientRect();
+      const alle = karte.querySelector(".tx-kopf > .tx-check input")!.getBoundingClientRect();
       return {
         kaestchen: Math.round(box.left - (window as unknown as MitKante).innenkante(input)),
         alle: Math.round(alle.left - box.left),
-        // Der Text der Zeile beginnt wie der von „alle markieren“
-        text: Math.round(ziel.left + Number.parseFloat(getComputedStyle(input.closest(".tx-wrap")!.querySelector(".tx-row")!).paddingLeft) - alleText.left),
         kopf: Math.round(kopf.getBoundingClientRect().left - zeile.getBoundingClientRect().left),
         // WCAG 2.2 (2.5.8): die Zeile beginnt mindestens 12 px rechts der Mitte des Kästchens
         abstand: ziel.left - (box.left + box.width / 2) >= 12,
       };
     });
-    expect(m).toEqual({ kaestchen: 0, alle: 0, text: 0, kopf: 0, abstand: true });
+    expect(m).toEqual({ kaestchen: 0, alle: 0, kopf: 0, abstand: true });
   });
 }
 
@@ -248,13 +243,13 @@ async function pruefeFokusring(element: Locator, grund: string) {
   expect(await ringSichtbar(page), grund).toBe(true);
 }
 
-test("Am Handy schneidet nichts den Fokusring der Chips und der Zeilen im Accordion ab", async ({ page }) => {
+test("Am Handy schneidet nichts den Fokusring der Filter, der Kontokacheln und der Zeilen im Accordion ab", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  for (const pfad of ["/belege", "/bank"]) {
-    await oeffnen(page, pfad);
-    const chip = page.locator(".filter-leiste .chip-row .chip").first();
-    await pruefeFokusring(chip, `${pfad}: Ring des ersten Chips`);
-  }
+  await oeffnen(page, "/belege");
+  await pruefeFokusring(page.locator(".filter-leiste .chip-row .chip").first(), "Ring des ersten Chips");
+  await oeffnen(page, "/bank");
+  await pruefeFokusring(filterKnopf(page), "Ring des Filterknopfs");
+  await pruefeFokusring(page.locator(".konto-kachel").first(), "Ring der ersten Kontokachel");
   await oeffnen(page, "/rechnungen/neu");
   const zeile = page.locator(".card.accordion > .form-section-zu > details > summary").first();
   await pruefeFokusring(zeile, "Ring der Zeile im Accordion");

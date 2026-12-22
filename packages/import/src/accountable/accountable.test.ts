@@ -453,6 +453,8 @@ describe("Buchung und Daten.xlsx-Zeile verknüpfen", () => {
       "4635",
       "3800",
       "5800",
+      "3850",
+      "5840",
       "4710",
       "4730",
       "6710",
@@ -470,6 +472,8 @@ describe("Buchung und Daten.xlsx-Zeile verknüpfen", () => {
     expect(categoryForCode("4970", 1000)).toBe("geldverkehr");
     expect(categoryForCode("3800", 1000)).toBe("bezugsnebenkosten");
     expect(categoryForCode("5800", 1000)).toBe("bezugsnebenkosten");
+    expect(categoryForCode("3850", 1000)).toBe("zoelle");
+    expect(categoryForCode("5840", 1000)).toBe("zoelle");
     expect(categoryForCode("4710", 1000)).toBe("verpackung");
     expect(categoryForCode("6740", 1000)).toBe("ausgangsfrachten");
     expect(categoryForCode("4969", 1000)).toBe("entsorgung");

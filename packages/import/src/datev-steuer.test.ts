@@ -27,6 +27,7 @@ const K = {
     vorsteuerRc: "1577",
     ustRc: "1787",
     ustLaufend: "1789",
+    ustForderungFrueher: "1539",
     vorauszahlung: "1780",
   },
   SKR04: {
@@ -47,6 +48,7 @@ const K = {
     vorsteuerRc: "1407",
     ustRc: "3837",
     ustLaufend: "3840",
+    ustForderungFrueher: "1425",
     vorauszahlung: "3820",
   },
 } as const;
@@ -156,6 +158,8 @@ describe.each(["SKR03", "SKR04"] as const)("Steuer wie DATEV (%s)", (kontenrahme
       b(1_900, "S", k.ustLaufend, k.vorsteuerRc),
       b(1_900, "S", k.ustRc, k.ustLaufend),
       b(500, "S", k.ustLaufend, k.vorauszahlung),
+      // Vorsteuer aus früheren Jahren, die das Finanzamt noch erstattet
+      b(700, "S", k.ustForderungFrueher, k.vorsteuer19),
     ];
     expect(datevYearSums([...jahr, ...umbuchungen], kontenrahmen)).toEqual(datevYearSums(jahr, kontenrahmen));
     expect(datevYearSums(jahr, kontenrahmen)).toEqual({ einnahmen: nichts, ausgaben: { net: 20_000, tax: 1_900 } });

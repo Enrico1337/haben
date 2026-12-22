@@ -58,15 +58,15 @@ export function ebilanzTaxonomie(year: number, beginnMonat = 1, gruendung?: stri
 /**
  * Erster und letzter Tag des Wirtschaftsjahres der E-Bilanz und des Vorjahres, JJJJ-MM-TT (#2880). Im Jahr der Gründung
  * beginnt es mit ihr, wie in der Körperschaftsteuer (kstWirtschaftsjahr; Rumpfwirtschaftsjahr, § 8b Satz 2 Nr. 1 EStDV,
- * #2881); eine Gründung außerhalb des Wirtschaftsjahres ändert nichts.
+ * #2881), im Jahr danach ebenso das Vorjahr; eine Gründung außerhalb des Wirtschaftsjahres ändert nichts.
  */
 export function ebilanzZeitraum(input: { year: number; beginnMonat?: number; gruendung?: string | null | undefined }) {
   const einstellung = { beginnMonat: input.beginnMonat ?? 1 };
-  const jahr = wirtschaftsjahr(input.year, einstellung)!;
-  const vorjahr = wirtschaftsjahr(input.year - 1, einstellung)!;
   // Mit Gründung im Jahr beginnt es mit ihr (wirtschaftsjahr in @haben/core); null, wenn sie nach dem Ende liegt
-  const von = (input.gruendung && wirtschaftsjahr(input.year, { ...einstellung, gruendung: input.gruendung })?.von) || jahr.von;
-  return { von, bis: jahr.bis, vorjahrVon: vorjahr.von, vorjahrBis: vorjahr.bis };
+  const beginn = (year: number) =>
+    (input.gruendung && wirtschaftsjahr(year, { ...einstellung, gruendung: input.gruendung })?.von) || wirtschaftsjahr(year, einstellung)!.von;
+  const bis = (year: number) => wirtschaftsjahr(year, einstellung)!.bis;
+  return { von: beginn(input.year), bis: bis(input.year), vorjahrVon: beginn(input.year - 1), vorjahrBis: bis(input.year - 1) };
 }
 
 /** Datum im Namensraum der Taxonomie, z. B. 2026-04-01 für 6.10 */

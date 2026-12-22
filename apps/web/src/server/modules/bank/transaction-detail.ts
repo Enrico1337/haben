@@ -1,6 +1,15 @@
 // Ein Umsatz mit Zuordnungen und Vorschlägen für den offenen Teil
 
-import { providerMatcher, findPayoutGroup, payoutKey, aufKontoAngeboten, suggestDirectBooking, suggestLohnsteuer, suggestMatches } from "@haben/core";
+import {
+  amazonAusgleichMatcher,
+  providerMatcher,
+  findPayoutGroup,
+  payoutKey,
+  aufKontoAngeboten,
+  suggestDirectBooking,
+  suggestLohnsteuer,
+  suggestMatches,
+} from "@haben/core";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
@@ -68,7 +77,11 @@ export async function transactionDetail(id: string) {
         : null;
       counterpart = bank ? { ...bank, payoutIds: parts.filter((p) => p.id !== tx.id).map((p) => p.id) } : null;
     } else {
-      counterpart = await transferCounterpart(tx, account.iban, targets, providerMatcher(account));
+      const counterAccountId = direct.counterAccountId;
+      const targetAccount = counterAccountId ? accounts.find((a) => a.id === counterAccountId) : undefined;
+      const amazonPair = account.provider === "amazon" && targetAccount?.provider === "amazon";
+      const matcher = amazonPair ? amazonAusgleichMatcher(account.marketplace) : providerMatcher(account);
+      counterpart = await transferCounterpart(tx, account.iban, targets, matcher, amazonPair);
       if (!counterpart && direct.counterAccountId && account.purpose !== "zahlungsdienstleister") {
         // Eingang auf der Bank aus mehreren Teilen einer Auszahlung im Konto des Dienstleisters
         const group = findPayoutGroup(tx, await payoutCandidates([direct.counterAccountId], tx.bookingDate));

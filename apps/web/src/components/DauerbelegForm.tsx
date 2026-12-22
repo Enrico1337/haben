@@ -175,6 +175,7 @@ export function DauerbelegForm({
             error={error}
             categories={categories}
             amounts={amounts}
+            platzhalter={platzhalter}
             parsed={parsed}
             nachweis={nachweis}
             sums={sums}

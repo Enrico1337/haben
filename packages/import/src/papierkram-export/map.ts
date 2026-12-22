@@ -2,6 +2,7 @@ import type { BasisPoints, Cents } from "@haben/core";
 import type { ImportedPayments, LegacyVoucher, LegacyVoucherType } from "../lexoffice/map.ts";
 import { SEV_HEAD_RATES } from "../sevdesk/steuersaetze.ts";
 import type { ExpenseCsvRow, InvoiceCsvRow } from "./csv.ts";
+import { papierkramCategoryKind } from "./kategorie.ts";
 import type { PapierkramExportFile, PapierkramExportPaymentRow, PapierkramExportVoucher } from "./types.ts";
 
 const ID_PREFIX = "papierkram-export/";
@@ -12,8 +13,9 @@ function absCents(value: Cents): Cents {
   return value < 0 ? -value : value;
 }
 
+/** Ohne -0: Ein Betrag von 0 bleibt 0 */
 function negate(value: Cents): Cents {
-  return -value;
+  return value === 0 ? ZERO : -value;
 }
 
 /**
@@ -164,25 +166,42 @@ export function mapInvoice(row: InvoiceCsvRow, paymentRows: PapierkramExportPaym
   };
 }
 
+/** Seite und Art eines Belegs aus Belege.csv; `negative`: Beträge als Gutschrift mit Minus */
+type ExpenseSide = Pick<LegacyVoucher, "type" | "direction"> & { negative: boolean };
+
 /**
- * Abbildung eines Eingangsbelegs. Negative CSV-Beträge werden positiv (Richtung Ausgabe);
- * Semantik an #2434 (papierkram/ausgabe.ts) und Maintainer-Hinweis in #2480.
+ * Belege.csv führt Ausgaben mit Minus und alles, was Geld hereinbringt, mit Plus (#3023). Was ein Beleg mit Plus ist, sagt
+ * die Kategorie (kategorie.ts): ein Erlös ist Einnahme. Umsatzsteuer vom Finanzamt, Privates, Geldtransit und Darlehen sind
+ * weder Einnahme noch Ausgabe und stehen als Zufluss; mit Umsatzsteuer im Beleg gilt das nicht (Leistungsaustausch,
+ * legacyNeutralKind). Alles andere mit Plus bleibt Gutschrift eines Lieferanten (#2480), auch die Erstattung der
+ * Gewerbesteuer: Sie mindert die Ausgaben, in denen die Zahlung steht. Ein Beleg mit Minus bleibt Ausgabe, was immer die
+ * Kategorie nennt: Der Name allein soll keine Ausgabe auf die Einnahme-Seite bringen.
+ */
+function expenseSide(row: ExpenseCsvRow): ExpenseSide {
+  if (row.gross <= 0) return { type: "purchaseinvoice", direction: "ausgabe", negative: false };
+  const kind = papierkramCategoryKind(row.categories);
+  const inflow = kind === "erloes" || (kind !== null && kind !== "ertragsteuern" && row.tax === 0);
+  return inflow ? { type: "salesinvoice", direction: "einnahme", negative: false } : { type: "purchasecreditnote", direction: "ausgabe", negative: true };
+}
+
+/**
+ * Abbildung eines Belegs aus Belege.csv. Negative CSV-Beträge werden positiv (Richtung Ausgabe);
+ * Semantik an #2434 (papierkram/ausgabe.ts) und Maintainer-Hinweis in #2480, Einnahmen nach Kategorie (#3023).
  */
 export function mapExpense(row: ExpenseCsvRow, paymentRows: PapierkramExportPaymentRow[], files: PapierkramExportFile[]): PapierkramExportVoucher {
-  const signedGross = row.gross;
-  const gross = absCents(signedGross);
+  const gross = absCents(row.gross);
   const net = absCents(row.net);
   const tax = absCents(row.tax);
-  const credit = signedGross > 0;
+  const side = expenseSide(row);
   const privat = row.privateShare && row.privateShare !== "0" ? `Privatanteil ${row.privateShare}%` : "";
-  const signedNet = credit ? negate(net) : net;
-  const signedTax = credit ? negate(tax) : tax;
-  const signedAbsGross = credit ? negate(gross) : gross;
+  const signedNet = side.negative ? negate(net) : net;
+  const signedTax = side.negative ? negate(tax) : tax;
+  const signedAbsGross = side.negative ? negate(gross) : gross;
   const taxes = taxBuckets(signedNet, signedTax, signedAbsGross);
   const voucher: LegacyVoucher = {
     lexofficeId: `${ID_PREFIX}expense/${row.number}`,
-    type: credit ? "purchasecreditnote" : "purchaseinvoice",
-    direction: "ausgabe",
+    type: side.type,
+    direction: side.direction,
     number: row.number,
     date: row.date,
     dueDate: row.dueDate,

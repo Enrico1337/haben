@@ -1,6 +1,7 @@
 import type { OutgoingTaxDetails, TaxTreatment } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
+import { lockOpenDocumentsOfFile } from "../../db/document-file-lock.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import type { Company, Contact } from "../stammdaten/index.ts";
 import { textebeneNachUpload } from "../textebene/index.ts";
@@ -56,9 +57,15 @@ export interface TakenOverInvoice extends RebuiltInvoice {
 
 const kindOf = (p: Pick<TakenOverInvoice, "storno" | "korrektur">) => (p.storno ? "storno" : p.korrektur ? "korrektur" : "rechnung");
 
-/** Erst nach erfolgreicher Buchung auslesen, damit der PDF-Leser keine Sperren auf Nummernkreis und Audit-Kette hält. */
+/**
+ * Klammer um jede Übernahme aus dem Fremdsystem: sperrt zuerst die offenen Belege derselben Datei, die am Ende abgelegt werden.
+ * Ausgelesen wird erst nach erfolgreicher Buchung, damit der PDF-Leser keine Sperren auf Nummernkreis und Audit-Kette hält.
+ */
 export async function postForeignInvoice(actor: string, pdf: Uint8Array, post: (tx: Tx) => Promise<{ id: string }>) {
-  const invoice = await withActor(actor, post);
+  const invoice = await withActor(actor, async (tx) => {
+    await lockOpenDocumentsOfFile(tx, sha256(pdf));
+    return post(tx);
+  });
   await textebeneNachUpload({ quelle: "fremdrechnung", id: invoice.id, actor }, pdf);
   return invoice;
 }

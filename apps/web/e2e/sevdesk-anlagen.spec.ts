@@ -79,7 +79,7 @@ test("sevDesk: Anlagen als Vorschlag abrufen, Art wählen und übernehmen", asyn
   await einrichten(page);
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   // Ohne Token fragt der Umzug zuerst nach dem Zugang
   await page.getByRole("radio", { name: "Ja oder weiß ich nicht" }).check();
   await umzugSchritt(page, "Verbindung zu sevDesk");
@@ -145,13 +145,13 @@ test("sevDesk: Anfangsbestand eines Bankkontos prüfen, festlegen und bestätige
 
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
   await page.getByRole("button", { name: /^(Alles abrufen|Erneut abrufen)$/ }).click();
   await expect(page.getByText(/^Fertig am /)).toBeVisible({ timeout: 60_000 });
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
 
   await umzugSchritt(page, "Abgleich je Jahr");
   const karte = page.getByRole("region", { name: "Anfangsbestand der Bankkonten" });

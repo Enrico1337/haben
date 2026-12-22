@@ -6,6 +6,7 @@ import {
   formatTaxRate,
   isCustomRate,
   MAX_BELEG_POSITIONEN,
+  steuerWeichtVomSatzAb,
   type BasisPoints,
   type Cents,
 } from "@haben/core";
@@ -90,6 +91,10 @@ function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; sat
   const { reverseCharge, steuerLautBeleg, setSteuerLautBeleg, setDirty, error } = f;
   const rate = formatTaxRate(satz.taxRate);
   const fehler = error(`steuer-${satz.taxRate}`);
+  // Toleranz für die Rundung je Position wie beim Hinweis über dem Formular (#3512), hier auch für eine von Haben
+  // festgehaltene Steuer (ohne `ausBeleg`), zu der er schweigt. Bei § 13b, Erwerb und gebucht sind beide Werte gleich
+  const anzahl = f.parsed.find((p) => p.taxRate === satz.taxRate)?.anzahl;
+  const weichtAb = satz.tax !== satz.berechnet && steuerWeichtVomSatzAb([{ ...satz, anzahl }]).length > 0;
   return (
     <>
       <tr>
@@ -101,11 +106,11 @@ function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; sat
         <th scope="row">
           {reverseCharge ? `USt ${rate}, von dir geschuldet` : `USt ${rate}`} <FundMarke feld={`steuer-${satz.taxRate}`} />
         </th>
-        {/* Die Steuer, die gebucht wird; steht laut Beleg eine andere, nennt der Hinweis die gerechnete */}
+        {/* Die Steuer, die gebucht wird; weicht sie um mehr als die Rundung ab, steht darunter klein die gerechnete */}
         <td className="num">
           {/* Bei § 13b und Erwerb rechnet Haben die Steuer immer aus dem Netto; eine Steuer laut Beleg gilt dort nicht */}
           {betrag(f, reverseCharge ? satz.berechnet : satz.tax)}
-          {!reverseCharge && satz.tax !== satz.berechnet && <div className="small muted">gerechnet {betrag(f, satz.berechnet)}</div>}
+          {weichtAb && <div className="small muted">gerechnet {betrag(f, satz.berechnet)}</div>}
         </td>
         {reverseCharge ? (
           <td />

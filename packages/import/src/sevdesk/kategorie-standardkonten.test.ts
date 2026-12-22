@@ -18,6 +18,8 @@ describe("sevAccountCategory: Standardkonten ohne eigene Kategorie", () => {
     ["4730", "6740", "ausgangsfrachten"],
     // Eingangsfrachten beim Wareneinkauf (#3374)
     ["3800", "5800", "bezugsnebenkosten"],
+    // Zölle und Einfuhrabgaben (#3601)
+    ["3850", "5840", "zoelle"],
   ] as const)("SKR03 %s / SKR04 %s ist die Ausgabenkategorie %s", (skr03, skr04, kategorie) => {
     expect(kat(skr03, skr04)).toMatchObject({ art: "ausgabe", kategorie });
     expect(kat(skr03, null)).toMatchObject({ art: "ausgabe", kategorie });

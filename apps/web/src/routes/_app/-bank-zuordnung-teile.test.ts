@@ -82,7 +82,7 @@ describe("Bester Treffer: Voranmeldung (#3029)", () => {
       item: { type: "ustva", number: "UStVA-2026-09", partyName: "Finanzamt", open: -190_00, date: "2026-10-10", dueDate: null },
       reasons: ["Betrag stimmt exakt"],
     } as unknown as Parameters<typeof BesterTreffer>[0]["best"];
-    const html = renderToStaticMarkup(createElement(BesterTreffer, { best }));
+    const html = renderToStaticMarkup(createElement(BesterTreffer, { gegenpartei: null, best }));
     expect(html).toContain(
       "Bucht wie „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ auf die Umsatzsteuer-Vorauszahlungen, mit Bezug auf die Voranmeldung.",
     );

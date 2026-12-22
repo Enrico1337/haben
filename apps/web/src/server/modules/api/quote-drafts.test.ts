@@ -14,7 +14,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
   let rechnungen: typeof import("../rechnungen/index.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let schemas: typeof import("./quotes-schemas.ts");
-  let contactDefaults: typeof import("./schemas.ts")["CONTACT_DEFAULTS"];
+  let contactDefaults: typeof import("./contacts-schemas.ts")["CONTACT_DEFAULTS"];
   let sql: postgres.Sql;
   const actor = "test-user";
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -45,7 +45,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
     rechnungen = await import("../rechnungen/index.ts");
     stammdaten = await import("../stammdaten/index.ts");
     schemas = await import("./quotes-schemas.ts");
-    contactDefaults = (await import("./schemas.ts")).CONTACT_DEFAULTS;
+    contactDefaults = (await import("./contacts-schemas.ts")).CONTACT_DEFAULTS;
   }, 30_000);
 
   afterAll(async () => {

@@ -12,9 +12,13 @@ import { STEUER_KONTEN } from "./steuerzahlung.ts";
  */
 
 /** „Umsatzsteuer laufendes Jahr“ im Abschluss einer Kanzlei. */
-const UST_LAUFENDES_JAHR = { SKR03: "1789", SKR04: "3840" } as const;
+export const UST_LAUFENDES_JAHR = { SKR03: "1789", SKR04: "3840" } as const;
 
-const FORDERUNGEN_VORJAHRE = { SKR03: ["1546"], SKR04: ["1422", "1425"] } as const;
+/**
+ * „Umsatzsteuerforderungen Vorjahr“ und „frühere Jahre“. SKR03 1539 heißt bei DATEV seit 2025 so (Kontenrahmenänderungen
+ * 2024/2025); im Kontenrahmen 2017 war es noch Körperschaftsteuerguthaben nach § 37 KStG, 2020 reserviert.
+ */
+const FORDERUNGEN_VORJAHRE = { SKR03: ["1546", "1539"], SKR04: ["1422", "1425"] } as const;
 const DATEV_FORDERUNGEN_VERBINDLICHKEITEN = {
   SKR03: ["1545", ...FORDERUNGEN_VORJAHRE.SKR03, "1797"],
   SKR04: ["1420", ...FORDERUNGEN_VORJAHRE.SKR04, "3860"],
@@ -113,12 +117,12 @@ function bereiche(text: string): [number, number][] {
  * Umsatz- oder Vorsteuer nennt, auch die, die Haben selbst nicht bebucht, eine Kanzlei aber auf „Umsatzsteuer laufendes
  * Jahr“ umbucht (Review #2786). Reservierte Nummern dazwischen gehören zum Bereich; auf einigen davon stehen ältere Buchungen
  * von Haben (SKR03 1568 und 1575, SKR04 1403 und 1405).
- * - SKR03 (Art.-Nr. 11174, S. 9–12): 1528–1529 und 1556–1559 Vorsteuer nach § 15a UStG, 1548 Vorsteuer im Folgejahr
+ * - SKR03 (Art.-Nr. 11174, S. 8–11): 1528–1529 und 1556–1559 Vorsteuer nach § 15a UStG, 1548 Vorsteuer im Folgejahr
  *   abziehbar, 1560–1569 aufzuteilende Vorsteuer, 1570–1579 abziehbare Vorsteuer, 1584–1588 Vorsteuer aus Neufahrzeugen und
  *   Umsatzsteuerlager und Einfuhrumsatzsteuer, 1725 Umsatzsteuer in Folgeperiode fällig, 1728 Umsatzsteuer aus im anderen
  *   EU-Land steuerpflichtigen elektronischen Dienstleistungen, 1760–1788 Umsatzsteuer (nicht fällig, je Satz, EU, Nachsteuer
  *   Kz 65, Kz 69, § 13b), 1794 Dreiecksgeschäft, 1798 OSS.
- * - SKR04 (Art.-Nr. 11175, S. 5 und 13–14): 1376–1377 und 1396–1399 Vorsteuer nach § 15a UStG, 1400–1409 abziehbare und
+ * - SKR04 (Art.-Nr. 11175, S. 4–5 und 13–14): 1376–1377 und 1396–1399 Vorsteuer nach § 15a UStG, 1400–1409 abziehbare und
  *   1410–1419 aufzuteilende Vorsteuer, 1431–1434 Vorsteuer aus Umsatzsteuerlager und Neufahrzeugen, Einfuhrumsatzsteuer und
  *   Vorsteuer im Folgejahr abziehbar, 1436 Dreiecksgeschäft, 3798 wie SKR03 1728, 3800–3839 Umsatzsteuer, 3851 Kz 69, 3865
  *   Umsatzsteuer in Folgeperiode fällig.

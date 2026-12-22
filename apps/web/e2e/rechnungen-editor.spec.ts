@@ -15,6 +15,7 @@ import {
 } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { pickAndClear, pickOption } from "./pick-option.ts";
+import { kleinbetragOhneAnschriftPruefen } from "./kleinbetrag.ts";
 import { manuelleSondergebietePruefen, sondergebietePruefen, sondergebietsLeistungsortPruefen } from "./sondergebiete.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
@@ -54,6 +55,10 @@ test("Sondergebiete: tatsächlichen Leistungsort in Rechnung, Angebot und Serie 
 
 test("Sondergebiete: Anschrift und Leistungsort ohne erkannte PLZ ausdrücklich bestätigen (#2392)", async () => {
   await manuelleSondergebietePruefen(page);
+});
+
+test("Kleinbetragsrechnung: ohne Straße des Kunden ein Hinweis statt der Meldung, und sie lässt sich festschreiben (#3639)", async () => {
+  await kleinbetragOhneAnschriftPruefen(page);
 });
 
 test("PDF-Vorschau: ohne PDF-Anzeige im Browser eine Karte statt des leeren Rahmens, „PDF öffnen“ auch am Desktop (#2113)", async ({ browser }) => {
@@ -554,9 +559,9 @@ test("Auftragsbestätigungen: lange Wörter in Kunde und externer Referenz brech
   const form = tokens.getByRole("form", { name: "Neues Token" });
   const rechte = form.getByRole("group", { name: "Rechte" });
   await form.getByLabel("Name").fill("AB anlegen Review");
-  await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
-  await rechte.getByRole("checkbox", { name: /auftragsbestaetigungen:anlegen$/ }).check();
-  await rechte.getByRole("checkbox", { name: /kontakte:schreiben$/ }).check();
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByRole("group", { name: "Auftragsbestätigungen" }).getByRole("button", { name: "Festschreiben" }).click();
+  await rechte.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Schreiben" }).click();
   await form.getByRole("button", { name: "Token anlegen" }).click();
   const headers = { Authorization: `Bearer ${await tokens.getByLabel(/Token für „AB anlegen Review“/).inputValue()}` };
   // Ein Wort ohne Trennstelle, breiter als die Spalte Kunde bei 1025 px mit ausgeklappter Navigation

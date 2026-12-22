@@ -77,6 +77,7 @@ function draftInitial(data: Detail, invoice: Detail["invoice"]): InvoiceEditorPr
     defaultKost2Id: invoice.defaultKost2Id,
     contactPersonId: invoice.contactPersonId,
     bankverbindungId: invoice.bankverbindungId,
+    factoring: invoice.factoring,
     issueDate: invoice.issueDate,
     serviceFrom: invoice.serviceFrom,
     serviceTo: invoice.serviceTo,

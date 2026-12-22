@@ -1,7 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../../server/test-db.ts";
-import { offenGrund, sichtbareAnlagen } from "./-liste.ts";
+import { sichtbareAnlagen } from "@haben/core";
+import { offenGrund } from "./-liste.ts";
 
 /*
  * #530, aus dem TDD-Review in PR #3127: Offen kann ohne AfA auch nur die Entnahme beim Abgang sein (yearPlan.hasWork:

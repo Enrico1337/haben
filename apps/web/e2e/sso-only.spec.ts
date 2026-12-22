@@ -216,7 +216,7 @@ test("SSO: API/MCP und Kalender nach Herabstufung übernehmen und reaktivieren",
   await expect(enabled).toBeChecked();
   const card = page.getByRole("region", { name: "API-Tokens", exact: true });
   await card.getByLabel("Name", { exact: true }).fill("Automation");
-  await card.locator('input[name="scopes"][value="kontakte:lesen"]').check();
+  await card.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Lesen" }).click();
   await card.getByRole("button", { name: "Token anlegen", exact: true }).click();
   const secret = await card.getByLabel("Token für „Automation“ (wird nur jetzt angezeigt)").inputValue();
   await page.reload();

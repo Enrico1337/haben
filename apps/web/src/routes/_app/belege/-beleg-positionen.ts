@@ -65,6 +65,8 @@ export interface PositionState {
   flaeche?: FlaecheText | null;
   /** Kategorie mit Vorgabe der Firmendaten gerade gewählt: Unter der Position steht der Vorschlag zum Privatanteil */
   vorschlag: boolean;
+  /** § 13b oder Erwerb hat die Position von 0 % auf 19 % gestellt (ohneNullProzent), und niemand hat den Satz seither geändert */
+  vorherNullProzent?: boolean | undefined;
 }
 
 let nextKey = 1;
@@ -97,11 +99,18 @@ function lies(text: string): Cents | null {
 /** Eine Position nach einer Eingabe: Betrag oder Satz rechnen das Netto neu, dann fällt eine eigene Steuer weg */
 export function aenderePosition(p: PositionState, patch: Partial<Omit<PositionState, "key">>, basis: Basis): PositionState {
   // Eine eigene Steuer gibt es nur an einer Privatentnahme (mitSteuer); mit einer anderen Kategorie fällt sie weg
-  const next = { ...p, ...patch, ...(patch.category !== undefined && patch.category !== PRIVATENTNAHME ? { tax: null } : {}) };
+  const next = {
+    ...p,
+    ...(patch.taxRate !== undefined ? { vorherNullProzent: undefined } : {}),
+    ...patch,
+    ...(patch.category !== undefined && patch.category !== PRIVATENTNAHME ? { tax: null } : {}),
+  };
   const betragGeaendert = patch.betrag !== undefined && patch.betrag !== p.betrag;
-  // Brutto bleibt beim Wechsel des Satzes stehen, das Netto folgt; netto bleibt das Netto
-  const satzGeaendert = patch.taxRate !== undefined && patch.taxRate !== p.taxRate && basis === "brutto";
+  const satzGeaendert = patch.taxRate !== undefined && patch.taxRate !== p.taxRate;
   if (!betragGeaendert && !satzGeaendert) return next;
+  // Brutto bleibt beim Wechsel des Satzes stehen, das Netto folgt; netto bleibt das Netto, auch wenn ohneNullProzent den
+  // Text noch brutto vor sich hat
+  if (!betragGeaendert && basis === "netto") return { ...next, tax: null };
   const gelesen = lies(next.betrag);
   return { ...next, net: gelesen === null ? null : nettoAus(gelesen, next.taxRate, basis), tax: null };
 }
@@ -148,13 +157,16 @@ export function aenderePositionen(
   });
 }
 
+/** Der Satz auf dem Beleg: Was § 13b oder Erwerb auf 19 % gestellt hat, zählt nicht zur Steuer, die er zu 19 % ausweist */
+export const satzLautBeleg = (p: PositionState): BasisPoints => (p.vorherNullProzent ? 0 : p.taxRate);
+
 /** Die Sätze, deren Beträge eine Änderung der Position berührt (Betrag, Satz oder Verschmelzen zu Privatentnahme) */
 export function beruehrteSaetze(p: PositionState | undefined, patch: Partial<Omit<PositionState, "key">>): BasisPoints[] {
   if (!p) return [];
   const saetze: BasisPoints[] = [];
-  if (patch.betrag !== undefined && patch.betrag !== p.betrag) saetze.push(p.taxRate);
-  if (patch.taxRate !== undefined && patch.taxRate !== p.taxRate) saetze.push(p.taxRate, patch.taxRate);
-  if (patch.category === PRIVATENTNAHME && p.category !== PRIVATENTNAHME) saetze.push(p.taxRate);
+  if (patch.betrag !== undefined && patch.betrag !== p.betrag) saetze.push(satzLautBeleg(p));
+  if (patch.taxRate !== undefined && patch.taxRate !== p.taxRate) saetze.push(satzLautBeleg(p), patch.taxRate);
+  if (patch.category === PRIVATENTNAHME && p.category !== PRIVATENTNAHME) saetze.push(satzLautBeleg(p));
   return saetze;
 }
 
@@ -187,19 +199,17 @@ export function wechsleBasis(positionen: PositionState[], basis: Basis): Positio
   });
 }
 
-/**
- * § 13b und Erwerb: 0 % wird 19 %. Ein Privatanteil folgt dem Satz seiner Position wie bei aenderePositionen: ein Prozentsatz
- * rechnet neu, ein eingegebener Betrag bleibt mit seiner Steuer zu 19 % (bei 0 % sind brutto und netto gleich)
- */
-export function ohneNullProzent(positionen: readonly PositionState[]): PositionState[] {
-  const neu = positionen.map((p) => (p.taxRate === 0 ? aenderePosition(p, { taxRate: 1900 }, "netto") : p));
-  return neu.map((p) => {
-    const vorher = positionen.find((x) => x.key === p.parentKey);
-    const position = neu.find((x) => x.key === p.parentKey);
-    if (!vorher || !position || vorher.taxRate !== 0) return p;
-    return { ...p, tax: null, fest: p.privatBetrag === null ? null : festAusBetrag(position, p.privatBetrag, "netto") };
-  });
+/** Stellt den Satz der Positionen, auf die `trifft` zutrifft; das Netto bleibt, ihr Privatanteil folgt (aenderePositionen) */
+function satzStellen(positionen: readonly PositionState[], trifft: (p: PositionState) => boolean, patch: Partial<Omit<PositionState, "key">>) {
+  return positionen.filter((p) => !istAnteil(p) && trifft(p)).reduce((liste, p) => aenderePositionen(liste, p.key, patch, "netto"), [...positionen]);
 }
+
+/** § 13b und Erwerb: 0 % wird 19 %; die Position merkt es sich für wiederNullProzent */
+export const ohneNullProzent = (positionen: readonly PositionState[]) =>
+  satzStellen(positionen, (p) => p.taxRate === 0, { taxRate: 1900, vorherNullProzent: true });
+
+/** § 13b oder Erwerb abgewählt: Was ohneNullProzent auf 19 % gestellt hat, bekommt wieder 0 %, wie der Beleg es ausweist */
+export const wiederNullProzent = (positionen: readonly PositionState[]) => satzStellen(positionen, (p) => p.vorherNullProzent === true, { taxRate: 0 });
 
 /** Leere Position; Kategorie, Konto, Kostenstellen und Satz der letzten Position, die kein Privatanteil ist (ohne deren Privatanteil) */
 export function neuePosition(positionen: readonly PositionState[], satz: BasisPoints, betrag = ""): PositionState {

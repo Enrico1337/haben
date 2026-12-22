@@ -3,7 +3,7 @@ import { SchriftFehler, schriftInfo } from "@haben/dokumente";
 import type { RenderFont } from "@haben/dokumente";
 import { asc, count, eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
-import { db, schema, type Tx } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { rendererFor } from "./layout-pakete.ts";
 import { fehlendeSchriften } from "./layout-pruefung.ts";
@@ -37,11 +37,11 @@ let fontCache: { key: string; fonts: RenderFont[] } = { key: "", fonts: [] };
  * Eigene Schriften (#1376) für den Render-Prozess. Die Dateien liest Haben nur neu, wenn sich die Liste der SHA-256
  * geändert hat; die Vorschau setzt bei jedem Tippen neu
  */
-export async function fontsForRender(): Promise<RenderFont[]> {
-  const rows = await db.select({ sha256: schema.customFonts.sha256 }).from(schema.customFonts).orderBy(asc(schema.customFonts.sha256));
+export async function fontsForRender(q: Db | Tx = db): Promise<RenderFont[]> {
+  const rows = await q.select({ sha256: schema.customFonts.sha256 }).from(schema.customFonts).orderBy(asc(schema.customFonts.sha256));
   const key = rows.map((row) => row.sha256).join(",");
   if (key !== fontCache.key) {
-    const files = await db.select({ sha256: schema.customFonts.sha256, font: schema.customFonts.font }).from(schema.customFonts);
+    const files = await q.select({ sha256: schema.customFonts.sha256, font: schema.customFonts.font }).from(schema.customFonts);
     fontCache = { key, fonts: files.map(({ sha256, font }) => ({ sha256, base64: Buffer.from(font).toString("base64") })) };
   }
   return fontCache.fonts;

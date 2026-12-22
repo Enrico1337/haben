@@ -5,7 +5,7 @@ import { duplicateKey, type DuplicateKey } from "../csv-import/plan.ts";
 import { lexDate, lexToCents } from "../lexoffice/map.ts";
 import { sevDatevNumbers } from "./kategorie.ts";
 import { sevNumber } from "./map.ts";
-import type { SevAsset } from "./types.ts";
+import type { SevAsset } from "./types-anlagen.ts";
 
 /*
  * Anlagenverzeichnis aus sevDesk als Vorschlag für „Anlage übernehmen“ (docs/sevdesk.md, docs/anlagen.md). GET /Asset

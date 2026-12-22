@@ -3,11 +3,13 @@ import type { TokenScope } from "../mcp/index.ts";
 import { articleQuerySchema, createArticleHandler, getArticleHandler, listArticlesHandler, updateArticleHandler } from "./articles.ts";
 import { BANK_IMPORT_DESCRIPTION, createBankImportHandler, listBankSourcesHandler } from "./bankimporte.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
+import { ASSET_ROUTES } from "./anlagen.ts";
 import { UPLOAD_LIMIT, type Handler } from "./http.ts";
 import { createDocumentHandler, getDocumentHandler, listDocumentsHandler } from "./documents.ts";
 import { createInvoiceHandler, deleteInvoiceHandler, getInvoiceHandler, listInvoicesHandler, updateInvoiceHandler } from "./invoices.ts";
 import { INVOICE_ATTACHMENT_ROUTES } from "./invoice-attachments.ts";
 import { INVOICE_FINALIZE_ROUTES } from "./invoice-finalize.ts";
+import { MANDATE_ROUTES } from "./mandate.ts";
 import { EXTERNAL_INVOICE_ROUTES } from "./fremdrechnungen.ts";
 import { ORDER_CONFIRMATION_ROUTES } from "./order-confirmations.ts";
 import { CONFIRMATION_INVOICE_ROUTES } from "./confirmation-invoice.ts";
@@ -21,7 +23,8 @@ import { QUOTE_INVOICE_ROUTES } from "./quote-invoice.ts";
 import { RECURRING_INVOICE_ROUTES } from "./recurring-invoices.ts";
 import { OVERVIEW_ROUTES } from "./uebersicht.ts";
 import { DOCUMENT_MEDIA_TYPES, documentQuerySchema } from "./belege-schemas.ts";
-import { contactQuerySchema, invoiceQuerySchema } from "./schemas.ts";
+import { contactQuerySchema } from "./contacts-schemas.ts";
+import { invoiceQuerySchema } from "./schemas.ts";
 
 /*
  * Alle Endpunkte von /api/v1 an einer Stelle: Pfad, Recht, Handler und was die OpenAPI-Beschreibung über sie sagt.
@@ -47,11 +50,13 @@ export interface ApiRoute {
   description?: string;
   tag:
     | "Kontakte"
+    | "Lastschriftmandate"
     | "Rechnungen"
     | "Angebote"
     | "Auftragsbestätigungen"
     | "Lieferscheine"
     | "Belege"
+    | "Anlagen"
     | "Artikel"
     | "Leistungen"
     | "Bank"
@@ -76,7 +81,8 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "kontakte:lesen",
     tag: "Kontakte",
     summary: "Kontakte auflisten",
-    description: "Ohne archivierte Kontakte, nach Name sortiert. Mit q z. B. nach der E-Mail-Adresse eines Käufers suchen.",
+    description:
+      "Ohne archivierte Kontakte, nach Name sortiert. Mit q z. B. nach der E-Mail-Adresse eines Käufers suchen, mit externalSource und externalId den Kontakt zu einer Kennung aus einem anderen System finden.",
     query: contactQuerySchema,
     responses: { 200: { schema: "ContactList", description: "Eine Seite Kontakte" } },
     handler: listContactsHandler,
@@ -87,8 +93,13 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "kontakte:schreiben",
     tag: "Kontakte",
     summary: "Kontakt anlegen",
+    description:
+      "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt der vorhandene Kontakt unverändert mit 200 zurück, auch ein archivierter.",
     requestBody: "ContactCreate",
-    responses: { 201: { schema: "Contact", description: "Angelegt; Location zeigt auf den Kontakt" } },
+    responses: {
+      201: { schema: "Contact", description: "Angelegt; Location zeigt auf den Kontakt" },
+      200: { schema: "Contact", description: "Zu dieser externen Referenz gibt es schon einen Kontakt, er bleibt unverändert" },
+    },
     handler: createContactHandler,
   },
   {
@@ -107,11 +118,14 @@ export const API_ROUTES: ApiRoute[] = [
     tag: "Kontakte",
     summary: "Kontakt ändern",
     description:
-      "Nur die genannten Felder ändern sich. Jede Änderung legt eine neue Version an; Rechnungen behalten den Stand, mit dem sie geschrieben wurden.",
+      "Nur die genannten Felder ändern sich. Jede Änderung legt eine neue Version an; Rechnungen behalten den Stand, mit dem sie geschrieben wurden. " +
+      "externalSource und externalId setzen oder ersetzen die Referenz, beide null entfernen sie.",
     requestBody: "ContactPatch",
     responses: { 200: { schema: "Contact", description: "Der geänderte Kontakt" } },
+    errors: { 409: "Die Referenz trägt schon ein anderer Kontakt; existingId nennt ihn" },
     handler: updateContactHandler,
   },
+  ...MANDATE_ROUTES,
   {
     method: "GET",
     path: "/rechnungen",
@@ -131,12 +145,13 @@ export const API_ROUTES: ApiRoute[] = [
     summary: "Rechnungsentwurf anlegen",
     description:
       "Legt einen Entwurf an; festgeschrieben wird in Haben. Nicht angegebene Felder nehmen die Vorgaben aus den Firmendaten, Format und Sprache die des Kontakts. " +
-      "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt die vorhandene Rechnung unverändert mit 200 zurück.",
+      "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt die vorhandene Rechnung unverändert mit 200 zurück, eine stornierte als 409.",
     requestBody: "InvoiceDraftCreate",
     responses: {
       201: { schema: "Invoice", description: "Entwurf angelegt; Location zeigt auf ihn" },
-      200: { schema: "Invoice", description: "Zu dieser externen Referenz gibt es schon eine Rechnung, sie bleibt unverändert" },
+      200: { schema: "Invoice", description: "Zu dieser externen Referenz gibt es schon eine nicht stornierte Rechnung, sie bleibt unverändert" },
     },
+    errors: { 409: "Die Rechnung zur externen Referenz ist storniert; existingId nennt sie" },
     handler: createInvoiceHandler,
   },
   ...RECURRING_INVOICE_ROUTES,
@@ -295,6 +310,7 @@ export const API_ROUTES: ApiRoute[] = [
     responses: { 200: { schema: "Document", description: "Der Beleg" } },
     handler: getDocumentHandler,
   },
+  ...ASSET_ROUTES,
   {
     method: "GET",
     path: "/artikel",

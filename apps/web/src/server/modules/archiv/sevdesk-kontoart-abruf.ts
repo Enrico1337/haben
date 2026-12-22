@@ -23,8 +23,9 @@ export async function importSevdeskAccountingTypes(
   progress: LexofficeImportProgress,
   signal: AbortSignal,
 ): Promise<void> {
+  // Ohne hinterlegten Token (Sicherung aus der Web-Oberfläche, #3629) steht die Version in der Sicherung
   const [connection] = await db.select({ version: schema.sevdeskConnection.bookkeepingVersion }).from(schema.sevdeskConnection);
-  const positions = connection?.version !== "2.0";
+  const positions = (connection?.version ?? (await client.bookkeepingSystemVersion())) !== "2.0";
   // Über alle Positionen aller Belege: Die Schätzung läge bei vielen Belegen über den Schwellen des JIT (ohne-jit.ts)
   const rows = await ohneJit((tx) =>
     tx.execute<{ id: string }>(sql`

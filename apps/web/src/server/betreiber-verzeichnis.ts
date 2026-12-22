@@ -10,11 +10,16 @@ import { THEMES, type ModeId, type ThemeId } from "../lib/theme.ts";
 // Bun ist die Laufzeit des Servers. Die App hat nur die Typen von Node.
 declare const Bun: { TOML: { parse(text: string): unknown }; XML: { parse(text: string): unknown } };
 
-const link = z.strictObject({
-  ...seitenFelder,
-  position: z.enum(["before", "after"], { error: "before oder after erwartet" }).default("after"),
-  open: z.enum(["same-tab", "new-tab", "frame"], { error: "same-tab, new-tab oder frame erwartet" }).default("new-tab"),
-});
+const link = z
+  .strictObject({
+    ...seitenFelder,
+    position: z.enum(["before", "after"], { error: "before oder after erwartet" }).default("after"),
+    open: z.enum(["same-tab", "new-tab", "frame"], { error: "same-tab, new-tab oder frame erwartet" }).default("new-tab"),
+    // Hängt den gewählten Modus als ?modus= an die Adresse (#3394). Nicht im Rahmen: Die eingebettete Seite lädt einmal und
+    // bekäme einen späteren Wechsel in Haben nicht mit; dafür müsste der Rahmen bei jedem Wechsel neu laden
+    mode: z.boolean({ error: "true oder false erwartet" }).default(false),
+  })
+  .refine((eintrag) => !eintrag.mode || eintrag.open !== "frame", { path: ["mode"], message: "nur mit open = same-tab oder new-tab" });
 
 // betreiber.toml ist englisch. Die Oberfläche speichert die Modi im Browser unter ihren deutschen Kennungen.
 const MODUS = { light: "hell", dark: "dunkel", system: "system" } as const satisfies Record<string, ModeId>;
@@ -40,7 +45,7 @@ function leseToml(datei: Buffer, habenUrl?: string) {
   const daten = Bun.TOML.parse(new TextDecoder("utf-8", { fatal: true }).decode(datei));
   const result = konfiguration.safeParse(daten, { error: de().localeError });
   if (result.success) {
-    const links = result.data.links.map(({ name, url, position, open }, index): EigeneSeiteNav => {
+    const links = result.data.links.map(({ name, url, position, open, mode }, index): EigeneSeiteNav => {
       if (!habenUrl) throw new Error("BETTER_AUTH_URL fehlt für die Prüfung der Links.");
       const geprueft = checkPageUrl(url, habenUrl);
       if (!geprueft.ok) throw new Error(`links[${index + 1}].url: ${geprueft.message}`);
@@ -51,6 +56,7 @@ function leseToml(datei: Buffer, habenUrl?: string) {
         url: geprueft.url,
         position,
         openMode: open === "frame" ? "frame" : open === "same-tab" ? "same_tab" : "new_tab",
+        ...(mode ? { passesMode: true as const } : {}),
       };
     });
     return { ...result.data, links };

@@ -1,78 +1,71 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ActionMenuItem } from "../../components/MoreActionsMenu.tsx";
 
-/*
- * Am Handy (<= 640px) rollen beide Chip-Reihen der Bank-Filterleiste bis an den Rand der Karte
- * (DESIGN.md › Kartenleiste der Konten, bank.css). Eine Regel höherer Spezifität für `.chip-row + .chip-row`
- * außerhalb einer passenden Medienabfrage überschriebe dort `flex-basis: calc(100% + 2 * var(--card-pad))` mit `100%`.
- */
-const css = readFileSync(new URL("../../styles/bank.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const { adresse, navigate, menue } = vi.hoisted(() => ({
+  adresse: { wert: {} as Record<string, unknown> },
+  navigate: vi.fn(),
+  menue: { text: "", label: "", items: [] as ActionMenuItem[] },
+}));
+vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => adresse.wert }), useNavigate: () => navigate }));
+vi.mock("../../components/MoreActionsMenu.tsx", () => ({
+  MoreActionsMenu: (props: typeof menue) => {
+    Object.assign(menue, props);
+    return null;
+  },
+}));
+vi.mock("../../components/ListenFilter.tsx", async (original) => ({
+  ...(await original<typeof import("../../components/ListenFilter.tsx")>()),
+  useTextInAdresse: (wert: string) => [wert, () => {}],
+}));
+import type { Data } from "./-bank-daten.ts";
+import { UmsatzFilter } from "./-bank-filter.tsx";
 
-type Regel = { selektor: string; wert: string; min?: number; max?: number; reihenfolge: number };
+const konto = { id: "k", openCount: 9, hasTransactions: true, transactionCount: 12, transactionTotal: 700 };
+const zeige = (search: Record<string, unknown>, zeilen: number, mehr: Partial<Data> = {}) => {
+  adresse.wert = search;
+  const data = { allAccounts: false, accountId: "k", accounts: [konto], transactions: [], grenze: null, ...mehr } as unknown as Data;
+  return renderToStaticMarkup(createElement(UmsatzFilter, { data, zeilen }));
+};
+const punkt = (label: RegExp) => menue.items.find((i) => label.test(i.label))!;
+/** Die Adresse, zu der ein Klick auf den Punkt führt */
+const nachKlick = (label: RegExp) => {
+  punkt(label).onSelect!();
+  return navigate.mock.lastCall![0].search(adresse.wert);
+};
 
-/** Alle Regeln in bank.css mit `flex-basis` in Quelltextreihenfolge, samt min-/max-width-Medienabfrage */
-function flexBasisRegeln(quelle: string): Regel[] {
-  const regeln: Regel[] = [];
-  let i = 0;
-  const einlesen = (block: string, grenzen: { min?: number; max?: number }) => {
-    for (const [, selektoren, inhalt] of block.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-      const basis = inhalt!.match(/flex-basis\s*:\s*([^;]+)/);
-      if (!basis) continue;
-      for (const selektor of selektoren!.split(",")) {
-        regeln.push({ selektor: selektor.trim(), wert: basis[1]!.trim(), ...grenzen, reihenfolge: i++ });
-      }
-    }
-  };
-  let pos = 0;
-  while (pos < quelle.length) {
-    const start = quelle.indexOf("@media", pos);
-    if (start < 0) {
-      einlesen(quelle.slice(pos), {});
-      break;
-    }
-    einlesen(quelle.slice(pos, start), {});
-    const offen = quelle.indexOf("{", start);
-    const kopf = quelle.slice(start, offen);
-    let tiefe = 1;
-    let ende = offen + 1;
-    while (ende < quelle.length && tiefe > 0) {
-      if (quelle[ende] === "{") tiefe++;
-      else if (quelle[ende] === "}") tiefe--;
-      ende++;
-    }
-    const min = kopf.match(/min-width\s*:\s*(\d+)px/);
-    const max = kopf.match(/max-width\s*:\s*(\d+)px/);
-    einlesen(quelle.slice(offen + 1, ende - 1), {
-      ...(min ? { min: Number(min[1]) } : {}),
-      ...(max ? { max: Number(max[1]) } : {}),
-    });
-    pos = ende;
-  }
-  return regeln;
-}
+describe("Filter der Umsätze in einem Menü (#2589)", () => {
+  beforeEach(() => navigate.mockReset());
 
-const ZWEITE_CHIP_REIHE = new Set([".tx-filter-zeile .filter-leiste > .chip-row", ".tx-filter-zeile .filter-leiste > .chip-row + .chip-row"]);
-
-/** Klassenspezifität (Anzahl Klassenselektoren außerhalb von `:where(...)`) */
-function spezifitaet(selektor: string): number {
-  return (selektor.replace(/:where\([^)]*\)/g, "").match(/\.[a-z0-9_-]+/gi) ?? []).length;
-}
-
-/** Wirksamer `flex-basis`-Wert für die zweite `.chip-row` bei einer Fensterbreite */
-function wirksameFlexBasis(breite: number): string | undefined {
-  const passend = flexBasisRegeln(css).filter(
-    (r) => ZWEITE_CHIP_REIHE.has(r.selektor) && (r.min === undefined || breite >= r.min) && (r.max === undefined || breite <= r.max),
-  );
-  passend.sort((a, b) => spezifitaet(a.selektor) - spezifitaet(b.selektor) || a.reihenfolge - b.reihenfolge);
-  return passend.at(-1)?.wert;
-}
-
-describe("Bank-Filterleiste CSS (#2589)", () => {
-  it("lässt am Handy (<= 640px) auch die zweite Chip-Reihe bis an den Kartenrand laufen", () => {
-    expect(wirksameFlexBasis(375)).toBe("calc(100% + 2 * var(--card-pad))");
+  it("nennt am Knopf, was gilt, mit der Zahl der Treffer; ohne Wahl gilt „Offen“", () => {
+    zeige({}, 9);
+    expect([menue.label, menue.text]).toEqual(["Filter", "Offen · 9"]);
+    zeige({ filter: "alle", bewegung: "abgang", dublette: true }, 2);
+    expect(menue.text).toBe("Alle, Abgänge, Duplikatsverdacht · 2");
   });
 
-  it("stellt die zweite Chip-Reihe ab 641px in eine eigene Zeile, so breit wie die Leiste samt ihrem Rand für den Fokusring", () => {
-    expect(wirksameFlexBasis(1024)).toBe("calc(100% + 8px)");
+  it("nennt an der Grenze der Liste alle Treffer, nicht nur die gezeigten", () => {
+    zeige({ filter: "alle" }, 500, { grenze: { treffer: 700 } } as unknown as Partial<Data>);
+    expect(menue.text).toBe("Alle · 700");
+  });
+
+  it("wählt vom Stand genau einen, Richtung und Verdacht kommen dazu und gehen wieder weg", () => {
+    zeige({ filter: "zugeordnet", bewegung: "zugang", umsatz: "u" }, 3);
+    expect(menue.items.filter((i) => i.radio).map((i) => [i.label, i.checked])).toEqual([
+      ["Offen · 9", false],
+      ["Zugeordnet", true],
+      ["Mit Vorschlag", false],
+      ["Alle", false],
+    ]);
+    expect(nachKlick(/^Alle$/)).toMatchObject({ filter: "alle", bewegung: "zugang", umsatz: undefined });
+    expect(nachKlick(/Abgänge/)).toMatchObject({ filter: "zugeordnet", bewegung: "abgang", umsatz: undefined });
+    expect(nachKlick(/Zugänge/)).toMatchObject({ bewegung: undefined });
+    expect(nachKlick(/Duplikatsverdacht/)).toMatchObject({ dublette: true, bewegung: "zugang" });
+  });
+
+  it("sagt den Zähler dem Screenreader und fehlt ohne Umsätze", () => {
+    expect(zeige({}, 9)).toContain("9 von 12 Umsätzen");
+    expect(zeige({}, 0, { accounts: [{ ...konto, hasTransactions: false }] } as unknown as Partial<Data>)).toBe("");
   });
 });

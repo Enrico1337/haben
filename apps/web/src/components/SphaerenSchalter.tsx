@@ -36,7 +36,7 @@ export function SphaerenSchalter({ sphaeren }: { sphaeren: boolean }) {
         </label>
         <span id="sphaeren-hint" className="field-hint">
           Ordnet KOST1-Kostenstellen dem ideellen Bereich, der Vermögensverwaltung, einem Zweckbetrieb oder einem wirtschaftlichen Geschäftsbetrieb zu. Die
-          Auswertung „Sphären“ zeigt Ertrag und Aufwand je Sphäre.
+          Auswertung „Sphären“ zeigt Ertrag und Aufwand je Sphäre. Rechnungen, Belege und Direktbuchungen brauchen dann eine KOST1 mit Sphäre.
         </span>
       </div>
       <NoticeBanner notice={notice} />

@@ -3,7 +3,7 @@ import { kostenartOf } from "./bwa-kostenart.ts";
 import { ebilanzPosition } from "./ebilanz.ts";
 import { bereichPosten } from "./hgb.ts";
 import { euerZuordnung } from "./journal-euer.ts";
-import { GEWST_HINZURECHNUNG_KONTEN, GEWST_HINZURECHNUNG_STANDARDKONTEN, hinzurechnungArt } from "./koerperschaft.ts";
+import { GEWST_HINZURECHNUNG_KONTEN, GEWST_HINZURECHNUNG_STANDARDKONTEN, hinzurechnungArt } from "./gewerbesteuer.ts";
 import { ledgerManagedAccounts } from "./manual.ts";
 import {
   ownAccountNameProblem,
@@ -34,7 +34,17 @@ describe.each(KR)("Elternkategorien (%s)", (kr) => {
 
   it("lassen Anlagen, Hardware, Einfuhrumsatzsteuer, Wareneinkauf, Fremdleistung, Kontoführung und Kfz-Steuer aus", () => {
     const parents = ownAccountParents(kr) as ExpenseCategory[];
-    for (const k of ["anlage", "hardware", "einfuhrumsatzsteuer", "wareneinkauf", "bezugsnebenkosten", "fremdleistung", "geldverkehr", "kfzSteuer"] as const) {
+    for (const k of [
+      "anlage",
+      "hardware",
+      "einfuhrumsatzsteuer",
+      "wareneinkauf",
+      "bezugsnebenkosten",
+      "zoelle",
+      "fremdleistung",
+      "geldverkehr",
+      "kfzSteuer",
+    ] as const) {
       expect(parents, k).not.toContain(k);
     }
   });
@@ -91,6 +101,8 @@ describe.each(KR)("Prüfung beim Anlegen (%s)", (kr) => {
     expect(ownAccountProblem({ ...ok, name: "😀".repeat(41) })).toBeNull();
     expect(ownAccountProblem({ ...ok, parentCategory: "anlage" as never })).toMatch(/Elternkategorie/);
     expect(ownAccountProblem({ ...ok, parentCategory: "gibtsnicht" as never })).toMatch(/Elternkategorie/);
+    // Das häusliche Arbeitszimmer führt keine eigenen Konten (ADR arbeitszimmer-eine-kategorie: nur 4288 bzw. 6348)
+    expect(ownAccountProblem({ ...ok, parentCategory: "arbeitszimmer" })).toMatch(/Elternkategorie/);
   });
 
   // Das Formular nennt jeden Fehler an seinem Feld (#2110): Nummer und Name getrennt, die Nummer auch ohne Elternkategorie

@@ -3,13 +3,15 @@ import { formatDate } from "../lib/format.ts";
 import { BankverbindungField } from "./BankverbindungField.tsx";
 import { ContactCombobox } from "./ContactCombobox.tsx";
 import { ContactPersonField } from "./ContactPersonField.tsx";
+import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
+import { KLEINBETRAG_ANSCHRIFT_HINT, kleinbetragOhneAnschrift } from "./InvoiceEditorHinweise.tsx";
+import { InvoiceFactoringFields } from "./InvoiceFactoringFields.tsx";
 import { OutgoingTaxFields } from "./OutgoingTaxFields.tsx";
 import { OHNE_RECHNUNGSDATUM, PaymentMethodFields, PaymentTermField } from "./PaymentMethodFields.tsx";
 import { Select } from "./Select.tsx";
 import { SkontoFields } from "./SkontoFields.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
-import { DatumFeld } from "./DatumFeld.tsx";
 
 // Felder der Karte „Rechnungsdaten“ bzw. „Angebotsdaten“ (InvoiceEditorDetails): Kunde, Daten und Zahlung, Steuer und Preise
 
@@ -21,20 +23,34 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
     contactChoices,
     contactId,
     contactPersonId,
+    contact,
     contactPersons,
+    currencyCode,
     customerQuotes,
     editable,
     error,
+    format,
     kind,
+    previewGross,
     quoteId,
+    taxTreatment,
     setContactPersonId,
     setNewContactName,
     touch,
     variant,
   } = editor;
+  // Folge der Auswahl von Kunde und Betrag (#3639): steht leer bereit und wird angesagt, sobald er gilt
+  const kleinbetrag = editable && kleinbetragOhneAnschrift({ kind, variant, format, currency: currencyCode, gross: previewGross, taxTreatment, contact });
   return (
     <>
-      <Field label="Kunde" error={error("contact")} describedBy={territoryDescription} className="ek-kunde">
+      <Field
+        label="Kunde"
+        error={error("contact")}
+        describedBy={territoryDescription}
+        hint={kleinbetrag ? KLEINBETRAG_ANSCHRIFT_HINT : undefined}
+        announceHint={editable}
+        className="ek-kunde"
+      >
         {(control) => (
           <ContactCombobox
             {...control}
@@ -113,7 +129,8 @@ export function InvoicePaymentFields({ editor }: { editor: InvoiceEditorModel })
         />
       )}
       {kind === "rechnung" && <InvoicePaymentMethod editor={editor} />}
-      <InvoiceBankverbindungField editor={editor} />
+      {kind === "rechnung" && editor.paymentMethod === "ueberweisung" && <InvoiceFactoringFields editor={editor} />}
+      {!editor.factoring && <InvoiceBankverbindungField editor={editor} />}
       {editor.skontoAllowed && (
         <SkontoFields
           id="invoice-skonto"
@@ -149,6 +166,7 @@ function InvoicePaymentMethod({ editor }: { editor: InvoiceEditorModel }) {
       onChange={(method, mandate) => {
         touch(setPaymentMethod)(method);
         setMandateId(mandate);
+        if (method !== "ueberweisung") editor.setFactoring(null);
       }}
     />
   );

@@ -247,11 +247,6 @@ export function filterGesetzt(filter: string | undefined, suche: string | undefi
   return (filter ?? "offen") !== "offen" || Boolean(suche) || zeitraumGesetzt(weitere) || weitere.bewegung !== undefined || weitere.dublette === true;
 }
 
-/** Zahl der offenen über der Liste (#1253), nicht im Filter „Offen“: Dort steht sie schon im Chip und im Zähler der Filterleiste */
-export function fortschrittText(filter: string | undefined, offen: number): string | null {
-  return (filter ?? "offen") === "offen" ? null : offenText(offen);
-}
-
 /** Zähler über der Umsatzliste (#1253); die Zahl ist die am Filter „Offen“ */
 export function offenText(anzahl: number): string {
   return `${anzahl} ${anzahl === 1 ? "Umsatz" : "Umsätze"} noch offen`;

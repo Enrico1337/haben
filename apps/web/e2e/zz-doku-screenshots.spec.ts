@@ -241,7 +241,7 @@ test("Daten für die Bilder ergänzen", async () => {
     const panel = page.getByRole("complementary", { name: "Zuordnung" });
     await expect(panel.getByRole("heading", { name })).toBeVisible();
     await expect(panel).toContainText(`+${gross}`);
-    await expect(panel.getByText("Bester Treffer")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Erklärung zu Vorschlag" })).toBeVisible();
     // Weiter erst, wenn die Zuordnung gespeichert ist; ein vorzeitiger Seitenwechsel bricht die Anfrage ab
     const gespeichert = page.waitForResponse((response) => response.request().method() === "POST" && response.ok());
     await panel.getByRole("button", { name: "Zuordnen", exact: true }).click();
@@ -312,7 +312,10 @@ test("Bankabgleich mit Vorschlag", async () => {
     .click();
   await warteAufSeite(page);
   await expect(page.getByRole("heading", { name: "Rheinpixel GmbH" })).toBeVisible();
-  await expect(page.getByText("Bester Treffer")).toBeVisible();
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await expect(panel.getByRole("button", { name: "Erklärung zu Vorschlag" })).toBeVisible();
+  // Das Bild der Rechnung gehört auf den Screenshot
+  await expect(panel.locator(".tx-miniatur img")).toHaveJSProperty("complete", true);
   await shotBeide("bank");
 });
 

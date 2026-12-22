@@ -45,8 +45,9 @@ async function buchen(tx: Tx, books: Books, doc: Beleg13b, date: string, anteil:
 const summe13b = (teile: readonly Steuer13b[]): Steuer13b =>
   teile.reduce((s, t) => ({ base: s.base + t.base, tax: s.tax + t.tax, abziehbar: s.abziehbar + t.abziehbar }), { base: 0, tax: 0, abziehbar: 0 });
 
-/** Bar oder privat bezahlt und getrennt gebucht (#2147): Nur solche Belege parken ohne Zahlung über die Bank */
-export const bezahltAmGetrennt = (doc: { payment: string; documentDate: string | null }): string | null => (doc.payment === "bank" ? null : doc.documentDate);
+/** Bar oder privat bezahlt und getrennt gebucht (#2147): Nur solche Belege parken ohne Zahlung über die Bank. Bei privat bezahlt ist der Tag der Zahlung „Bezahlt am“ (#3625), sonst das Belegdatum */
+export const bezahltAmGetrennt = (doc: { payment: string; documentDate: string | null; paidAt?: string | null }): string | null =>
+  doc.payment === "bank" ? null : ((doc.payment === "privat" ? doc.paidAt : null) ?? doc.documentDate);
 
 /**
  * Was zu den Tagen des Plans bis `bis` noch nicht umgebucht ist: je Tag, was dann entstanden ist, abzüglich dessen, was das
@@ -138,22 +139,25 @@ async function spaetereFreigaben(tx: Tx, documentId: string, nach: string) {
  * wartet, #2201). Ohne Freigabe (abgeschlossenes Jahr) passiert nichts. Was bis zum Monat des Ereignisses noch auf seinen
  * Tag wartet, holt es vorher zu diesem Tag nach, damit es nicht am Tag des Ereignisses landet.
  */
-export async function freigabe13bNachziehen(tx: Tx, doc: Beleg13b, books: Books, datum: string): Promise<boolean> {
+export async function freigabe13bNachziehen(tx: Tx, doc: Beleg13b & { payment: string; paidAt: string | null }, books: Books, datum: string): Promise<boolean> {
   if (!doc.documentDate) return false;
   if (!(await fuehrtFreigabe(tx, doc.id))) return false;
   const monat = monatsendeVon(datum);
-  await nachholen13b(tx, doc, books, monat, (tag) => jahrGeschlossen(tx, tag));
+  const bezahltAm = bezahltAmGetrennt(doc);
+  await nachholen13b(tx, doc, books, monat, (tag) => jahrGeschlossen(tx, tag), bezahltAm);
   const gesamt = await gesamt13b(tx, doc.id);
   const plan = await plan13b(tx, { ...doc, documentDate: doc.documentDate }, gesamt);
+  // Wie in ausstehend13b: Bei bar oder privat bezahlt ist mit dem Zahlungstag der ganze Beleg entstanden, nicht erst nach dem Plan
+  const erledigt = async (tag: string) => (await erledigt13b(tx, doc.id, tag)) + (bezahltAm && bezahltAm <= tag ? doc.gross : 0);
 
-  let stand = entstanden13b(plan, gesamt, doc.gross, await erledigt13b(tx, doc.id, monat), monat);
+  let stand = entstanden13b(plan, gesamt, doc.gross, await erledigt(monat), monat);
   const fehlt = minus13b(stand, await bisher13b(tx, doc.id, monat));
   if (!ohne13b(fehlt)) await buchen(tx, books, doc, datum, fehlt);
 
   const spaeter = await spaetereFreigaben(tx, doc.id, monat);
   const planTage = plan.eintraege.map((e) => e.tag).filter((tag) => tag > monat);
   for (const tag of [...new Set([...planTage, ...spaeter.map((f) => f.date)])].sort()) {
-    const ziel = planTage.includes(tag) ? entstanden13b(plan, gesamt, doc.gross, await erledigt13b(tx, doc.id, tag), tag) : stand;
+    const ziel = planTage.includes(tag) ? entstanden13b(plan, gesamt, doc.gross, await erledigt(tag), tag) : stand;
     const dort = spaeter.filter((f) => f.date === tag);
     const dortSumme = summe13b(dort.map((f) => f.summe));
     // Was bis zu diesem Tag ohne seine Freigaben steht, aus dem Journal: Auch Umbuchungen aus Zahlungen zwischen den Tagen

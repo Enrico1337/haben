@@ -1,4 +1,5 @@
 import { parseDateSearch, parseEuroSearchRange, quoteStatus } from "@haben/core";
+import { replacedBySql } from "./quotes-read.ts";
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { amountIn, inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
@@ -119,6 +120,7 @@ function quotesPart(query: Lookup, limit: number) {
       validUntil: quotes.validUntil,
       decision: quotes.decision,
       invoiceId: quotes.invoiceId,
+      replacedBy: replacedBySql,
       invoiceNumber: sql<string | null>`(select i.number from invoices i where i.id = ${quotes.invoiceId})`,
       contactName: schema.contacts.name,
       buyerName: sql<string | null>`${quotes.buyer} ->> 'name'`,

@@ -67,7 +67,7 @@ async function references(entries: Entry[]): Promise<Map<string, string>> {
   return result;
 }
 
-function contactsBySevdeskId(ids: string[]) {
+export function contactsBySevdeskId(ids: string[]) {
   return inChunks(ids, (chunk) =>
     db
       .select({ id: schema.contacts.id, sevdeskId: schema.contacts.sevdeskId, name: schema.contacts.name, kundennummer: schema.contacts.kundennummer })

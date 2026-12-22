@@ -1,4 +1,5 @@
-import { and, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { kalenderjahrZeitraum } from "@haben/core";
+import { and, between, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "../../db/index.ts";
 
@@ -106,7 +107,7 @@ export async function listAllDeliveryNotes(query: { search?: string; limit: numb
           })
           .from(finals)
           .where(finalWhere)
-          .orderBy(desc(finals.numberYear), desc(finals.numberCounter))
+          .orderBy(desc(finals.issueDate), desc(finals.createdAt))
           .limit(rest)
           .offset(Math.max(0, query.offset - draftTotal))
       : [];
@@ -147,9 +148,12 @@ export async function listFinalDeliveryNotes(filter: { year?: number; search?: s
     })
     .from(finals)
     .where(
-      and(filter.year ? eq(finals.numberYear, filter.year) : undefined, term ? containsAny([sql`${finals.number}`, customer, reference], term) : undefined),
+      and(
+        filter.year ? between(finals.issueDate, kalenderjahrZeitraum(filter.year).von, kalenderjahrZeitraum(filter.year).bis) : undefined,
+        term ? containsAny([sql`${finals.number}`, customer, reference], term) : undefined,
+      ),
     )
-    .orderBy(desc(finals.numberYear), desc(finals.numberCounter));
+    .orderBy(desc(finals.issueDate), desc(finals.createdAt));
   const { cancelled, replacedBy } = await cancellationsAndReplacements(rows.map((row) => row.id));
   return rows.map((row) => ({ ...row, cancelled: cancelled(row.id), replacedBy: replacedBy(row.id)?.number ?? null }));
 }

@@ -122,6 +122,19 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen (PostgreSQL, #313)", () => {
       ]);
     });
 
+    it("nennt die Sphäre in den Auswahllisten, nur an KOST1 und nur mit eingeschalteten Sphären (#3325)", async () => {
+      const { createCostCenter, kostenstellenZurWahl } = kostenstellen;
+      await firma("gmbh", true);
+      await createCostCenter(actor, { dimension: "kost1", code: "1", name: "Verein", sphaere: "ideell" });
+      await createCostCenter(actor, { dimension: "kost1", code: "9", name: "Gemeinsam", sphaere: "sammelposten" });
+      await createCostCenter(actor, { dimension: "kost1", code: "A", name: "Projekt" });
+      await createCostCenter(actor, { dimension: "kost2", code: "B", name: "Ort" });
+      const texte = async () => (await kostenstellenZurWahl()).map((k) => k.sphaerenText);
+      expect(await texte()).toEqual(["Ideeller Bereich", "Sammelposten", "Ohne Sphäre", undefined]);
+      await firma("gmbh", false);
+      expect(await texte()).toEqual([undefined, undefined, undefined, undefined]);
+    });
+
     it("hält die Sphäre ab dem Anlegen fest, auch nach dem Archivieren und an der App vorbei", async () => {
       const { createCostCenter, renameCostCenter, setCostCenterArchived } = kostenstellen;
       await firma("gmbh", true);

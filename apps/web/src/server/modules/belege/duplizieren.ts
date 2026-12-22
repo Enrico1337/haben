@@ -3,6 +3,7 @@ import {
   firmaDesBetriebs,
   gemischterAbzug,
   hatMehrereBetriebe,
+  mitSteuerJePosition,
   distribute,
   PRIVATENTNAHME,
   saetzeOhneVorsteuerabzug,
@@ -78,6 +79,8 @@ function duplicateFields(
     documentDate: todayDate,
     dueDate: null,
     payment: original.payment,
+    // Das Duplikat hat ein neues Belegdatum und damit ohne Angabe den heutigen Tag als Zahlungstag (#3625)
+    paidAt: null,
     note: "",
     vorsteuerAnteil: anteile.beleg,
     reverseCharge: original.reverseCharge,
@@ -178,10 +181,13 @@ export async function duplicateDocument(actor: string, id: string, file: { bytes
   );
   const company = await loadCompany();
   const betriebe = await betriebeDerPositionen(db, zeilen, company);
+  // Ein Entwurf in Euro von vor #3608 bekommt seine Steuer je Position wie beim Öffnen; die Positionen einer Abrechnung über
+  // einen Zeitraum tragen ihre eigene, und ihre Sätze sind die Differenz
+  const mitSteuer = original.currency === "EUR" && !original.abrechnung ? mitSteuerJePosition(zeilen, amounts) : { positionen: zeilen, saetze: amounts };
   const fields = duplicateFields(
     { ...original, supplierContactId: kontakt },
-    amounts,
-    zeilen,
+    mitSteuer.saetze,
+    mitSteuer.positionen,
     abziehbarerAnteil(firmaDesBetriebs(company, betriebe), null),
     company,
     betriebe,

@@ -85,9 +85,11 @@ Ohne Vorsteuerabzug (Kleinunternehmer, steuerfreie Umsätze nach § 4 UStG, am B
 
 Liegt der Tag, an dem die Steuer entsteht, vor dem Belegdatum (§ 13b, Erwerb) und ist der Beleg privat oder bar bezahlt, bucht Haben ihn wie einen über die Bank bezahlten gegen Verbindlichkeiten und die Zahlung als eigene Buchung zum Belegdatum, Herkunft „Zahlung zum Beleg“.
 
+Ein privat bezahlter Beleg mit einem **Bezahlt am** nach dem Belegdatum bucht den Beleg gegen Verbindlichkeiten – am Belegdatum, bei § 13b und Erwerb an dem Tag, an dem die Steuer entsteht – und die Zahlung an die Privateinlage (GmbH, UG: Gesellschafter-Verrechnungskonto) an diesem Tag, Herkunft „Zahlung zum Beleg“ ([Belege bezahlen](belege-bezahlen.md#bezahlung)). In der EÜR (Einzelunternehmen, GbR) zählt die Ausgabe im Jahr der Zahlung (§ 11 Abs. 2 Satz 1 EStG).
+
 - **Bar bezahlt** hängt die Zeile im [Kassenbuch](kasse.md) an dieser Buchung.
 - **Storno:** Ein Storno nimmt beide zurück, die Zahlung nie vor ihrem eigenen Datum.
-- **Ausnahme:** Mit [DATEV-Personenkonten](exporte.md#personenkonten) und ohne Lieferanten aus den Kontakten bleibt es bei einer Buchung zum Belegdatum, weil der Export Buchungen auf Verbindlichkeiten ohne Kreditor ablehnt.
+- **Ausnahme:** Mit [DATEV-Personenkonten](exporte.md#personenkonten) und ohne Lieferanten aus den Kontakten bleibt es im Fall des früheren Steuertags bei einer Buchung zum Belegdatum, weil der Export Buchungen auf Verbindlichkeiten ohne Kreditor ablehnt. Ein abweichendes **Bezahlt am** bucht weiter getrennt wie über die Bank; der Export verlangt dann den Lieferanten aus den Kontakten.
 
 | Konto SKR03 | Konto SKR04 | Soll | Haben |
 | --- | --- | --- | --- |

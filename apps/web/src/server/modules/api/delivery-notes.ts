@@ -269,7 +269,8 @@ export const DELIVERY_NOTE_ROUTES: ApiRoute[] = [
     tag,
     scope: scopes.read,
     summary: "Lieferscheine auflisten",
-    description: "Entwürfe zuerst, dann festgeschriebene nach Nummer absteigend. Mit externalSource und externalId den Lieferschein zu einem Vorgang finden.",
+    description:
+      "Entwürfe zuerst, dann festgeschriebene nach Belegdatum absteigend. Mit externalSource und externalId den Lieferschein zu einem Vorgang finden.",
     query: querySchema,
     responses: { 200: { schema: "DeliveryNoteList", description: "Eine Seite Lieferscheine" } },
     handler: list,

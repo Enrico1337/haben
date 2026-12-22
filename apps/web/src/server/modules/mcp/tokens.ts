@@ -25,12 +25,15 @@ export class McpError extends UserError {}
  * Rechte eines Tokens. haben:lesen gilt für die Werkzeuge über MCP, adressbuch:lesen für das Adressbuch per CardDAV, die
  * übrigen für die REST-API. Gebucht wird über ein
  * Token nur mit rechnungen:festschreiben: Es schreibt Entwürfe der einen externen Quelle fest, die beim Anlegen in Haben
- * gewählt wird, samt Buchung, und versendet sie (#1918); Storno, Korrektur und ELSTER bleiben ein Klick in Haben.
+ * gewählt wird, samt Buchung, und versendet sie (#1918), bereits bezahlte und mit dem Schalter finalizeUnpaid auch
+ * unbezahlte; Storno, Korrektur und ELSTER bleiben ein Klick in Haben.
  */
 export const TOKEN_SCOPES = [
   "haben:lesen",
   "kontakte:lesen",
   "kontakte:schreiben",
+  "mandate:lesen",
+  "mandate:schreiben",
   "rechnungen:lesen",
   "rechnungen:entwuerfe",
   "rechnungen:festschreiben",
@@ -45,6 +48,7 @@ export const TOKEN_SCOPES = [
   "lieferscheine:entwuerfe",
   "belege:lesen",
   "belege:anlegen",
+  "anlagen:lesen",
   "artikel:lesen",
   "artikel:schreiben",
   "leistungen:lesen",
@@ -61,6 +65,8 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "haben:lesen": "KI-Assistent (MCP): Buchhaltung lesen",
   "kontakte:lesen": "API: Kontakte lesen",
   "kontakte:schreiben": "API: Kontakte lesen, anlegen und ändern",
+  "mandate:lesen": "API: SEPA-Lastschriftmandate der Kunden mit Kontoinhaber und IBAN lesen",
+  "mandate:schreiben": "API: SEPA-Lastschriftmandate lesen, anlegen und widerrufen",
   "rechnungen:lesen": "API: Rechnungen, Entwürfe und Vorlagen für wiederkehrende Rechnungen lesen",
   "rechnungen:entwuerfe": "API: Rechnungen lesen, Entwürfe anlegen, ändern und löschen",
   "rechnungen:festschreiben": "API: Entwürfe einer externen Quelle festschreiben und auf Wunsch per E-Mail versenden; Storno und Korrektur bleiben in Haben",
@@ -75,6 +81,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "lieferscheine:entwuerfe": "API: Lieferscheine lesen, Entwürfe anlegen, ändern und löschen",
   "belege:lesen": "API: Belege lesen",
   "belege:anlegen": "API: Belege lesen und hochladen (landen als „Zu prüfen“)",
+  "anlagen:lesen": "API: Anlagenverzeichnis lesen: Anlagen mit AfA, Restbuchwert und Beleg",
   "artikel:lesen": "API: Katalogartikel lesen",
   "artikel:schreiben": "API: Katalogartikel lesen, anlegen und ändern",
   "leistungen:lesen": "API: Leistungseinträge lesen",
@@ -89,6 +96,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
 /** Ein Recht schließt ein anderes mit ein: wer schreiben darf, darf auch lesen */
 const IMPLIED: Partial<Record<TokenScope, TokenScope>> = {
   "kontakte:schreiben": "kontakte:lesen",
+  "mandate:schreiben": "mandate:lesen",
   "rechnungen:entwuerfe": "rechnungen:lesen",
   "rechnungen:festschreiben": "rechnungen:lesen",
   "angebote:entwuerfe": "angebote:lesen",
@@ -121,14 +129,17 @@ export const mcpTokenInputSchema = z
       .transform((scopes) => TOKEN_SCOPES.filter((scope) => scopes.includes(scope))),
     /** Nur mit rechnungen:festschreiben: die externe Quelle, deren Entwürfe das Token festschreiben darf */
     finalizeSource: z.string().trim().max(50).nullish(),
+    /** Nur mit rechnungen:festschreiben: auch Entwürfe festschreiben, die nicht „Bereits bezahlt“ sind; ohne Angabe aus */
+    finalizeUnpaid: z.boolean().default(false),
   })
   .refine((input) => !input.scopes.includes("rechnungen:festschreiben") || !!input.finalizeSource, {
     message: "Bitte die Quelle wählen, deren Entwürfe das Token festschreiben darf.",
     path: ["finalizeSource"],
   })
-  .transform(({ finalizeSource, ...input }) => ({
+  .transform(({ finalizeSource, finalizeUnpaid, ...input }) => ({
     ...input,
     finalizeSource: input.scopes.includes("rechnungen:festschreiben") ? finalizeSource! : null,
+    finalizeUnpaid: input.scopes.includes("rechnungen:festschreiben") && finalizeUnpaid,
   }));
 
 export interface McpAccess {
@@ -138,6 +149,8 @@ export interface McpAccess {
   scopes: TokenScope[];
   /** Externe Quelle für rechnungen:festschreiben, sonst null */
   finalizeSource: string | null;
+  /** Mit rechnungen:festschreiben: auch Entwürfe, die nicht „Bereits bezahlt“ sind */
+  finalizeUnpaid: boolean;
 }
 
 export async function mcpEnabled(): Promise<boolean> {
@@ -151,7 +164,7 @@ export async function setMcpEnabled(actor: string, enabled: boolean): Promise<vo
 
 /** Legt ein Token an; den Klartext gibt es nur in dieser Antwort. */
 export async function createMcpToken(input: z.input<typeof mcpTokenInputSchema>, now = new Date(), actor?: string): Promise<{ id: string; token: string }> {
-  const { name, days, scopes, finalizeSource } = mcpTokenInputSchema.parse(input);
+  const { name, days, scopes, finalizeSource, finalizeUnpaid } = mcpTokenInputSchema.parse(input);
   if (!(await mcpEnabled())) throw new McpError("Erst den Zugang für KI-Assistenten und API einschalten.");
   if (finalizeSource && !(await externalInvoiceSources()).includes(finalizeSource)) {
     throw new McpError(`Aus der Quelle „${finalizeSource}“ gibt es noch keine Rechnungen.`);
@@ -170,11 +183,15 @@ export async function createMcpToken(input: z.input<typeof mcpTokenInputSchema>,
         prefix: display,
         scopes,
         finalizeSource,
+        finalizeUnpaid,
         createdAt: now,
         expiresAt: new Date(now.getTime() + days * 86_400_000),
       })
       .returning({ id: schema.mcpTokens.id });
     await tokenEvent(tx, actor, "api", created!.id, "angelegt", actor);
+    // mcp_tokens hat kein Audit-Log: Dass dieses Token auch unbezahlte Entwürfe festschreibt, also ohne Klick offene
+    // Rechnungen bucht, steht als eigenes Ereignis im Änderungsprotokoll. Zurückgenommen wird es nur mit dem Widerruf.
+    if (finalizeUnpaid) await tokenEvent(tx, actor, "api", created!.id, "unbezahlt-freigegeben", actor);
     return created!;
   });
   return { id: row.id, token };
@@ -205,6 +222,7 @@ export async function listMcpTokens(now = new Date(), actor?: string) {
       prefix: schema.mcpTokens.prefix,
       scopes: schema.mcpTokens.scopes,
       finalizeSource: schema.mcpTokens.finalizeSource,
+      finalizeUnpaid: schema.mcpTokens.finalizeUnpaid,
       createdAt: schema.mcpTokens.createdAt,
       expiresAt: schema.mcpTokens.expiresAt,
       lastUsedAt: schema.mcpTokens.lastUsedAt,
@@ -278,6 +296,7 @@ async function accessForToken(token: string, now: Date): Promise<McpAccess | nul
       name: schema.mcpTokens.name,
       scopes: schema.mcpTokens.scopes,
       finalizeSource: schema.mcpTokens.finalizeSource,
+      finalizeUnpaid: schema.mcpTokens.finalizeUnpaid,
       responsibleId: schema.mcpTokens.responsibleId,
     })
     .from(schema.mcpTokens)
@@ -297,6 +316,7 @@ async function accessForToken(token: string, now: Date): Promise<McpAccess | nul
     clientName: row.name,
     scopes: row.scopes.filter((s): s is TokenScope => (TOKEN_SCOPES as readonly string[]).includes(s)),
     finalizeSource: row.finalizeSource,
+    finalizeUnpaid: row.finalizeUnpaid,
   };
 }
 

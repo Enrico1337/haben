@@ -12,7 +12,7 @@ import { schema, type Tx } from "../../db/index.ts";
  * eines Quartals acht doppelt, und aufgefallen ist es erst am Kontostand.
  */
 
-/** Anbieter einer Quellenbindung (`import_sources.provider`, #306), wie die Meldung ihn nennt; tsc verlangt genau die Einträge aus INTERNAL_PROVIDERS */
+/** Anbieter einer Quellenbindung (`import_sources.provider`, #306), wie die Meldung ihn nennt; der Typecheck verlangt genau die Einträge aus INTERNAL_PROVIDERS */
 const ABRUF_NAMEN: Record<string, string> = {
   enablebanking: "der Bankabruf",
   etsy: "der Etsy-Abruf",

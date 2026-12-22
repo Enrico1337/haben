@@ -387,7 +387,7 @@ export async function withCustomLayout<T>(type: LayoutDocumentType, letterhead: 
   try {
     const renderer = await rendererFor(layout);
     pdf = await renderer.renderPdf(
-      await customLayoutJob(layout, dataForVersion(layout.schemaVersion, request.data), eigener, await fontsForRender()),
+      await customLayoutJob(layout, dataForVersion(layout.schemaVersion, request.data), eigener, await fontsForRender(q)),
       request.date,
     );
   } catch (error) {

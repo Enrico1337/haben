@@ -106,6 +106,13 @@ Mit einem Investitionsabzugsbetrag (IAB) ziehst du künftige Anschaffungskosten 
 
 Die Liste zeigt den offenen Betrag mit Frist und kennzeichnet fehlende Angaben als **Zu prüfen**. **Angaben ergänzen** öffnet das Erfassungsformular; Fehler stehen direkt am betroffenen Feld. Das Fragezeichen neben dem Titel erklärt den IAB bei Mauszeiger, Tastaturfokus oder Tipp. Vor dem Zurücknehmen fragt Haben nach: beim Rest mit Abzugsjahr und offenem Betrag, bei einer Zuordnung mit Anlage, Hinzurechnung und Herabsetzung.
 
+Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) gilt § 7g je Betrieb ([BMF vom 15.06.2022](https://esth.bundesfinanzministerium.de/esth/2024/C-Anhaenge/Anhang-18/inhalt.html), Rz. 10 und 15):
+
+- **Höchstbetrag und Gewinn:** Beim Erfassen wählst du den Betrieb, vorgewählt ist der für Buchungen ohne KOST1. Die Grenze von 200.000 € für den offenen Bestand rechnet Haben je Betrieb, den Gewinn trägst du für den gewählten Betrieb ein. Ein IAB, den du ohne eingeschaltete Betriebe erfasst hast, zählt zum Betrieb für Buchungen ohne KOST1.
+- **Zuordnen:** Die Anlage gehört über ihre KOST1 zu einem Betrieb, ohne KOST1 oder mit einer KOST1 ohne Betrieb zu dem für Buchungen ohne KOST1. Ein IAB lässt sich nur einer Anlage seines Betriebs zuordnen (§ 7g Abs. 1 Satz 1 und Abs. 2 EStG); das gilt auch, wenn du später die KOST1 der Anlage änderst. Bei ausgeschalteten Betrieben prüft Haben den Betrieb beim Zuordnen nicht und rechnet die Grenzen gemeinsam; ein gespeicherter Betrieb bleibt erhalten.
+- **Betrieb ändern:** In der Liste wählst du einen anderen Betrieb, solange keine Anlage zugeordnet und kein Rest zurückgenommen ist. Bei einem neuen Abzug muss außerdem das Abzugsjahr offen und dessen Anlage EÜR nicht abgegeben sein; er steht danach wieder unter **Zu prüfen**, und **Angaben ergänzen** prüft Gewinn, Bestand und Folgejahre des neuen Betriebs. Einen bereits erklärten Altbestand stellst du auf den Betrieb um, in dem du ihn erklärt hast; Haben prüft dann die Bestandsgrenze des neuen Betriebs.
+- **Nutzung:** Nutzt ein anderer deiner Betriebe die Anlage zu mehr als 10 %, ist das schädlich, außer bei Vermietung (Rz. 45). Unschädlich ist es auch, wenn ein einheitliches Unternehmen nur aus steuerlichen Gründen in zwei Betriebe geteilt ist und du die Anlage höchstens zu 10 % privat nutzt (Rz. 46); dann müssen Gewinngrenze und Höchstbetrag auch für beide Betriebe zusammen eingehalten sein (Rz. 47). Haben prüft weder die Nutzung noch die gemeinsamen Grenzen; die Bestätigung beim Zuordnen weist darauf hin.
+
 Bei einem Abgang vor Ende des Folgejahres verlangt Haben zuerst die Rücknahme der Zuordnung; steuerliche Ausnahmen für vorzeitige Abgänge klärst du außerhalb von Haben. Hebst du eine Zuordnung auf, ist der Betrag wieder frei; schon gebuchte AfA berichtigt Haben im Einzelunternehmen und in der GbR mit einer Differenzbuchung in den offenen Jahren, bei GmbH und UG ändert sich der steuerliche Abschreibungsplan.
 
 ## Sonder-AfA nach § 7g EStG
@@ -384,6 +391,7 @@ Die [EÜR](auswertungen.md) bekommt je nach Bedarf die Zeilen **AfA auf beweglic
 - **Danach** kommen sie aus dem Journal ([EÜR nach Zufluss und Abfluss](auswertungen.md#eür-nach-zufluss-und-abfluss)); der [Abgleich](buchhaltung.md#abgleich-im-journal) prüft, dass gebuchte AfA und Plan übereinstimmen.
 
 Im [Jahresexport](exporte.md#jahresexport) liegt das Anlagenverzeichnis als `anlagen/anlagenverzeichnis.csv`.
+Ein eigenes Programm liest das Anlagenverzeichnis über die [REST-API](api.md#anlagen).
 
 ## Grenzen
 

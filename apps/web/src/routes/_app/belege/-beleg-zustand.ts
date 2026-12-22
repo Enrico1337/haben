@@ -13,7 +13,7 @@ import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { saveDocument } from "../../../server/functions/documents.ts";
 import { abschnittVon, type DocumentFields, type DocumentRows, useDocumentFields, useDocumentRows } from "./-beleg-felder.ts";
 import { documentFieldErrors, documentFigures, documentInput, NUR_BEIM_BUCHEN, saetzeOhnePosition } from "./-beleg-pruefung.ts";
-import { aenderePositionen, type Basis, beruehrteSaetze, ohneNullProzent, type PositionState, wechsleBasis } from "./-beleg-positionen.ts";
+import { aenderePositionen, type Basis, beruehrteSaetze, ohneNullProzent, type PositionState, wiederNullProzent } from "./-beleg-positionen.ts";
 import { basisWechseln, ohneSaetze, saetzeDerEntfernten } from "./-beleg-steuer-gehalten.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 
@@ -48,7 +48,7 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
 
   const figures = documentFigures(fields, rowState, data, locked);
   const nurBeimBuchen = NUR_BEIM_BUCHEN(rowState.positionen, gelesenUnveraendert(data, rowState, Boolean(fields.reverseCharge)));
-  const { form, error, pruefen, mitFeldfehlern } = useFieldCheck(documentFieldErrors(fields, rowState, figures), fields.aufklappen);
+  const { form, error, pruefen, mitFeldfehlern } = useFieldCheck(documentFieldErrors(fields, rowState, figures, data.today), fields.aufklappen);
   const actions = documentActions(fields, rowState, data.suppliers);
 
   async function persist() {
@@ -124,7 +124,7 @@ function useFieldCheck(fehler: Record<string, string | null>, aufklappen: (felde
 }
 
 /** Änderungen am Formular, die mehrere Felder betreffen oder es als geändert markieren */
-function documentActions(fields: DocumentFields, rowState: DocumentRows, suppliers: Detail["suppliers"]) {
+export function documentActions(fields: DocumentFields, rowState: DocumentRows, suppliers: Detail["suppliers"]) {
   const { supplierUstId, supplierContactId, setSupplierContactId, setSupplierName, setSteuerOffen } = fields;
   const { basis, setBasis, setPositionen, setDirty } = rowState;
 
@@ -140,10 +140,13 @@ function documentActions(fields: DocumentFields, rowState: DocumentRows, supplie
     // Der Erwerb braucht die USt-IdNr. des Lieferanten aus der EU: dann liegt das Feld offen
     if (value === "ig_erwerb" && !isEuVatId(supplierUstId)) setSteuerOffen(true);
     // Die Steuer steht nicht auf der Rechnung; Haben rechnet sie aus dem Netto, 0 % gibt es bei § 13b und beim Erwerb
-    // nicht. Gezahlt wird das Netto: Die Beträge stehen netto
+    // nicht. Gezahlt wird das Netto: Die Beträge stehen netto, umgeschaltet wie von Hand, sonst fehlte nach dem Abwählen
+    // die festgehaltene Steuer
     if (value) {
-      setPositionen((prev) => wechsleBasis(ohneNullProzent(prev), "netto"));
-      setBasis("netto");
+      chooseBasis("netto");
+      setPositionen(ohneNullProzent);
+    } else {
+      setPositionen(wiederNullProzent);
     }
   }
 

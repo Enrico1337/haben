@@ -44,6 +44,7 @@ export function rechnungsWerte(doc: InvoiceDocument): Werte {
   const t = texts(doc.language, doc.currency);
   return {
     ...gemeinsameWerte(doc, t),
+    ...(doc.factoring ? { iban: gruppierteIban(doc.factoring.iban), bic: "" } : {}),
     art: invoiceKindTitle(t, doc),
     betrag: t.money(doc.totals.gross),
     faellig: doc.dueDate ? t.date(doc.dueDate) : "",
@@ -92,7 +93,8 @@ function satzUnterSumme(vorlage: string, doc: InvoiceDocument | QuoteDocument, w
 /** Rechnung mit aufgelösten Platzhaltern in Einleitung, Hinweis und dem eigenen Zahlungssatz */
 export function rechnungMitPlatzhaltern(doc: InvoiceDocument, saetze: Saetze): InvoiceDocument {
   const werte = rechnungsWerte(doc);
-  const paymentText = satzUnterSumme(saetze.zahlungssatz, doc, werte);
+  // Ein eigener Zahlungssatz könnte das Firmenkonto als Ziel nennen; bei Abtretung gilt der Satz des Belegs.
+  const paymentText = doc.factoring ? undefined : satzUnterSumme(saetze.zahlungssatz, doc, werte);
   return { ...mitPlatzhaltern(doc, werte), ...(paymentText ? { paymentText } : {}) };
 }
 

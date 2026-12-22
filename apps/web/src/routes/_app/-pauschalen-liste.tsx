@@ -95,6 +95,8 @@ export function OnlyEinzelunternehmen() {
 }
 
 export function Liste({ data }: { data: Data }) {
+  // Die Spalte gibt es, wenn es KOST1 gibt; die Kennung kommt aus der Buchung, auch einer archivierten Kostenstelle
+  const mitKost1 = data.kostenstellen.some((k) => k.dimension === "kost1");
   const router = useRouter();
   const reverse = useServerFn(reversePauschaleFn);
   const [confirm, setConfirm] = useState<(typeof data.entries)[number] | null>(null);
@@ -136,6 +138,7 @@ export function Liste({ data }: { data: Data }) {
                 Datum
               </th>
               <th scope="col">Pauschale</th>
+              {mitKost1 && <th scope="col">KOST1</th>}
               <th scope="col" className="num" style={{ width: 110 }}>
                 Betrag
               </th>
@@ -155,6 +158,7 @@ export function Liste({ data }: { data: Data }) {
                   </span>
                   <div className="small muted">{detailText(e)}</div>
                 </td>
+                {mitKost1 && <td data-label="KOST1">{e.kost1 ?? ""}</td>}
                 <td data-label="Betrag" className="num">
                   {formatEuro(e.amount)}
                 </td>

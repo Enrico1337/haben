@@ -65,7 +65,7 @@ export interface EbilanzDaten {
   einkunftsart?: "gewerbe" | "selbstaendig";
   /** Beginnmonat des Wirtschaftsjahres (#2880) */
   beginnMonat: number;
-  /** Gründungstag, wenn das Jahr mit ihm beginnt (#2881) */
+  /** Gründungstag, wenn das Jahr oder sein Vorjahr mit ihm beginnt (#2881) */
   gruendung: string | null;
   taxonomie: EbilanzTaxonomie;
   werte: Record<string, Cents>;
@@ -97,11 +97,12 @@ function betriebsvermoegen(
 
 /**
  * Gründungstag und Taxonomie der E-Bilanz des Jahres (#2881): Im Jahr der Gründung beginnt sie mit dem Gründungstag der
- * Körperschaftsteuererklärung, die ihn aus den Firmendaten vorschlägt; danach richtet sich die Taxonomie. Einzelunternehmen
- * haben keinen.
+ * Körperschaftsteuererklärung, die ihn aus den Firmendaten vorschlägt; danach richtet sich die Taxonomie. Im Jahr danach
+ * beginnt mit ihm das Vorjahr, deshalb gilt dort der aus der Erklärung des Vorjahres. Einzelunternehmen haben keinen.
  */
 async function ebilanzRahmen(year: number, company: Company): Promise<{ gruendung: string | null; taxonomie: EbilanzTaxonomie }> {
-  const gruendung = isKapitalgesellschaft(company.rechtsform) ? (await kapgErklaerungAngaben(year)).angaben.gruendung : null;
+  const angabe = async (y: number) => (await kapgErklaerungAngaben(y)).angaben.gruendung;
+  const gruendung = isKapitalgesellschaft(company.rechtsform) ? ((await angabe(year)) ?? (await angabe(year - 1))) : null;
   return { gruendung, taxonomie: ebilanzTaxonomie(year, company.wirtschaftsjahrBeginn, gruendung) };
 }
 

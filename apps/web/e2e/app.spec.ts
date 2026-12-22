@@ -2,6 +2,7 @@ import { vorschauBilderMerken, vorschauSvg } from "./vorschau-svg.ts";
 import { waehleKategorie } from "./kategorie.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { erwarteErklaerung } from "./bank-panel.ts";
 import { readFileSync } from "node:fs";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day, YEAR } from "./daten.ts";
@@ -211,7 +212,6 @@ test("Einrichtung: Konto, Firmendaten und Rechnungsnummer", async () => {
 
 test("Verbindungen: leer starten und nur den gewählten Dienst einrichten", async () => {
   await go("/bank");
-  await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Datei importieren", exact: true })).toHaveCount(0);
   await go("/einstellungen?bereich=bank");
   await expect(page.getByText("Noch keine Verbindungen.", { exact: false })).toBeVisible();
@@ -326,6 +326,40 @@ test("Zähler je Kunde: Einstellung mit Pflichtformat, Karte am Kontakt (#1426)"
   await format.getByRole("button", { name: "Auf Standard zurücksetzen" }).click();
   await expect(rechnungen.getByLabel("Format")).toHaveValue("{JJJJ}-{NNN}");
   await expect(rechnungen.getByLabel("Eigener Zähler je Kunde")).not.toBeChecked();
+});
+
+test("Auftragsbestätigungen und Lieferscheine: Format ohne Jahr, Zähler läuft weiter, nächste Nummer (#3610)", async () => {
+  await go("/einstellungen?bereich=rechnungen");
+  const format = page.getByRole("form", { name: "Nummernformat" });
+  const bestaetigungen = format.getByRole("group", { name: "Auftragsbestätigungen" });
+  const lieferscheine = format.getByRole("group", { name: "Lieferscheine" });
+  // Kein Zähler je Kunde für diese beiden
+  await expect(bestaetigungen.getByLabel("Eigener Zähler je Kunde")).toHaveCount(0);
+  await bestaetigungen.getByLabel("Format").fill("AB{NNNN}");
+  await expect(format.getByText(/braucht das Jahr/)).toBeVisible();
+  await bestaetigungen.getByLabel("Zähler", { exact: true }).selectOption({ label: "läuft weiter" });
+  await expect(bestaetigungen).toContainText("Beispiel: AB0412, AB0413");
+  await lieferscheine.getByLabel("Format").fill("LS{NNNN}");
+  await lieferscheine.getByLabel("Zähler", { exact: true }).selectOption({ label: "läuft weiter" });
+  await format.getByRole("button", { name: "Format speichern" }).click();
+  await expect(format.getByRole("status")).toContainText("Nummernformat gespeichert.");
+
+  for (const [name, next, expected] of [
+    [/^Nummern der Auftragsbestätigungen/, "647", "AB0647"],
+    [/^Lieferscheinnummern/, "369", "LS0369"],
+  ] as const) {
+    const kreis = page.getByRole("form", { name });
+    await expect(kreis.getByRole("heading")).toContainText("(Zähler läuft weiter)");
+    await kreis.getByLabel("Nächste laufende Nummer").fill(next);
+    await kreis.getByRole("button", { name: "Übernehmen" }).click();
+    await expect(kreis.getByRole("status")).toContainText("Nummernkreis gespeichert.");
+    await expect(kreis).toContainText(`Nächste Nummer: ${expected}`);
+  }
+
+  // Die folgenden Tests rechnen mit den Nummern ab Werk; die Jahreskreise hat der durchlaufende Zähler nicht berührt
+  await format.getByRole("button", { name: "Auf Standard zurücksetzen" }).click();
+  await expect(bestaetigungen.getByLabel("Format")).toHaveValue("AB-{JJJJ}-{NNN}");
+  await expect(page.getByRole("form", { name: /^Nummern der Auftragsbestätigungen/ })).toContainText(/Nächste Nummer: AB-\d{4}-\d{3}/);
 });
 
 test("Lastschriftmandat am Kunden: Gläubiger-ID, Mandat mit PDF anlegen und widerrufen (#445)", async ({ browser }) => {
@@ -896,10 +930,9 @@ test("Überweisung als SEPA-Datei: offenen Beleg wählen, Datei herunterladen, V
   await accountForm.getByRole("textbox", { name: "Name" }).fill("Girokonto");
   await accountForm.getByRole("textbox", { name: "IBAN" }).fill("DE45 1203 0000 1234 5678 90");
   await accountForm.getByRole("button", { name: "Konto anlegen" }).click();
-  // Das neue Konto ist gewählt: seine Karte steht in der Leiste (#1951)
+  // Das neue Konto ist gewählt: seine Kachel steht über der Liste (#1951)
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Girokonto/ })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true })).toBeVisible();
+  await expect(page.locator(".page-head").getByRole("button", { name: "Datei importieren", exact: true })).toBeVisible();
 
   await go("/einstellungen?bereich=bank");
   const giro = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Girokonto", exact: true }) });
@@ -997,13 +1030,13 @@ test("Kontoauszug importieren und zuordnen", async () => {
     await warteAufSeite(page);
     // Erst zuordnen, wenn rechts der angeklickte Umsatz steht
     await expect(page.getByRole("heading", { name: party })).toBeVisible();
-    await expect(page.getByText("Bester Treffer")).toBeVisible();
+    const panel = page.getByRole("complementary", { name: "Zuordnung" });
     // Die Abbuchung der Überweisung aus Haben erkennt der Abgleich an ihrer Referenz
-    if (party === "Funknetz Mobil GmbH") await expect(page.getByText(`Überweisung aus Haben (${endToEndId})`)).toBeVisible();
-    await mitServerAufrufen(page, () => page.getByRole("button", { name: "Zuordnen" }).click());
+    await erwarteErklaerung(panel, party === "Funknetz Mobil GmbH" ? `Überweisung aus Haben (${endToEndId})` : "Betrag stimmt exakt");
+    await mitServerAufrufen(page, () => page.getByRole("button", { name: "Zuordnen", exact: true }).click());
     // Erst weiter, wenn die Zuordnung dieses Umsatzes gespeichert ist: danach springt die Auswahl zum nächsten offenen
     // Umsatz. Ein vorzeitiges Weiterklicken bricht die laufende Anfrage ab.
-    await expect(page.getByRole("complementary", { name: "Zuordnung" }).getByRole("heading", { name: party })).toBeHidden();
+    await expect(panel.getByRole("heading", { name: party })).toBeHidden();
   }
 });
 
@@ -1015,10 +1048,9 @@ test("Zuordnen-Panel: der Satz zur Rechnung nennt die Bedingung für „bezahlt�
     .click();
   const panel = page.getByRole("complementary", { name: "Zuordnung" });
   await expect(panel.getByRole("heading", { name: "Rheinpixel GmbH" })).toBeVisible();
-  await expect(panel.getByText("Bester Treffer")).toBeVisible();
   // Ein Teilbetrag im Feld: Der Satz verspricht „bezahlt“ nur, wenn die Zahlung den offenen Betrag deckt
   await panel.getByLabel("Betrag").fill("500,00");
-  await expect(panel).toContainText("Deckt die Zahlung den offenen Betrag, gilt die Rechnung als bezahlt (Bank an Forderungen)");
+  await erwarteErklaerung(panel, "Deckt die Zahlung den offenen Betrag, gilt die Rechnung als bezahlt (Bank an Forderungen)");
 });
 
 test("Buchungen und Konten stimmen mit den Vorgängen überein", async () => {

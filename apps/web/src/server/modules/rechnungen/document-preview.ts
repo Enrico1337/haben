@@ -63,6 +63,7 @@ import { directDebitFor } from "./lastschrift.ts";
 import { documentDeliveryAddress } from "./delivery-address.ts";
 import { documentReferences, referenceColumns, referenceFieldsSchema } from "./order-references.ts";
 import { quoteCalculation } from "./quote-calculation.ts";
+import { factoringSchema } from "./factoring.ts";
 import { outgoingTaxColumns, outgoingTaxDetailsSchema } from "./tax-details.ts";
 import { angebotMitPlatzhaltern, rechnungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 
@@ -92,6 +93,7 @@ export const documentPreviewSchema = z.object({
   contactPersonId: z.uuid().nullable().default(null),
   /** Gewähltes Zahlungskonto (#1887); null = Standard aus den Firmendaten */
   bankverbindungId: z.uuid().nullable().default(null),
+  factoring: factoringSchema.nullable().catch(null).optional(),
   ...referenceFieldsSchema,
   // Unfertige Lieferanschrift beim Tippen: Die Vorschau zeigt sie erst, wenn sie vollständig ist
   deliveryAddress: deliveryAddressSchema.nullable().catch(null).default(null),
@@ -207,6 +209,7 @@ function invoiceDocument(
     currency: input.currency,
     seller,
     buyer,
+    ...(input.kind === "rechnung" && !input.sepaMandateId && !input.paidPayment && input.factoring ? { factoring: input.factoring } : {}),
     lines: input.lines.map((line, index) => ({
       position: index + 1,
       description: line.description,

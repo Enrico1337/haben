@@ -82,6 +82,10 @@ export interface ConfirmationInvoiceOptions {
   lineDetails?: { position: number; detail: string }[];
   /** fehlt = die der Bestätigung, null = wie Rechnungsanschrift */
   deliveryAddress?: DraftInput["deliveryAddress"];
+  /** Zahlungsart samt Zahlungsweg und -datum (#3530); fehlt = Überweisung */
+  payment?: Pick<DraftInput, "paymentMethod" | "paidVia" | "paidOn">;
+  /** Fußtext; fehlt = Verweis auf die Bestätigung */
+  note?: string;
   reference?: ExternalReference;
 }
 
@@ -231,7 +235,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       skonto: defaultSkonto(company, contact ?? null, company.paymentTermDays),
       format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : company.defaultFormat),
       intro: quote ? mitVorlage(quote).intro : (await standardTexte("rechnung", tx)).kopf,
-      note: t.fromConfirmation(confirmation.number, t.date(confirmation.issueDate)),
+      note: options.note ?? t.fromConfirmation(confirmation.number, t.date(confirmation.issueDate)),
       buyerOrderReference: doc.references?.buyerOrder ?? "",
       // Eigene Auftragsnummer (BT-14) der Bestätigung, sonst ihre Nummer, wie referencesFromQuote beim Angebot
       sellerOrderReference: doc.references?.sellerOrder || confirmation.number,
@@ -245,6 +249,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       language: doc.language ?? "de",
       currency: doc.currency ?? "EUR",
       discount: doc.discount ?? null,
+      ...options.payment,
       lines: lines.map((line) => ({
         description: line.description,
         detail: line.detail,

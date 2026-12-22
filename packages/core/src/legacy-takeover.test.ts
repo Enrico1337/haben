@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WIRTSCHAFTSJAHR_KALENDERJAHR } from "./wirtschaftsjahr.ts";
-import { legacyOpenAt, takeoverCutoff, takeoverCutoffConflict, takeoverCutoffIssue, type LegacyOpenVoucher } from "./legacy-takeover.ts";
+import { legacyOpenAt, legacySettlement, takeoverCutoff, takeoverCutoffConflict, takeoverCutoffIssue, type LegacyOpenVoucher } from "./legacy-takeover.ts";
 
 const invoice = (payment: LegacyOpenVoucher["payment"], status = "open"): LegacyOpenVoucher => ({ gross: 119_000, status, payment });
 const paid = (date: string, amount: number, type = "partPaymentFinancialTransaction") => ({ type, date, amount });
@@ -51,6 +51,23 @@ describe("legacyOpenAt: offen am Stichtag", () => {
       "paid",
     );
     expect(legacyOpenAt(voucher, "2025-12-31")).toEqual({ open: 119_000, paidAfter: 116_620, issue: null });
+  });
+
+  it("sonstige Differenz aus sevDesk (#3629) nach dem Stichtag wie Skonto", () => {
+    const voucher = invoice({ openAmount: 0, items: [paid("2026-01-15", 118_999), paid("2026-01-15", 1, "paymentDifference")] }, "paid");
+    expect(legacyOpenAt(voucher, "2025-12-31")).toEqual({ open: 119_000, paidAfter: 118_999, issue: null });
+  });
+
+  it("Mahngebühr gegen die Zahlung vor dem Stichtag: nichts offen", () => {
+    const voucher = invoice({ openAmount: 0, items: [paid("2025-11-15", 119_500), paid("2025-11-15", -500, "dunningFee")] }, "paid");
+    expect(legacyOpenAt(voucher, "2025-12-31")).toEqual({ open: 0, paidAfter: 0, issue: null });
+  });
+
+  it("Mahngebühr und Kursschwankung nach dem Stichtag: offen ist die Forderung, angekommen der Anteil darauf", () => {
+    const fee = invoice({ openAmount: 0, items: [paid("2026-01-15", 119_500), paid("2026-01-15", -500, "dunningFee")] }, "paid");
+    expect(legacyOpenAt(fee, "2025-12-31")).toEqual({ open: 119_000, paidAfter: 119_000, issue: null });
+    const loss = invoice({ openAmount: 0, items: [paid("2026-01-15", 118_000), paid("2026-01-15", 1_000, "exchangeRateDifference")] }, "paid");
+    expect(legacyOpenAt(loss, "2025-12-31")).toEqual({ open: 119_000, paidAfter: 119_000, issue: null });
   });
 
   it("unbekannte Zahlungsart oder Zahlung ohne Datum nach dem Stichtag: Stand unklar", () => {
@@ -245,5 +262,21 @@ describe("Bilanzierendes Einzelunternehmen bei der Übernahme (#418)", () => {
   });
   it("behält den ersten EÜR-Übernahmestichtag trotz späterem Bilanzwechsel", () => {
     expect(takeoverCutoff({ ...basis, firstTakeoverDate: "2026-07-01" }).date).toBe("2026-06-30");
+  });
+});
+
+describe("legacySettlement: erledigter Betrag aus Zahlungen und Korrekturen", () => {
+  it("Zahlungen einer Richtung zählen ohne Vorzeichen", () => {
+    expect(legacySettlement([paid("2025-01-01", -500), paid("2025-01-02", -700)])).toEqual({ mixed: false, settled: 1_200 });
+  });
+
+  it("Korrekturen zählen mit Vorzeichen relativ zur Zahlung (Skonto dazu, Mahngebühr ab)", () => {
+    expect(legacySettlement([paid("2025-01-01", 11_662), paid("2025-01-01", 238, "cashDiscount")]).settled).toBe(11_900);
+    expect(legacySettlement([paid("2025-01-01", 12_400), paid("2025-01-01", -500, "dunningFee")]).settled).toBe(11_900);
+  });
+
+  it("Zahlung und Rückbuchung sind gemischt; eine Korrektur gegen die Zahlung nicht", () => {
+    expect(legacySettlement([paid("2025-01-01", 1_130), paid("2025-01-15", -173)]).mixed).toBe(true);
+    expect(legacySettlement([paid("2025-01-01", 12_400), paid("2025-01-01", -500, "exchangeRateDifference")]).mixed).toBe(false);
   });
 });

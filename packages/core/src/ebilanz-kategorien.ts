@@ -60,6 +60,8 @@ export const KATEGORIEN: Record<Exclude<Aufwandskategorie, "hardware">, string> 
   wareneinkauf: `${MAT}.material.purchased.unknownVAT`,
   // § 275 Abs. 2 Nr. 5a HGB (Material/Waren), nicht die Nr.-5-Auffangposition materialServices.misc (#3374)
   bezugsnebenkosten: `${MAT}.material.misc`,
+  // Wie die Bezugsnebenkosten: Anschaffungsnebenkosten der Ware, Material/Waren statt Nr.-5-Auffangposition (#3601)
+  zoelle: `${MAT}.material.misc`,
   fremdleistung: `${MAT}.services.unknownVAT`,
   geldverkehr: `${OC}.miscellaneous`,
   kfzBetrieb: `${OC}.vehicles`,

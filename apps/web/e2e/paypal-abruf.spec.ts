@@ -175,7 +175,7 @@ test("Zugang prüfen, speichern und erster Abruf: Zahlung, Gebühr und Abbuchung
   await expect(verbindung().getByText(`PayPal · API · ${KONTO}`)).toBeVisible();
 });
 
-test("Anfangsbestand (#2503): ohne ihn steht „Summe seit“ am Saldo, mit ihm der Stand beim Anbieter", async () => {
+test("Anfangsbestand (#2503): ohne ihn steht „Summe seit“ im Seitenkopf, mit ihm der Stand beim Anbieter", async () => {
   // Der Buchungstag folgt der Zeitzone des PayPal-Kontos; aus der Datenbank, damit der Test um Mitternacht nicht wackelt
   const { ersterUmsatz, tagDavor } = (
     await mitDatenbank(
@@ -189,7 +189,7 @@ test("Anfangsbestand (#2503): ohne ihn steht „Summe seit“ am Saldo, mit ihm 
   await gehe(page, "/bank");
   // Gegenrechnung: Zahlung 100,00 − Gebühr 3,00 − Abbuchung 50,00 = 47,00; mit Anfangsbestand 120,00 + 47,00 = 167,00
   await expect(karte()).toContainText("47,00");
-  await expect(karte()).toContainText(`Summe seit ${ersterUmsatz.slice(8, 10)}.${ersterUmsatz.slice(5, 7)}.`);
+  await expect(page.locator(".page-head")).toContainText(`Summe seit ${ersterUmsatz.slice(8, 10)}.${ersterUmsatz.slice(5, 7)}.`);
 
   await page.getByRole("button", { name: "Aktionen für PayPal" }).click();
   await page.getByRole("menuitem", { name: "Name und Zweck …" }).click();
@@ -204,7 +204,8 @@ test("Anfangsbestand (#2503): ohne ihn steht „Summe seit“ am Saldo, mit ihm 
   await expect(dialog).toBeHidden();
 
   await expect(karte()).toContainText("167,00");
-  await expect(karte()).toContainText("PayPal · heute");
+  await expect(page.locator(".page-head")).toContainText("PayPal · heute");
+  await expect(page.locator(".page-head")).not.toContainText("Summe seit");
   expect(await mitDatenbank((sql) => sql`select cutoff::text, amount, source from bank_opening_balances`)).toEqual([
     { cutoff: tagDavor, amount: 12_000, source: "eingabe" },
   ]);

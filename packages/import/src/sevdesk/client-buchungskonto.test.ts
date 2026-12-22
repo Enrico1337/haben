@@ -38,6 +38,8 @@ describe("SevdeskClient.accountingType", () => {
     expect(konto).toMatchObject({ id: "ID_66", skr03: "3100", skr04: "5900", translationCode: "ACCOUNTING_TYPE_SERVICE_PROVIDER", skrAt: "5770" });
     expect(konto.parent).toEqual({ id: "45", objectName: "AccountingType" });
     expect(calls.map((x) => [x.method, x.url.pathname])).toEqual([["GET", "/api/v1/AccountingType/ID_66"]]);
+    // Eigene Konten tragen ihre Nummer nur in accountingSystemNumber (#3629)
+    expect(calls[0]!.url.searchParams.get("embed")).toBe("accountingSystemNumber");
   });
 
   it("lehnt eine Antwort zu einer anderen ID ab", async () => {

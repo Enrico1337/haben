@@ -7,6 +7,8 @@ export interface QuoteStatusFacts {
   validUntil: string;
   /** Nummer der Rechnung, mit der das Angebot abgerechnet ist */
   invoiceNumber?: string | null;
+  /** Nummer der Revision, die das Angebot ersetzt (#1570) */
+  replacedBy?: string | null;
 }
 
 const LOOK: Record<QuoteListStatus, StatusLook> = {
@@ -18,6 +20,8 @@ const LOOK: Record<QuoteListStatus, StatusLook> = {
   angenommen: { text: "Angenommen", tone: "ok", emphasis: "notice" },
   abgelehnt: { text: "Abgelehnt", tone: "danger" },
   abgerechnet: { text: "Abgerechnet", tone: "ok" },
+  // Gilt nicht mehr, die neue Revision steht daneben
+  ersetzt: { text: "Ersetzt", tone: "info" },
 };
 
 /** Auskunft unter dem Status; das Datum „Gültig bis“ steht in der Liste daneben, deshalb hier der Abstand */
@@ -38,6 +42,8 @@ export function quoteStatusDetail(q: QuoteStatusFacts): string | null {
       return q.invoiceNumber ? `mit ${q.invoiceNumber}` : null;
     case "abgelehnt":
       return null;
+    case "ersetzt":
+      return q.replacedBy ? `durch ${q.replacedBy}` : null;
   }
 }
 

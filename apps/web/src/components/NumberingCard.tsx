@@ -8,14 +8,19 @@ import { Field } from "./Field.tsx";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 export interface Numbering {
-  kind: "rechnung" | "angebot";
+  kind: "rechnung" | "angebot" | "auftragsbestaetigung" | "lieferschein";
   year: number;
   running: boolean;
   last: number;
   next: string;
 }
 
-const TITLE = { rechnung: "Rechnungsnummern", angebot: "Angebotsnummern" } as const;
+const TITLE = {
+  rechnung: "Rechnungsnummern",
+  angebot: "Angebotsnummern",
+  auftragsbestaetigung: "Nummern der Auftragsbestätigungen",
+  lieferschein: "Lieferscheinnummern",
+} as const;
 
 /** Nächste laufende Nummer eines Kreises setzen, etwa beim Umzug aus Lexoffice oder sevDesk; zurück geht nicht. Mit contactId der Kreis eines Kunden (#1426) */
 export function NumberingCard({ numbering, contactId }: { numbering: Numbering; contactId?: string }) {

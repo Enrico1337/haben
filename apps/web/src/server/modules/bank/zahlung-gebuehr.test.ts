@@ -157,6 +157,21 @@ describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleist
     expect(Object.values(balances as Record<string, number>).reduce((s, v) => s + v, 0)).toBe(0);
   }, 30_000);
 
+  it("nimmt für die Gebühr mit eingeschalteten Sphären die KOST1 des Kontos und bucht ohne sie nichts (#3325)", async () => {
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    await sql`update company set rechtsform = 'gmbh'`;
+    const invoice = await finalInvoice(5_000);
+    await sql`update company set sphaeren = true`;
+    const { stripe, id } = await stripeKonto(["txn_1,2026-10-01 10:00:00,2026-10-08 00:00:00,eur,59.50,1.50,58.00,charge,Rechnung"]);
+    const eingabe = { transactionId: await id(5_950), target: { kind: "invoice" as const, invoiceId: invoice.id }, amount: 5_950 };
+    await expect(gebuehr.allocatePaymentWithFee(actor, eingabe)).rejects.toThrow("Gebühr ohne Sphäre");
+    expect(await sql`select id from allocations`).toEqual([]);
+    const kost1 = await createCostCenter(actor, { dimension: "kost1", code: "4", name: "Shop", sphaere: "wirtschaftlich" });
+    await bank.updateAccount(actor, { id: stripe.id, name: stripe.name, defaultKost1Id: kost1 });
+    await gebuehr.allocatePaymentWithFee(actor, eingabe);
+    expect(await sql`select debit from journal_lines where account = '4970' and kost1 = '4'`).toEqual([{ debit: 150 }]);
+  }, 30_000);
+
   it("ordnet die Gebühr auf Wunsch dem gebuchten Beleg des Dienstleisters zu, damit Vorsteuer bzw. § 13b über ihn laufen", async () => {
     const invoice = await finalInvoice(5_000);
     const { id } = await stripeKonto([`txn_1,2026-10-01 10:00:00,2026-10-08 00:00:00,eur,59.50,1.50,58.00,charge,Rechnung`]);

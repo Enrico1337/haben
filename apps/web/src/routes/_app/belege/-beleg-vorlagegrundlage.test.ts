@@ -212,6 +212,42 @@ describe("Belegseite einer Vorlagegrundlage (#3298)", () => {
     expect(markup).toContain("Keine Buchungspositionen: Der Beleg wird nicht gebucht.");
   });
 
+  it.each([
+    ["gutschrift", "Als Gutschrift übernommen"],
+    ["ausgangsrechnung", "Als Ausgangsrechnung übernommen"],
+    ["kein_buchungsbeleg", "Abgelegt als kein Buchungsbeleg"],
+  ])("verweist beim Grund %s auf die Rechnung und gibt den Beleg erst nach deren Storno frei (#3543)", (abgelegtGrund, titel) => {
+    const daten = (rechnungStorniert: boolean) =>
+      ({
+        zustand: "abgelegt",
+        vorlagen: [],
+        rechnungId: "rechnung-1",
+        rechnungStorniert,
+        document: { recurringDocumentId: null, abgelegtGrund, abgelegtAm: "2026-12-16T10:00:00Z" },
+      }) as unknown as HinweisDaten;
+    const gilt = hinweise(daten(false));
+    expect(gilt).toContain(`${titel} (am 16.12.2026).`);
+    expect(gilt).toContain("gebucht ist die übernommene Ausgangsrechnung");
+    expect(gilt).toContain(">Zur Rechnung</a>");
+    expect(gilt).not.toContain("Rückgängig");
+
+    const storniert = hinweise(daten(true));
+    expect(storniert).toContain("Die Rechnung ist inzwischen storniert.");
+    expect(storniert).toContain(">Zur Rechnung</a>");
+    // Der Knopf steht rechts neben dem Text, nicht darunter (DESIGN.md, Hinweis mit Aktion)
+    expect(storniert).toMatch(/banner-aktion.*<\/span><button[^>]*>Rückgängig<\/button><\/div>/);
+    // Die Steuerberatung hat keinen Knopf und liest deshalb auch nicht davon
+    const nurLesen = renderToStaticMarkup(createElement(VorlageHinweise, { data: daten(true), inhaber: false, busy: false, onRueckgaengig: () => {} }));
+    expect(nurLesen).toContain("Die Rechnung ist inzwischen storniert.");
+    expect(nurLesen).not.toMatch(/rückgängig/i);
+  });
+
+  it.each(["gutschrift", "ausgangsrechnung"])("nennt beim Grund %s die Übernahme statt der Positionen (#3543)", (abgelegtGrund) => {
+    expect(renderToStaticMarkup(createElement(OhnePositionen, { doc: { abgelegtGrund } as never }))).toContain(
+      "Der Beleg ist als Ausgangsrechnung übernommen.",
+    );
+  });
+
   it("zeigt den Vorlage-Verweis auch bei einer echten Rechnung und bei Abgelegt, ohne Vorlagegrundlagen-Hinweis", () => {
     const vorlagen = [{ id: "vorlage-1", name: "Wasservertrag" }];
     for (const zustand of ["neu", "gebucht"] as const) {

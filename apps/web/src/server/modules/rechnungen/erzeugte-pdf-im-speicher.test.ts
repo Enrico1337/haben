@@ -58,7 +58,7 @@ describe.skipIf(!testDatabaseUrl)("Erzeugte Dokumente im Dokumentenspeicher (Pos
   beforeEach(async () => {
     await leeren(sql)`truncate file_checks, delivery_notes, delivery_note_drafts, order_confirmations, dunnings, journal_lines, journal_entries,
       quote_lines, quotes, quote_number_counters, invoice_lines, invoices, recurring_invoices, invoice_number_counters, contact_versions, contacts,
-      company cascade`;
+      company, order_confirmation_number_counters, delivery_note_number_counters cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, bic, bank, dunning)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '+49 941 123456',
               '198/113/10010', 'DE123456789', 'BY', 'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank',

@@ -30,11 +30,11 @@ Mit gesetztem `HABEN_METRICS_TOKEN` ([Konfiguration](installation-konfiguration.
 
 ```
 recurring_invoices  archive_delivery  recurring_receipts  bank_duplicate_check  bank_sync  fints_sync  vivid_sync
-store_reports  etsy_sync  psp_sync  amazon_reports  upload_cleanup  webhook_cleanup  elster_mailbox  exchange_rates  base_rate  receipt_inbox
+bank_auto_allocation  store_reports  etsy_sync  psp_sync  amazon_reports  upload_cleanup  webhook_cleanup  elster_mailbox  exchange_rates  base_rate  receipt_inbox
 tax_releases  vat_id_check  deadline_mails  document_texts  file_check  audit_checksum_mail
 ```
 
-Die Zähler beginnen nach einem Neustart bei null, die Zeitpunkte fehlen bis zum ersten Lauf (30 Sekunden nach dem Start, danach stündlich), mit `HABEN_SCHEDULER=off` ganz. Ein Job ohne Arbeit gilt als erfolgreich, auch einer, der nach einem Fehler auf seinen nächsten Versuch wartet (Kontoabruf, ELSTER-Postfach und Amazon-Abrechnungen nach 20 Stunden). Solche Fehler zeigt nur `haben_job_failures_total`.
+Die Zähler beginnen nach einem Neustart bei null, die Zeitpunkte fehlen bis zum ersten Lauf (30 Sekunden nach dem Start, danach stündlich), mit `HABEN_SCHEDULER=off` ganz. Ein Job ohne Arbeit gilt als erfolgreich, auch einer, der nach einem Fehler auf seinen nächsten Versuch wartet (Kontoabruf, ELSTER-Postfach und Amazon-Abrechnungen nach 20 Stunden). Solche Fehler zeigt nur `haben_job_failures_total`. Ebenso meldet `bank_auto_allocation` einen Zahlungseingang, den die [automatische Zuordnung](bank.md#eindeutige-zahlungseingänge-automatisch-zuordnen) nicht buchen kann, einmal und erst wieder, wenn sich die Meldung ändert, ein Lauf dazwischen ohne sie war oder Haben neu startet.
 
 In Kubernetes legt das Helm-Chart dafür einen `ServiceMonitor` an, siehe [Kubernetes › Metriken](kubernetes.md#metriken). Ohne Operator:
 

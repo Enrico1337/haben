@@ -1,5 +1,5 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { faelle13b, leer13b } from "../auswertungen/test-13b-vorher.ts";
 
@@ -13,6 +13,8 @@ import { faelle13b, leer13b } from "../auswertungen/test-13b-vorher.ts";
 describe.skipIf(!testDatabaseUrl)("§ 13b mit Leistung nach dem Belegmonat (#2181)", () => {
   let sql: postgres.Sql;
   let f: ReturnType<typeof faelle13b>;
+  let umsatzsteuer: typeof import("./index.ts");
+  let db: typeof import("../../db/index.ts").db;
   let abgleich: typeof import("../auswertungen/abgleich.ts");
   let vorgang: typeof import("../auswertungen/abgleich-vorgang.ts");
   const actor = "entstehung-13b-vorher";
@@ -20,9 +22,13 @@ describe.skipIf(!testDatabaseUrl)("§ 13b mit Leistung nach dem Belegmonat (#218
   beforeAll(async () => {
     sql = await setupTestDb();
     f = faelle13b(sql, actor);
+    umsatzsteuer = await import("./index.ts");
+    db = (await import("../../db/index.ts")).db;
     abgleich = await import("../auswertungen/abgleich.ts");
     vorgang = await import("../auswertungen/abgleich-vorgang.ts");
   }, 60_000);
+
+  afterEach(() => vi.useRealTimers());
 
   afterAll(async () => {
     await sql?.end();
@@ -160,6 +166,89 @@ describe.skipIf(!testDatabaseUrl)("§ 13b mit Leistung nach dem Belegmonat (#218
     const [park] =
       await sql`select count(*)::int as n from journal_lines where account in ('1725', '3865') or tax_code = 'VSt13b' and account in ('1548', '1434')`;
     expect(park!.n).toBe(0);
+  });
+
+  it("privat bezahlt mit „Bezahlt am“ im Folgejahr: Steuer und Vorsteuer im Monat der Zahlung, Lauf und Guard kennen nichts Offenes (#3625)", async () => {
+    // Gebucht im Januar 2027, der „Bezahlt am“-Tag 04.01.2027 ist dann kein späteres Jahr mehr (#2201)
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00Z") });
+    await f.firma();
+    const id = await f.beleg({ datum: "2026-12-28", von: "2027-01-01", bis: "2027-01-31", payment: "privat", paidAt: "2027-01-04" });
+    // Die Zahlung am 04.01.2027 liegt vor der Entstehung mit Ablauf des Januars: Beides zählt im Januar (§ 13b Abs. 4 Satz 2 UStG)
+    expect([await f.monat(2026, 12), await f.monat(2027, 1)]).toEqual([leer13b, voll]);
+    expect(await f.parkstand()).toEqual({ ust: 0, vorsteuer: 0 });
+    const freigaben = async () =>
+      Number((await sql`select count(*)::int as n from journal_entries where source_type = 'freigabe' and source_id = ${id}`)[0]!.n);
+    expect(await freigaben()).toBe(1);
+    // Der stündliche Lauf legt nichts zum Belegdatum (28.12.2026) nach und keine Vorsteuer wartet (Kleinunternehmer frei)
+    expect(await umsatzsteuer.runDueFreigaben("2027-02-10")).toEqual({ gebucht: 0, fehler: [] });
+    expect(await freigaben()).toBe(1);
+    expect([await f.monat(2026, 12), await f.monat(2027, 1)]).toEqual([leer13b, voll]);
+    expect(await db.transaction((tx) => umsatzsteuer.wartendeVorsteuer(tx, "2027-01-01"))).toEqual([]);
+    await ohneAbweichung([
+      [2026, 12],
+      [2027, 1],
+    ]);
+  });
+
+  it("privat bezahlt mit „Bezahlt am“ und Teilleistungen: freigabeNachziehen bucht nichts zum Monatsende nach (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00Z") });
+    await f.firma();
+    const id = await f.beleg({
+      datum: "2026-12-28",
+      von: "2027-01-01",
+      bis: "2027-02-28",
+      teilleistungen: true,
+      payment: "privat",
+      paidAt: "2027-01-04",
+    });
+    // Die Zahlung am 04.01.2027 lässt die ganze Steuer im Januar entstehen (§ 13b Abs. 4 Satz 2 UStG)
+    expect([await f.monat(2027, 1), await f.monat(2027, 2)]).toEqual([voll, leer13b]);
+    const buchhaltung = await import("../buchhaltung/index.ts");
+    await db.transaction(async (tx) => {
+      expect(await umsatzsteuer.freigabeNachziehen(tx, id, await buchhaltung.openBooks(tx), "2027-02-10")).toBe(true);
+    });
+    // Ohne den Zahlungstag kennt der Weg das „Bezahlt am“ nicht und storniert die Hälfte zum 31.01. und bucht sie am 10.02. nach
+    const freigaben = async () =>
+      Number((await sql`select count(*)::int as n from journal_entries where source_type = 'freigabe' and source_id = ${id}`)[0]!.n);
+    expect(await freigaben()).toBe(1);
+    expect([await f.monat(2027, 1), await f.monat(2027, 2)]).toEqual([voll, leer13b]);
+    expect(await f.parkstand()).toEqual({ ust: 0, vorsteuer: 0 });
+    await ohneAbweichung([
+      [2027, 1],
+      [2027, 2],
+    ]);
+  });
+
+  it("privat bezahlt mit „Bezahlt am“ mitten im Plan: freigabeNachziehen bucht den Rest nicht zum Monatsende zurück (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-11T12:00:00Z") });
+    await f.firma();
+    const id = await f.beleg({
+      datum: "2026-12-28",
+      von: "2027-01-01",
+      bis: "2027-03-31",
+      teilleistungen: true,
+      payment: "privat",
+      paidAt: "2027-02-10",
+    });
+    // Teilleistungen Januar bis März: Januar ein Drittel, am 10.02. zahlt „Bezahlt am“ den Rest, Februar voll, März leer
+    const drittel = { ...leer13b, kz46: 33_333, kz47: 6_333, kz67: 6_333 };
+    const rest = { ...leer13b, kz46: 66_667, kz47: 12_667, kz67: 12_667 };
+    expect([await f.monat(2027, 1), await f.monat(2027, 2), await f.monat(2027, 3)]).toEqual([drittel, rest, leer13b]);
+    const buchhaltung = await import("../buchhaltung/index.ts");
+    await db.transaction(async (tx) => {
+      expect(await umsatzsteuer.freigabeNachziehen(tx, id, await buchhaltung.openBooks(tx), "2027-02-20")).toBe(true);
+    });
+    // Ohne den Zahlungstag im Stand (erledigt13b) wäre das Ziel im Februar 2/3: −1/3 am 20.02. und +1/3 am 31.03.
+    const freigaben = async () =>
+      (await sql`select date::text as date from journal_entries where source_type = 'freigabe' and source_id = ${id} order by date`).map((r) => r.date);
+    expect(await freigaben()).toEqual(["2027-01-31", "2027-02-10"]);
+    expect([await f.monat(2027, 1), await f.monat(2027, 2), await f.monat(2027, 3)]).toEqual([drittel, rest, leer13b]);
+    expect(await f.parkstand()).toEqual({ ust: 0, vorsteuer: 0 });
+    await ohneAbweichung([
+      [2027, 1],
+      [2027, 2],
+      [2027, 3],
+    ]);
   });
 
   it("Vorkasse vor dem Belegdatum: die Steuer im Monat der Zahlung, auch vor dem Belegmonat", async () => {

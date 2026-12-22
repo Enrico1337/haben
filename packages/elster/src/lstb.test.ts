@@ -1,7 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { gegenXsd } from "./schema-test.ts";
 import { describe, expect, it } from "vitest";
 import { checkXml } from "./fake-client.ts";
 import { buildLStBStornoXml, buildLStBXml, lstbOhneSchnittstelle } from "./lstb.ts";
@@ -21,32 +20,7 @@ const nutzdaten = (xml: string) => xml.slice(xml.indexOf("<Nutzdaten>") + "<Nutz
 const schemaDir = process.env.ERIC_DOKU ? join(process.env.ERIC_DOKU, "Datenarten/ElsterLohn/Schema") : "";
 const mitSchema = Boolean(schemaDir && existsSync(schemaDir));
 
-/** Prüft eine Datei gegen ein Schema mit javax.xml.validation (Java 11 startet eine einzelne Quelldatei direkt) */
-const VALIDATOR = `
-import javax.xml.XMLConstants;
-import javax.xml.transform.stream.StreamSource;
-import javax.xml.validation.SchemaFactory;
-public class XsdPruefen {
-  public static void main(String[] a) throws Exception {
-    SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI).newSchema(new java.io.File(a[0])).newValidator().validate(new StreamSource(new java.io.File(a[1])));
-  }
-}`;
-
-/** Nutzdaten gegen das Adapter-Schema; gibt die Fehlermeldung zurück, leer wenn gültig */
-function gegenSchema(xml: string, adapter: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "lstb-"));
-  try {
-    const file = join(dir, "nutzdaten.xml");
-    writeFileSync(file, `<?xml version="1.0" encoding="UTF-8"?>\n${nutzdaten(xml)}`);
-    writeFileSync(join(dir, "XsdPruefen.java"), VALIDATOR);
-    execFileSync("java", [join(dir, "XsdPruefen.java"), join(schemaDir, adapter), file], { stdio: "pipe" });
-    return "";
-  } catch (error) {
-    return String((error as { stderr?: Buffer }).stderr ?? error);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+const gegenSchema = (xml: string, adapter: string) => gegenXsd(nutzdaten(xml), join(schemaDir, adapter));
 
 describe("buildLStBXml (ElsterLohn, LStB 2025)", () => {
   it("Umschlag: an die Clearingstelle, Land im NutzdatenHeader, Testmerker 220000000", () => {

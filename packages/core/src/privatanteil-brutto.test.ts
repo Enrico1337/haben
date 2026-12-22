@@ -120,7 +120,7 @@ describe("Privatanteil vom Brutto (Regel der Steuerberatung, #1975)", () => {
     expect(splitIssues(lines, betraege)).toEqual([]);
   });
 
-  it("weist gemischte Vorzeichen weiter ab, auch mit Steuer an der Entnahme", () => {
+  it("weist gemischte Vorzeichen beim Buchen weiter ab, auch mit Steuer an der Entnahme; jede Zeile behält ihre Steuer (#3608)", () => {
     const lines = [
       { category: "telefon" as const, taxRate: 1900, net: 2_000 },
       { category: "internet" as const, taxRate: 1900, net: -1_000 },
@@ -128,8 +128,8 @@ describe("Privatanteil vom Brutto (Regel der Steuerberatung, #1975)", () => {
     ];
     const satz = [{ taxRate: 1900, net: 1_500, tax: 285 }];
     const allocated = allocateSplitTax(lines, satz);
-    expect(allocated.map((l) => l.tax)).toEqual([0, 0, 0]);
-    expect(splitIssues(allocated, satz)).toContain("Aufteilung 19 %: Zeilen mit Plus und Minus gemischt; eine Gutschrift hat nur negative Zeilen");
+    expect(allocated.map((l) => l.tax)).toEqual([380, -190, 95]);
+    expect(splitIssues(allocated, satz)).toEqual(["Aufteilung 19 %: Zeilen mit Plus und Minus gemischt; eine Gutschrift hat nur negative Zeilen"]);
   });
 
   describe("über den Prozentsatz (Kontierung mit Privatanteil, Firmendaten, Dauerbelege)", () => {

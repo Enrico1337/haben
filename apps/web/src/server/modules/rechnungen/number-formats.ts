@@ -7,7 +7,7 @@ import { loadCompany, type Company } from "../stammdaten/index.ts";
 import { seedCustomerCirclesFromForeign } from "./fremdnummer-kreis.ts";
 import { counterContacts, lockNumbering, seedCustomerCircles, startRunning, type NumberKind } from "./number-counter.ts";
 
-/** Nummernformate für Rechnungen und Angebote; sie gelten für alles, was ab dann festgeschrieben wird */
+/** Nummernformate für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine; sie gelten für alles, was ab dann festgeschrieben wird */
 
 export class NumberFormatError extends UserError {}
 
@@ -20,9 +20,27 @@ export interface NumberFormats {
   /** Jeder Kunde bekommt einen eigenen Nummernkreis (#1426); fehlt = unverändert */
   invoicePerCustomer?: boolean;
   quotePerCustomer?: boolean;
-  /** Lieferscheine (#2479), Zähler je Jahr; fehlt = unverändert */
+  /** Lieferscheine (#2479) und Auftragsbestätigungen (#3610), ohne Zähler je Kunde; fehlt = unverändert */
   deliveryNote?: string;
+  deliveryNoteRunning?: boolean;
+  orderConfirmation?: string;
+  orderConfirmationRunning?: boolean;
 }
+
+/** Was putNumberFormats über den bisherigen Stand wissen muss */
+export type CurrentNumberFormats = Pick<
+  Company,
+  | "invoiceNumberFormat"
+  | "quoteNumberFormat"
+  | "invoiceCounterRunning"
+  | "quoteCounterRunning"
+  | "invoiceCounterPerCustomer"
+  | "quoteCounterPerCustomer"
+  | "orderConfirmationNumberFormat"
+  | "orderConfirmationCounterRunning"
+  | "deliveryNoteNumberFormat"
+  | "deliveryNoteCounterRunning"
+>;
 
 export async function saveNumberFormats(actor: string, formats: NumberFormats): Promise<void> {
   const company = await loadCompany();
@@ -36,17 +54,13 @@ async function startCircles(tx: Tx, kind: NumberKind): Promise<void> {
 }
 
 /** saveNumberFormats in der Transaktion des Aufrufers; `current` sagt, wie die Formate bisher lauten und welche Zähler schon über den Jahreswechsel laufen und je Kunde kreisen */
-export async function putNumberFormats(
-  tx: Tx,
-  formats: NumberFormats,
-  current: Pick<
-    Company,
-    "invoiceNumberFormat" | "quoteNumberFormat" | "invoiceCounterRunning" | "quoteCounterRunning" | "invoiceCounterPerCustomer" | "quoteCounterPerCustomer"
-  >,
-): Promise<void> {
+export async function putNumberFormats(tx: Tx, formats: NumberFormats, current: CurrentNumberFormats): Promise<void> {
   const invoice = formats.invoice.trim();
   const quote = formats.quote.trim();
-  const deliveryNote = formats.deliveryNote?.trim();
+  const deliveryNote = formats.deliveryNote?.trim() ?? current.deliveryNoteNumberFormat;
+  const orderConfirmation = formats.orderConfirmation?.trim() ?? current.orderConfirmationNumberFormat;
+  const deliveryNoteRunning = formats.deliveryNoteRunning ?? current.deliveryNoteCounterRunning;
+  const orderConfirmationRunning = formats.orderConfirmationRunning ?? current.orderConfirmationCounterRunning;
   const invoiceRunning = formats.invoiceRunning ?? current.invoiceCounterRunning;
   const quoteRunning = formats.quoteRunning ?? current.quoteCounterRunning;
   const invoicePerCustomer = formats.invoicePerCustomer ?? current.invoiceCounterPerCustomer;
@@ -61,9 +75,14 @@ export async function putNumberFormats(
     const problem = numberFormatError(format, { requireYear: !running, allowCustomer: true, requireCustomer: perCustomer });
     if (problem) throw new NumberFormatError(`Nummernformat für ${label}: ${problem}`);
   }
-  // Der Zähler der Lieferscheine beginnt jedes Jahr neu (delivery-note-number.ts), das Jahr macht die Nummer eindeutig
-  const deliveryProblem = deliveryNote === undefined ? null : numberFormatError(deliveryNote, { allowCustomer: true });
-  if (deliveryProblem) throw new NumberFormatError(`Nummernformat für Lieferscheine: ${deliveryProblem}`);
+  // Auftragsbestätigungen und Lieferscheine ohne Zähler je Kunde (#3610); ohne neues Format gilt das bisherige
+  for (const [label, format, running] of [
+    ["Auftragsbestätigungen", orderConfirmation, orderConfirmationRunning],
+    ["Lieferscheine", deliveryNote, deliveryNoteRunning],
+  ] as const) {
+    const problem = numberFormatError(format, { requireYear: !running, allowCustomer: true });
+    if (problem) throw new NumberFormatError(`Nummernformat für ${label}: ${problem}`);
+  }
   // Wird der Zähler je Kunde neu eingeschaltet und trug das bisherige Format schon {KUNDENNR}, beginnt jeder Kunde
   // hinter seiner höchsten Nummer des gemeinsamen Kreises — sonst ergäbe die erste Nummer eine schon vergebene
   // (#1426). Vor startCircles, damit ein neu durchlaufender Kundenkreis den Stand gleich mitbekommt.
@@ -71,11 +90,12 @@ export async function putNumberFormats(
   const seedQuotes = quotePerCustomer && !current.quoteCounterPerCustomer && usesCustomerNumber(current.quoteNumberFormat);
   const startInvoices = invoiceRunning && (!current.invoiceCounterRunning || (invoicePerCustomer && !current.invoiceCounterPerCustomer));
   const startQuotes = quoteRunning && (!current.quoteCounterRunning || (quotePerCustomer && !current.quoteCounterPerCustomer));
-  // Seed und startCircles nehmen die Hash-Kette; beide gemeinsamen Kreise 0 deshalb vorher sperren, sonst sperrt der
-  // zweite Schritt seinen Kreis nach der Kette, umgekehrt zum Festschreiben (drizzle/0063), und Postgres verklemmt.
-  if (seedInvoices || seedQuotes || startInvoices || startQuotes) {
-    await lockNumbering(tx, "rechnung", 0, null);
-    await lockNumbering(tx, "angebot", 0, null);
+  const startConfirmations = orderConfirmationRunning && !current.orderConfirmationCounterRunning;
+  const startDeliveryNotes = deliveryNoteRunning && !current.deliveryNoteCounterRunning;
+  // Seed und startCircles nehmen die Hash-Kette; alle gemeinsamen Kreise 0 deshalb vorher sperren, sonst sperrt ein
+  // späterer Schritt seinen Kreis nach der Kette, umgekehrt zum Festschreiben (drizzle/0063), und Postgres verklemmt.
+  if (seedInvoices || seedQuotes || startInvoices || startQuotes || startConfirmations || startDeliveryNotes) {
+    for (const kind of ["rechnung", "angebot", "auftragsbestaetigung", "lieferschein"] as const) await lockNumbering(tx, kind, 0, null);
   }
   if (seedInvoices) await seedCustomerCircles(tx, "rechnung", invoiceRunning);
   // Fremdrechnungen, deren Nummer im neuen Format eine Kundennummer trägt, gehören ab jetzt deren Kundenkreis (#2569)
@@ -87,6 +107,8 @@ export async function putNumberFormats(
   // beim Einschalten eben hinter ihre Nummern aus dem gemeinsamen Kreis gesetzt worden.
   if (startInvoices) await startCircles(tx, "rechnung");
   if (startQuotes) await startCircles(tx, "angebot");
+  if (startConfirmations) await startRunning(tx, "auftragsbestaetigung", null);
+  if (startDeliveryNotes) await startRunning(tx, "lieferschein", null);
   await tx
     .update(schema.company)
     .set({
@@ -96,7 +118,10 @@ export async function putNumberFormats(
       quoteCounterRunning: quoteRunning,
       invoiceCounterPerCustomer: invoicePerCustomer,
       quoteCounterPerCustomer: quotePerCustomer,
-      ...(deliveryNote === undefined ? {} : { deliveryNoteNumberFormat: deliveryNote }),
+      orderConfirmationCounterRunning: orderConfirmationRunning,
+      deliveryNoteCounterRunning: deliveryNoteRunning,
+      deliveryNoteNumberFormat: deliveryNote,
+      orderConfirmationNumberFormat: orderConfirmation,
       updatedAt: new Date(),
     })
     .where(eq(schema.company.id, 1));

@@ -1,3 +1,4 @@
+import { DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT, DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { schema, type Tx } from "../../db/index.ts";
@@ -9,7 +10,7 @@ import { QuoteError } from "./quote-error.ts";
 
 /*
  * Nummernformate und Standardanhänge aus der Einstellungsdatei einer anderen Instanz (#488) in der Transaktion des
- * Aufrufers. Zählerstände der Rechnungs- und Angebotsnummern kommen nicht mit: Die neue Instanz beginnt bei 1, wer anders
+ * Aufrufers. Zählerstände der Nummernkreise kommen nicht mit: Die neue Instanz beginnt bei 1, wer anders
  * beginnen will, stellt die nächste Nummer ein. Die Anhänge kommen als Bytes, deren SHA-256 modules/instanzwechsel schon
  * geprüft hat.
  */
@@ -21,6 +22,10 @@ const formateSchema = z.object({
   quoteCounterRunning: z.boolean(),
   // Ab Version 18 (#2479); eine ältere Datei hat keines, dann bleibt das gespeicherte
   deliveryNoteNumberFormat: z.string().max(100).optional(),
+  // Ab Version 31 (#3610); eine ältere Datei hat sie nicht, dann bleibt das Gespeicherte
+  orderConfirmationNumberFormat: z.string().max(100).optional(),
+  orderConfirmationCounterRunning: z.boolean().optional(),
+  deliveryNoteCounterRunning: z.boolean().optional(),
 });
 
 export async function nummernformateUebernehmen(tx: Tx, company: unknown): Promise<void> {
@@ -33,6 +38,10 @@ export async function nummernformateUebernehmen(tx: Tx, company: unknown): Promi
       quoteCounterRunning: schema.company.quoteCounterRunning,
       invoiceCounterPerCustomer: schema.company.invoiceCounterPerCustomer,
       quoteCounterPerCustomer: schema.company.quoteCounterPerCustomer,
+      orderConfirmationNumberFormat: schema.company.orderConfirmationNumberFormat,
+      orderConfirmationCounterRunning: schema.company.orderConfirmationCounterRunning,
+      deliveryNoteNumberFormat: schema.company.deliveryNoteNumberFormat,
+      deliveryNoteCounterRunning: schema.company.deliveryNoteCounterRunning,
     })
     .from(schema.company)
     .where(eq(schema.company.id, 1));
@@ -45,6 +54,9 @@ export async function nummernformateUebernehmen(tx: Tx, company: unknown): Promi
       invoiceRunning: formate.invoiceCounterRunning,
       quoteRunning: formate.quoteCounterRunning,
       deliveryNote: formate.deliveryNoteNumberFormat,
+      deliveryNoteRunning: formate.deliveryNoteCounterRunning,
+      orderConfirmation: formate.orderConfirmationNumberFormat,
+      orderConfirmationRunning: formate.orderConfirmationCounterRunning,
     },
     current ?? {
       invoiceNumberFormat: "",
@@ -53,6 +65,10 @@ export async function nummernformateUebernehmen(tx: Tx, company: unknown): Promi
       quoteCounterRunning: false,
       invoiceCounterPerCustomer: false,
       quoteCounterPerCustomer: false,
+      orderConfirmationNumberFormat: DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT,
+      orderConfirmationCounterRunning: false,
+      deliveryNoteNumberFormat: DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT,
+      deliveryNoteCounterRunning: false,
     },
   );
 }

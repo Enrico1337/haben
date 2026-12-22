@@ -81,11 +81,13 @@ function DunningPage() {
                   )}
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  {mahnwesen && (
+                  {invoice.abgetreten ? (
+                    <span className="small muted">Forderung abgetreten</span>
+                  ) : mahnwesen ? (
                     <Link to="/rechnungen/mahnwesen/$id" params={{ id: invoice.id }} className="btn btn-sm">
                       {DUNNING_LEVELS[invoice.nextLevel].label}
                     </Link>
-                  )}
+                  ) : null}
                 </div>
               </div>
             ))}

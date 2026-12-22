@@ -97,6 +97,30 @@ describe("E-Bilanz im Wirtschaftsjahr ab Oktober", () => {
     expect(xml).not.toContain("<xbrli:startDate>2025-10-01</xbrli:startDate>");
   });
 
+  it("Im Jahr nach dem Rumpfwirtschaftsjahr beginnt das Vorjahr am Gründungstag (#2881)", () => {
+    const xml = buildEbilanzXml({ ...gmbh, year: 2027, gruendung: "2026-03-15" });
+    const fakt = (name: string) => xml.match(new RegExp(`report\\.period\\.${name}[^>]*>([^<]*)<`))?.[1];
+    expect(fakt("fiscalYearBegin")).toBe("2026-10-01");
+    expect(fakt("fiscalYearEnd")).toBe("2027-09-30");
+    expect(fakt("fiscalPreviousYearBegin")).toBe("2026-03-15");
+    expect(fakt("fiscalPreviousYearEnd")).toBe("2026-09-30");
+    expect(fakt("balSheetClosingDatePreviousYear")).toBe("2026-09-30");
+  });
+
+  // Nur das Vorjahr, das mit der Gründung beginnt, ändert sich; vor und nach ihm bleibt der reguläre Zeitraum
+  it.each([
+    [OKTOBER, 2026, "2026-03-15", "2024-10-01", "2025-09-30"],
+    [OKTOBER, 2028, "2026-03-15", "2026-10-01", "2027-09-30"],
+    [OKTOBER, 2027, "2025-09-01", "2025-10-01", "2026-09-30"],
+    // Auch im Kalenderjahr: gegründet im März 2026, das Vorjahr von 2027 beginnt am Gründungstag
+    [1, 2027, "2026-03-15", "2026-03-15", "2026-12-31"],
+  ])("Beginn Monat %i, Jahr %i, gegründet am %s: Vorjahr vom %s bis %s", (beginnMonat, year, gruendung, von, bis) => {
+    const xml = buildEbilanzXml({ ...gmbh, beginnMonat, year, gruendung });
+    const fakt = (name: string) => xml.match(new RegExp(`report\\.period\\.${name}[^>]*>([^<]*)<`))?.[1];
+    expect(fakt("fiscalPreviousYearBegin")).toBe(von);
+    expect(fakt("fiscalPreviousYearEnd")).toBe(bis);
+  });
+
   it("Taxonomie nach dem tatsächlichen Beginn: ein Rumpfwirtschaftsjahr ab dem 01.02.2027 bekommt 6.10", () => {
     expect(ebilanzTaxonomie(2027, OKTOBER, "2027-02-01")).toBe("6.10");
     expect(ebilanzTaxonomie(2027, OKTOBER, "2026-12-31")).toBe("6.9");

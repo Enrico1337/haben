@@ -1,4 +1,12 @@
-import { LEGACY_PAYMENT_TYPES, settlementTaxShares, type TaxShare, type TurnoverClassification } from "@haben/core";
+import {
+  LEGACY_DISCOUNT_TYPES,
+  LEGACY_PAYMENT_ADJUSTMENTS,
+  LEGACY_PAYMENT_TYPES,
+  legacySettlement,
+  settlementTaxShares,
+  type TaxShare,
+  type TurnoverClassification,
+} from "@haben/core";
 import { eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { effectiveAmount, effectiveDirection, effectiveTaxes } from "./sevdesk-richtung.ts";
@@ -53,6 +61,9 @@ async function archiveRows(q: Db | Tx) {
 
 type Voucher = Awaited<ReturnType<typeof archiveRows>>[number];
 
+/** Minderungen ohne Geldfluss: kein vereinnahmtes Entgelt */
+const NOT_TURNOVER: ReadonlySet<string> = new Set([...LEGACY_DISCOUNT_TYPES, "irrecoverableReceivable"]);
+
 function paymentProblem(v: Voucher): string | null {
   if (v.payment?.history === "storno") return null;
   const existing = paymentHistoryIssue(v);
@@ -65,9 +76,8 @@ function paymentProblem(v: Voucher): string | null {
     return "Die historische Zahlungsverdichtung belegt keine vollständigen Einzelzahlungen.";
   if (v.payment.items.some((p) => p.amount !== 0 && (!p.date || !Number.isSafeInteger(p.amount))))
     return "Einzelzahlungen enthalten ein unbekanntes Datum oder einen unbekannten Betrag.";
-  const signs = new Set(v.payment.items.filter((p) => p.amount !== 0).map((p) => Math.sign(p.amount)));
-  const sum = v.payment.items.reduce((total, p) => total + Math.abs(p.amount), 0);
-  if (signs.size > 1 || sum !== Math.abs(v.gross) - Math.abs(v.payment.openAmount))
+  const { mixed, settled } = legacySettlement(v.payment.items);
+  if (mixed || settled !== Math.abs(v.gross) - Math.abs(v.payment.openAmount))
     return "Die Einzelzahlungen erklären den historischen Zahlungsstand nicht vollständig oder enthalten ungeklärte Rückbuchungen.";
   return null;
 }
@@ -86,7 +96,8 @@ function legacyItems(v: Voucher, year: number, cutoff: string | undefined): Gesa
   const recorded: TaxShare[] = [];
   return (v.payment?.items ?? []).flatMap((payment, index) => {
     if (payment.amount === 0) return [];
-    const monetary = LEGACY_PAYMENT_TYPES.has(payment.type) && payment.type !== "partPaymentCreditNote";
+    // Mahngebühr und Kursschwankung (sevDesk, #3629) berichtigen die Zahlung auf das Entgelt, mit Vorzeichen gegen sie
+    const monetary = (LEGACY_PAYMENT_TYPES.has(payment.type) && payment.type !== "partPaymentCreditNote") || LEGACY_PAYMENT_ADJUSTMENTS.has(payment.type);
     const shares = monetary && totals.gross !== 0 && totals.taxes.length ? settlementTaxShares(totals, settled, recorded, payment.amount) : null;
     if (shares) {
       settled += payment.amount;
@@ -101,7 +112,7 @@ function legacyItems(v: Voucher, year: number, cutoff: string | undefined): Gesa
       payment.amount,
       "Die historische Zahlung ist keiner ausreichend geklärten Ausgangsleistung zugeordnet.",
     );
-    if (["cashDiscount", "irrecoverableReceivable"].includes(payment.type)) return [{ ...item, classification: { kind: "not_turnover" } as const }];
+    if (NOT_TURNOVER.has(payment.type)) return [{ ...item, classification: { kind: "not_turnover" } as const }];
     if (payment.type === "partPaymentCreditNote") return [{ ...item, uncertainty: "Die Verrechnung hat keinen bestätigten Bezug auf vereinnahmtes Entgelt." }];
     if (v.currency !== "EUR" || !shares) return [item];
     return [

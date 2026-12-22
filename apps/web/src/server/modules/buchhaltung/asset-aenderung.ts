@@ -11,6 +11,7 @@ import { assetOpeningIssue } from "./asset-opening.ts";
 import { scheduleInput } from "./asset-plan.ts";
 import type { assetUpdateSchema } from "./asset-schema.ts";
 import { type Asset, AssetUserError, issuesMessage } from "./assets.ts";
+import { pruefeBetriebDerZuordnungen } from "./iab.ts";
 
 /* Prüfungen beim Ändern einer Anlage (updateAsset in assets.ts) */
 
@@ -62,6 +63,7 @@ export async function updatedCostCenters(tx: Tx, asset: Asset, input: CostCenter
   if (booked) throw new AssetUserError("Für die Anlage ist schon gebucht; die Kostenstelle lässt sich nicht mehr ändern.");
   const zuordnung = { kost1Id, kost2Id };
   await loadCostCenterCodes(tx, zuordnung, { previous: asset });
+  await pruefeBetriebDerZuordnungen(tx, asset.id, kost1Id);
   return zuordnung;
 }
 

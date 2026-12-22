@@ -1,5 +1,7 @@
 import {
   gewinnermittlungImJahr,
+  DARLEHEN_KONTEN,
+  STEUER_KONTEN,
   type Cents,
   type EuerResult,
   LOHN_ZAHLUNGEN,
@@ -11,6 +13,7 @@ import {
 } from "@haben/core";
 import { and, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { loadCompany } from "../stammdaten/index.ts";
+import { euerAusJournal } from "./euer-journal.ts";
 import { euerAusDemJournal } from "./euer-quelle.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { documentNotCancelled } from "../../db/document-cancelled.ts";
@@ -69,6 +72,22 @@ export async function umsatzsteuerVorjahreUmJahreswechsel(year: number, q: Db | 
  */
 export async function euerForYear(year: number, q: Db | Tx = db): Promise<EuerResult> {
   return euerAusDemJournal(year, q, { ohneManuelle: gewinnermittlungImJahr(await loadCompany(q), year) === "bilanz" });
+}
+
+/**
+ * Für die Hinzurechnung zählen nur die im EÜR-Jahr abgeflossenen Entgelte. Auch bei einer Teilzahlung
+ * auf einen Importbeleg teilt der Kontennachweis die Positionen nach dem tatsächlich gezahlten Anteil auf.
+ */
+export async function euerMitZinskonten(year: number) {
+  const zinsen = { gebuehren: 0, steuerzinsen: 0 };
+  const journal = await euerAusJournal(year, db, false, (_, beitrag) => {
+    for (const { kontenrahmen, konto, zeile, betrag } of beitrag.konten ?? []) {
+      if ((zeile === "schuldzinsen" || zeile === "schuldzinsenAnlage") && konto === DARLEHEN_KONTEN[kontenrahmen].gebuehren) zinsen.gebuehren += betrag;
+      const k = STEUER_KONTEN[kontenrahmen];
+      if (zeile === "steuerNebenleistungen" && (konto === k.zinsen233aAbziehbar || konto === k.zinsenAbziehbar)) zinsen.steuerzinsen += betrag;
+    }
+  });
+  return { ...zinsen, euer: await euerAusDemJournal(year, db, { journal }) };
 }
 
 /**

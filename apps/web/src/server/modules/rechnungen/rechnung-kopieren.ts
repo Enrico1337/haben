@@ -38,6 +38,8 @@ export async function copyInvoice(actor: string, id: string, today: string, { re
       ...mitVorlage(invoice),
       contactPersonId: personActive ? invoice.contactPersonId : null,
       bankverbindungId: await uebernommeneBankverbindung(tx, invoice),
+      // Eine Abtretung gilt für dieselbe Forderung im Austausch, eine neue Rechnung beginnt ohne Abtretung.
+      factoring: replacement ? invoice.factoring : null,
       issueDate: today,
       serviceFrom: replacement ? invoice.serviceFrom : null,
       serviceTo: replacement ? invoice.serviceTo : null,

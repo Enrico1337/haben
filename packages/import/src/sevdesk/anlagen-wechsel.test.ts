@@ -2,7 +2,7 @@ import { depreciationSchedule } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import mitKontoart from "../../test-fixtures/sevdesk/buchhaltung-1.0/asset-mit-kontoart.json" with { type: "json" };
 import { mapSevAsset, sevAnlageRow } from "./anlagen.ts";
-import { type SevAsset, sevAssetSchema } from "./types.ts";
+import { type SevAsset, sevAssetSchema } from "./types-anlagen.ts";
 
 /*
  * Wechsel aus sevDesk mitten im Jahr (#472): Die Anlagen kommen zum 01.01., die offenen Posten zum Stichtag, etwa dem

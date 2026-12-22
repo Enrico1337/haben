@@ -1,7 +1,9 @@
-import { lexToCents, sevNumber, type SevdeskClient } from "@haben/import";
+import { lexToCents } from "../lexoffice/map.ts";
+import type { SevdeskClient } from "./client.ts";
+import { sevNumber } from "./map.ts";
 
-/** Belegarten des Abrufs aus sevDesk (Listed in sevdesk.ts) */
-type Art = "invoice" | "creditnote" | "voucher" | "order";
+/** Belegarten des Abrufs aus sevDesk (Listed in apps/web sevdesk.ts, Sicherungsplan der Web-Oberfläche) */
+export type SevPositionenArt = "invoice" | "creditnote" | "voucher" | "order";
 
 /** Ab so vielen offenen Belegen einer Art holt der Lauf ihre Positionen im Massenabruf statt je Beleg */
 const cent = (v: string | number | null | undefined) => lexToCents(sevNumber(v));
@@ -11,9 +13,9 @@ const MASSENABRUF_AB = 10;
  * Positionen je Beleg, für viele offene Belege einer Art einmal im Massenabruf (#472), sonst je Beleg. Fehlt ein Beleg im
  * Massenabruf, etwa weil er danach angelegt wurde, fragt der Lauf ihn einzeln ab.
  */
-export function positionenQuelle(client: SevdeskClient, offen: readonly { kind: Art }[], alle: readonly { kind: Art }[]) {
-  const zaehlen = (liste: readonly { kind: Art }[]) => {
-    const je = new Map<Art, number>();
+export function sevPositionenQuelle(client: SevdeskClient, offen: readonly { kind: SevPositionenArt }[], alle: readonly { kind: SevPositionenArt }[]) {
+  const zaehlen = (liste: readonly { kind: SevPositionenArt }[]) => {
+    const je = new Map<SevPositionenArt, number>();
     for (const i of liste) je.set(i.kind, (je.get(i.kind) ?? 0) + 1);
     return je;
   };
@@ -21,12 +23,16 @@ export function positionenQuelle(client: SevdeskClient, offen: readonly { kind: 
   const alleJeArt = zaehlen(alle);
   // Massenabruf erst ab zehn offenen Belegen und nur, wenn sie mindestens die Hälfte der Art sind; sonst lüde ein
   // Folgelauf mit wenigen neuen Belegen alle Positionen des Bestands
-  const lohnt = (kind: Art) => {
+  const lohnt = (kind: SevPositionenArt) => {
     const n = offenJeArt.get(kind) ?? 0;
     return n >= MASSENABRUF_AB && n * 2 >= (alleJeArt.get(kind) ?? 0);
   };
   const vorab = new Map<string, Promise<Map<string, unknown[]> | null>>();
-  const massen = <P extends { sumNet?: string | number | null }>(kind: Art, laden: () => Promise<Map<string, P[]>>, einzeln: (id: string) => Promise<P[]>) => {
+  const massen = <P extends { sumNet?: string | number | null }>(
+    kind: SevPositionenArt,
+    laden: () => Promise<Map<string, P[]>>,
+    einzeln: (id: string) => Promise<P[]>,
+  ) => {
     /** `sumNet`: Netto des Belegs; passt die Summe der Positionen aus dem Massenabruf nicht, kommt der Beleg einzeln */
     return async (id: string, sumNet?: string | number | null): Promise<P[]> => {
       if (!lohnt(kind)) return einzeln(id);
@@ -67,4 +73,4 @@ export function positionenQuelle(client: SevdeskClient, offen: readonly { kind: 
   };
 }
 
-export type PositionenQuelle = ReturnType<typeof positionenQuelle>;
+export type SevPositionenQuelle = ReturnType<typeof sevPositionenQuelle>;

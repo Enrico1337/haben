@@ -28,6 +28,8 @@ export interface Kontext {
   liquiditaetLohn: boolean | null;
   /** Forderungen zu dem Tag, an dem der Kunde erfahrungsgemäß zahlt (#2759) */
   zahlungsverhalten: boolean;
+  /** Zahlungsziel neuer Rechnungen in Tagen (Firmendaten), für Abschläge ohne Rechnung (#2538) */
+  zahlungsziel: number;
 }
 
 export async function ladeKontext(heute: string, horizont: Horizont): Promise<Kontext> {
@@ -51,5 +53,6 @@ export async function ladeKontext(heute: string, horizont: Horizont): Promise<Ko
     mindestbestand: company.mindestbestand,
     liquiditaetLohn: company.liquiditaetLohn,
     zahlungsverhalten: company.liquiditaetZahlungsverhalten,
+    zahlungsziel: company.paymentTermDays,
   };
 }

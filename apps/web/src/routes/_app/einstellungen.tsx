@@ -76,6 +76,7 @@ import { getUnits } from "../../server/functions/units.ts";
 import { getBankverbindungen } from "../../server/functions/bankverbindungen.ts";
 import { TaxpayerForm } from "./-einstellungen-steuerpflichtige.tsx";
 import { CertificateForm, EricCard } from "./-einstellungen-elster.tsx";
+import { ElsterMeldungenCard } from "../../components/ElsterMeldungenCard.tsx";
 import { ladeVerbindungen, VerbindungenBereich, verbindungenStyles, type VerbindungenSuche } from "./-verbindungen-bereich.tsx";
 import { loadGestaltung } from "./-einstellungen-gestaltung.ts";
 
@@ -87,6 +88,8 @@ async function loadBankConnections(bank: boolean, filter: VerbindungenSuche) {
 
 export const Route = createFileRoute("/_app/einstellungen")({
   beforeLoad: ({ context, search }) => {
+    // Frühere Adresse des Umzugs mit Stichtag der offenen Posten: der Umzug ist jetzt eine eigene Seite
+    if (search.stichtag) throw redirect({ to: "/einstellungen/umzug", search: { stichtag: search.stichtag, schritt: "offene-posten" }, replace: true });
     if (context.oidc.only && search.bereich === "sicherheit") throw redirect({ to: "/einstellungen", search: { bereich: "zugaenge" }, replace: true });
     if (!context.oidc.only && search.bereich === "zugaenge") throw redirect({ to: "/einstellungen", search: { bereich: "sicherheit" }, replace: true });
   },
@@ -98,7 +101,6 @@ export const Route = createFileRoute("/_app/einstellungen")({
     von: search.von,
     bis: search.bis,
     umzug: search.bereich === "import",
-    stichtag: search.stichtag,
   }),
   loader: async ({ deps }) => {
     const [
@@ -151,7 +153,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
       getBetriebe(),
       getUnits(),
       getBankverbindungen(),
-      deps.umzug ? getMigration({ data: { stichtag: deps.stichtag } }) : null,
+      deps.umzug ? getMigration({ data: {} }) : null,
       getWebhookSettings(),
     ]);
     return {
@@ -191,7 +193,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
   validateSearch: (search: Record<string, unknown>): { bereich?: SettingsArea; feld?: CompanyField; stichtag?: string } & VerbindungenSuche => ({
     ...(search.bereich === "zugaenge" || SETTINGS_AREAS.some((a) => a.id === search.bereich) ? { bereich: search.bereich as SettingsArea } : {}),
     ...(typeof search.feld === "string" && Object.hasOwn(COMPANY_FIELD_LABEL, search.feld) ? { feld: search.feld as CompanyField } : {}),
-    // Stichtag der Übernahme offener Posten im Umzug (letzter Tag der alten Buchhaltung)
+    // Stichtag der offenen Posten aus früheren Links auf den Umzug; beforeLoad leitet auf /einstellungen/umzug weiter
     ...(search.bereich === "import" && typeof search.stichtag === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.stichtag) ? { stichtag: search.stichtag } : {}),
     // Rückleitung der Bank in die Verbindungen (#2168)
     ...(search.abruf === "ok" || search.abruf === "fehler" ? { abruf: search.abruf } : {}),
@@ -289,18 +291,10 @@ function SettingsPage() {
           )}
           {bereich === "rechnungen" && (
             <>
-              <NumberingCard numbering={numbering.invoice} />
-              <NumberingCard numbering={numbering.quote} />
-              <NumberFormatCard
-                invoice={company.invoiceNumberFormat}
-                quote={company.quoteNumberFormat}
-                invoiceRunning={company.invoiceCounterRunning}
-                quoteRunning={company.quoteCounterRunning}
-                invoicePerCustomer={company.invoiceCounterPerCustomer}
-                quotePerCustomer={company.quoteCounterPerCustomer}
-                deliveryNote={company.deliveryNoteNumberFormat}
-                date={numbering.invoice.date}
-              />
+              {([numbering.invoice, numbering.quote, numbering.orderConfirmation, numbering.deliveryNote] as const).map((kreis) => (
+                <NumberingCard key={kreis.kind} numbering={kreis} />
+              ))}
+              <NumberFormatCard company={company} date={numbering.invoice.date} />
               <UnitsCard units={units} />
               <PlanTemplatesCard templates={company.paymentPlanTemplates} />
               <InvoiceAttachments kind="standard" attachments={quoteDefaultAttachments} editable />
@@ -318,6 +312,7 @@ function SettingsPage() {
           )}
           {bereich === "elster" && (
             <>
+              <ElsterMeldungenCard />
               <CertificateForm />
               <EricCard />
             </>
@@ -362,7 +357,7 @@ function SettingsPage() {
               <ExchangeRatesCard data={rates} />
             </>
           )}
-          {bereich === "import" && <ImportBereich migration={migration} stichtag={search.stichtag} />}
+          {bereich === "import" && <ImportBereich migration={migration} />}
           {bereich === "export" && (
             <>
               <SettingsImportCard neueInstanz={neueInstanz} />

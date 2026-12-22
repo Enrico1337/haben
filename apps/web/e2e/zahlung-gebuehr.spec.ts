@@ -1,3 +1,4 @@
+import { erwarteOffen } from "./bank-panel.ts";
 import { expect, type Page, test } from "@playwright/test";
 import { day } from "./daten.ts";
 import {
@@ -67,9 +68,9 @@ test("Einrichtung mit einer festgeschriebenen Rechnung und einem Stripe-Konto mi
 
 test("Zahlung und Gebühr stehen in einer Zeile, die Gebühr unter dem Betrag", async () => {
   await gehe(page, "/bank?filter=offen");
-  // Vier Umsätze (zwei Zahlungen, zwei Gebühren), zwei Zeilen, und der Reiter zählt Zeilen
+  // Vier Umsätze (zwei Zahlungen, zwei Gebühren), zwei Zeilen, und der Filter zählt Zeilen
   await expect(zeilen()).toHaveCount(2);
-  await expect(page.getByRole("group", { name: "Filter" }).getByRole("link", { name: "Offen · 2" })).toBeVisible();
+  await erwarteOffen(page, 2);
   const rheinpixel = zeilen().filter({ hasText: "Rheinpixel GmbH" });
   await expect(rheinpixel).toContainText("+1.725,50 €");
   await expect(rheinpixel).toContainText("Gebühr −30,00 €");
@@ -101,8 +102,8 @@ test("Zuordnen und Gebühr buchen: beide Umsätze sind erledigt, danach stehen s
   expect(await axeVerstoesse(page)).toEqual([]);
 
   await panel().getByRole("button", { name: "Zuordnen und Gebühr buchen" }).click();
-  // Beide Umsätze sind erledigt: am Reiter bleibt die Zeile der Spende mit ihrer Gebühr offen
-  await expect(page.getByRole("group", { name: "Filter" }).getByRole("link", { name: "Offen · 1" })).toBeVisible();
+  // Beide Umsätze sind erledigt: am Filter bleibt die Zeile der Spende mit ihrer Gebühr offen
+  await erwarteOffen(page, 1);
 
   await gehe(page, "/bank?filter=zugeordnet");
   // Beide Hälften sind zugeordnet und deshalb einzeln zu sehen, jede mit ihrer Zuordnung
@@ -116,7 +117,7 @@ test("Zuordnen und Gebühr buchen: beide Umsätze sind erledigt, danach stehen s
   await warteAufSeite(page);
   await panel().getByRole("button", { name: "Aufheben", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Zuordnung aufheben" }).click();
-  await expect(page.getByRole("group", { name: "Filter" }).getByRole("link", { name: "Offen · 2" })).toBeVisible();
+  await erwarteOffen(page, 2);
 
   // Die Gebühr ist wieder offen; die Zahlung bleibt zugeordnet
   await gehe(page, "/bank?filter=offen");

@@ -116,18 +116,20 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lohn Stufe C im Bestand (Postgres)
   it("erhält PDF, Lohnkonto, Buchung, Entwurf, Siegel und Audit-Kette ohne Befund", async () => {
     expect(vorher.buchungen).toHaveLength(1);
     expect(vorher.siegel.map((s) => s.table_name)).toEqual(expect.arrayContaining(["payslips", "journal_entries"]));
-    // 0519 legt für documents Format 3 (#3298), 0531 für invoices Format 4 (#2521), 0535 für vat_returns Format 3 (#3407) und 0541
-    // für documents Format 4 (#484) an und schreibt das als system:migration ins Audit-Log. Der Bestand bleibt gleich, die Kette
-    // davor auch; dazu kommen genau diese vier Einträge.
+    // 0519, 0531, 0535, 0541, 0542, 0543 und 0554 protokollieren jeweils ein neues Siegelformat.
+    // Bestand und bisherige Audit-Kette bleiben gleich.
     const nachher = await stand();
     expect(nachher.kette.slice(0, vorher.kette.length)).toEqual(vorher.kette);
     const nachgetragen = await sql`select actor, table_name, action, new_value from audit_log where seq > ${Number(vorher.kette.at(-1)?.seq)} order by seq`;
-    expect(nachgetragen).toHaveLength(4);
+    expect(nachgetragen).toHaveLength(7);
     expect(nachgetragen).toMatchObject([
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 3 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 4 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "vat_returns", format: 3 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 4 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 5 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "quotes", format: 2 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 5 } },
     ]);
     expect({ ...nachher, kette: vorher.kette, letzte: vorher.letzte }).toEqual(vorher);
     expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);

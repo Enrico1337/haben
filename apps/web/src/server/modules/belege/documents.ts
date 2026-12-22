@@ -29,7 +29,7 @@ import { loadPositionen, schreibePositionenAusBeleg, schreibePositionenAusZeilen
 import { resolveRate } from "./kurs.ts";
 import { LAUT_BELEG, lautBelegAus } from "./laut-beleg.ts";
 import { DocumentError } from "./document-error.ts";
-import type { DocumentInput } from "./beleg-schema.ts";
+import { type DocumentInput, gueltigesBezahltAm } from "./beleg-schema.ts";
 import { applyBelegHinweis } from "./own-invoice-hint.ts";
 import { insertDocument, type UploadResult } from "./beleg-anlegen.ts";
 import { lockOpen, updateDocumentIn } from "./beleg-speichern.ts";
@@ -84,9 +84,8 @@ async function applyFields(
     }
     // Vertrag ohne Belegdaten (#3389): Ein Datum am Dateinamenanfang gilt als Belegdatum; ein ausgelesenes bleibt.
     const documentDate = fields.documentDate ?? (keinBeleg ? datumAusDateiname(doc.filename) : null);
-    // Neu ausgelesen bleibt die Steuerbehandlung des Belegs; § 13b und Erwerbsteuer rechnet der Server aus dem Netto.
-    // Ist am Beleg noch nichts gewählt, gilt der Vorschlag aus dem Beleg (Reverse-Charge-Hinweis, #1054), nicht aber bei
-    // einer eigenen Ausgangsrechnung: Dort schuldet der Kunde die Steuer (§ 13b Abs. 5 UStG)
+    // Neu ausgelesen bleibt die Steuerbehandlung; § 13b und Erwerbsteuer rechnet der Server aus dem Netto. Ist am Beleg noch
+    // nichts gewählt, gilt der Vorschlag aus dem Beleg (Reverse-Charge-Hinweis, #1054), nicht bei eigener Ausgangsrechnung (§ 13b Abs. 5 UStG)
     const reverseCharge = doc.reverseCharge ?? (keineAusgabe ? null : (fields.reverseCharge ?? null));
     // Fremdwährung: die ausgelesenen Beträge sind die Originalbeträge; Euro mit dem USt-Kurs des Monats, sobald es ihn
     // gibt, nach Leistungszeitraum und Steuerbehandlung (kursdatumBeleg)
@@ -140,6 +139,7 @@ async function applyFields(
         category: null,
         ownAccountId: null,
         ...(payment ? { payment } : {}),
+        paidAt: gueltigesBezahltAm(payment ?? doc.payment, doc.paidAt, documentDate), // #3625: sonst Belegdatum wie ohne Angabe
         privateShare: 0,
         ...totalsOf(amounts, reverseCharge),
         statedGross: fields.statedGross ?? null,

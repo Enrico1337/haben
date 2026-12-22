@@ -142,7 +142,7 @@ async function dateiwechselPruefen(page: Page, card: Locator) {
 async function kontaktePruefen(page: Page) {
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Kontaktliste aus WISO");
   const card = page.getByRole("region", { name: "WISO-Kontaktliste als PDF prüfen" });
   const text = [
@@ -179,7 +179,7 @@ test("WISO: Testlauf, Import und Beleg im Archiv", async ({ browser }) => {
   await einrichten(page);
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await gobdAbgleichen(page);
   const card = page.getByRole("region", { name: "WISO-Buchungen als CSV prüfen und importieren" });
   await fehlerzeilenPruefen(card);
@@ -207,7 +207,7 @@ test("WISO: Testlauf, Import und Beleg im Archiv", async ({ browser }) => {
 
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Anlagenverzeichnis aus WISO");
   const assets = page.getByRole("region", { name: "WISO-Anlagenverzeichnis als PDF prüfen" });
   await assets.getByLabel("WISO-Anlagenverzeichnis").setInputFiles({ name: "Anlagen.pdf", mimeType: "application/pdf", buffer: wisoAssetPdf() });

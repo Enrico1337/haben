@@ -24,7 +24,7 @@ const searchSchema = z.object({
   /** Eigene Gruppe „Aufladung ohne Bezug“ neben den Buchungen ohne passenden Beleg (#1356) */
   aufladung: z.optional(z.boolean()),
   seite: z.optional(z.int().check(z.minimum(0))),
-  /** Gehört zum Umzug unter Einstellungen › Import; alte Links leitet beforeLoad dorthin weiter */
+  /** Gehört zum Umzug (/einstellungen/umzug); alte Links leitet beforeLoad dorthin weiter */
   stichtag: z.optional(z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/))),
 });
 
@@ -32,10 +32,14 @@ export type ArchiveSearch = z.infer<typeof searchSchema>;
 
 export const Route = createFileRoute("/_app/archiv/")({
   validateSearch: searchSchema,
-  // Der Umzug steht unter Einstellungen › Import; Lesezeichen und Links auf den früheren Reiter führen dorthin
+  // Der Umzug ist eine eigene Seite unter den Einstellungen; Lesezeichen und Links auf den früheren Reiter führen dorthin
   beforeLoad: ({ search }) => {
     if (search.ansicht === "umzug" || search.stichtag)
-      throw redirect({ to: "/einstellungen", search: { bereich: "import", stichtag: search.stichtag }, replace: true });
+      throw redirect({
+        to: "/einstellungen/umzug",
+        search: search.stichtag ? { stichtag: search.stichtag, schritt: "offene-posten" } : {},
+        replace: true,
+      });
   },
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {

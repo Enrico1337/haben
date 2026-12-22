@@ -3795,6 +3795,97 @@
       "when": 1797699543850,
       "tag": "0541_betriebe_vorsteuer",
       "breakpoints": true
+    },
+    {
+      "idx": 542,
+      "version": "7",
+      "when": 1797754920944,
+      "tag": "0542_rechnung_abweichender_zahlungsempfaenger",
+      "breakpoints": true
+    },
+    {
+      "idx": 543,
+      "version": "7",
+      "when": 1797779879792,
+      "tag": "0543_angebot_revision",
+      "breakpoints": true
+    },
+    {
+      "idx": 544,
+      "version": "7",
+      "when": 1797791017195,
+      "tag": "0544_kontakte_externe_referenz",
+      "breakpoints": true
+    },
+    {
+      "idx": 545,
+      "version": "7",
+      "when": 1797797255469,
+      "tag": "0545_webhook_beleg_bezahlt",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1797797262340,
+      "tag": "0546_webhook_rechnung_zahlung",
+      "breakpoints": true
+    },
+    {
+      "idx": 547,
+      "version": "7",
+      "when": 1797850987196,
+      "tag": "0547_iab_betrieb",
+      "breakpoints": true
+    },
+    {
+      "idx": 548,
+      "version": "7",
+      "when": 1797854891996,
+      "tag": "0548_nummernkreise_ab_ls",
+      "breakpoints": true
+    },
+    {
+      "idx": 549,
+      "version": "7",
+      "when": 1797854894411,
+      "tag": "0549_nummernkreise_ab_ls_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 550,
+      "version": "7",
+      "when": 1797854895411,
+      "tag": "0550_gbr_sonderbetrieb",
+      "breakpoints": true
+    },
+    {
+      "idx": 551,
+      "version": "7",
+      "when": 1797854896411,
+      "tag": "0551_gbr_sonderbetrieb_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 552,
+      "version": "7",
+      "when": 1797880529511,
+      "tag": "0552_bank_auto_allocation",
+      "breakpoints": true
+    },
+    {
+      "idx": 553,
+      "version": "7",
+      "when": 1797880530511,
+      "tag": "0553_festschreiben_unbezahlt",
+      "breakpoints": true
+    },
+    {
+      "idx": 554,
+      "version": "7",
+      "when": 1797880531511,
+      "tag": "0554_beleg_bezahlt_am",
+      "breakpoints": true
     }
   ]
 }

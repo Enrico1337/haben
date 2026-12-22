@@ -7,7 +7,7 @@ description: >-
 
 # Auswertungen
 
-Die Seite „Auswertungen“ zeigt die Einnahmen-Überschuss-Rechnung (EÜR) eines Jahres, Einnahmen und Ausgaben je Monat und die offenen Posten. Daneben stehen die [BWA](bwa.md), die [Kostenstellenauswertung](buchhaltung.md#kostenstellen), bei einer steuerbegünstigten GmbH oder UG Ertrag und Aufwand je [Sphäre](buchhaltung.md#sphären), bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) eines Einzelunternehmens das Ergebnis je Betrieb und gesamt und, mit dem Schalter **Umsatzsteuer**, Umsatzsteuer, Vorsteuer und Zahllast je Betrieb, die [Kunden](#kunden) und die [Liquiditätsvorschau](liquiditaet.md). Als Anlage EÜR an das Finanzamt geht die EÜR unter [Jahreserklärungen](jahreserklaerung.md); DATEV-Export und Jahresarchiv stehen unter [Exporte](exporte.md).
+Die Seite „Auswertungen“ zeigt die Einnahmen-Überschuss-Rechnung (EÜR) eines Jahres, Einnahmen und Ausgaben je Monat und die offenen Posten. Daneben stehen die [BWA](bwa.md), die [Kostenstellenauswertung](buchhaltung.md#kostenstellen), bei einer steuerbegünstigten GmbH oder UG Ertrag und Aufwand je [Sphäre](buchhaltung.md#sphären), bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) eines Einzelunternehmens das Ergebnis je Betrieb und gesamt und, mit dem Schalter **Umsatzsteuer**, Umsatzsteuer, Vorsteuer und Zahllast je Betrieb und für das Jahr die Zahlungen ans Finanzamt je Betrieb, die [Kunden](#kunden) und die [Liquiditätsvorschau](liquiditaet.md). Als Anlage EÜR an das Finanzamt geht die EÜR unter [Jahreserklärungen](jahreserklaerung.md); DATEV-Export und Jahresarchiv stehen unter [Exporte](exporte.md).
 
 Eine GmbH oder UG bilanziert (§ 238 HGB, § 8 Abs. 1 KStG) und macht keine EÜR. Bei ihr zeigt die Seite Einnahmen und Ausgaben je Monat nach Zahlung, Überschuss bzw. Fehlbetrag (inkl. Abschreibungen) und die offenen Posten, aber keine EÜR-Tabelle; den Gewinn zeigt der [Jahresabschluss](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug).
 
@@ -82,7 +82,7 @@ Eine Erstattung aus der Voranmeldung für Dezember, Zahlungen ohne Bezug auf ein
 
 **Abgegebenes Vorjahr:** War die Anlage EÜR oder die Einkommensteuererklärung des Vorjahres schon übermittelt oder vermerkt oder das Jahr abgeschlossen, als du die Zahlung zugeordnet hast, ändert Haben das Vorjahr nicht (GoBD). Die Zahlung zählt dann im Jahr der Zahlung, und die Vorprüfung der [Anlage EÜR](jahreserklaerung.md#anlage-eür) nennt sie mit Zeitraum und Betrag, damit du mit der Steuerberatung klärst, ob die Erklärung des Vorjahres zu berichtigen ist. Was eine Übermittlung ins Vorjahr verschoben hat, bleibt dort, auch wenn du später die Dauerfristverlängerung änderst.
 
-**Aufrechnung beim Finanzamt.** Verrechnet das Finanzamt etwa eine Erstattung für das Vorjahr mit einer Vorauszahlung, zählt der Betrag wie bei zwei Bankzahlungen als erstattete und als gezahlte Umsatzsteuer. Der Gewinn bleibt gleich ([Anleitung zur Anlage EÜR 2025, Zeilen 18 und 58](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025)). Im übernommenen Journal erkennt Haben das an Buchungen zwischen Vorauszahlungen und Vorjahren (SKR03 1780 mit 1790, 1791 oder 1546, SKR04 3820 mit 3841, 3845, 1422 oder 1425).
+**Aufrechnung beim Finanzamt.** Verrechnet das Finanzamt etwa eine Erstattung für das Vorjahr mit einer Vorauszahlung, zählt der Betrag wie bei zwei Bankzahlungen als erstattete und als gezahlte Umsatzsteuer. Der Gewinn bleibt gleich ([Anleitung zur Anlage EÜR 2025, Zeilen 18 und 58](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025)). Im übernommenen Journal erkennt Haben das an Buchungen zwischen Vorauszahlungen und Vorjahren (SKR03 1780 mit 1790, 1791, 1546 oder 1539, SKR04 3820 mit 3841, 3845, 1422 oder 1425).
 
 ### Was nicht zählt
 
@@ -177,6 +177,8 @@ Die Zahlungsdauer zählt nur ganz bezahlte, nicht stornierte Rechnungen (auch ü
 ## EÜR als CSV
 
 „EÜR als CSV“ lädt `euer-<Jahr>.csv` mit allen Zeilen der Tabelle, den beiden Summen, dem Ergebnis und nachrichtlich den nicht abziehbaren Beträgen (30 % der Bewirtung, Geschenke über 50 €, Gewerbesteuer), im [CSV-Format der Exporte](exporte.md#csv-format). Excel und LibreOffice öffnen sie mit Doppelklick.
+
+Bei eingeschalteten [Betrieben](buchhaltung.md#mehrere-betriebe) lädt `/api/auswertungen/<Jahr>?betrieb=<id oder Name>` die EÜR eines Betriebs, als `euer-<Jahr>-<Betrieb>.csv`; ohne `betrieb` bleibt es die gemeinsame EÜR. Ein unbekannter Betrieb ergibt `404`.
 
 ## Grenzen
 

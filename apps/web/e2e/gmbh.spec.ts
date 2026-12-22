@@ -582,7 +582,7 @@ test("Archiv: Abschluss eines alten Jahres aus dem DATEV-Stapel", async () => {
   ].join("\r\n");
 
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Exporte ablegen");
   await page.getByLabel("Dateien für das Archiv").setInputFiles({ name: `EXTF_Buchungsstapel_${year}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Ins Archiv legen" }).click();
@@ -636,7 +636,7 @@ test("Archiv: ein Jahr aus der Kanzlei in einem Upload, auch wenn sich die Stape
   };
 
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Exporte ablegen");
   await hochladen(februar, januar, lohn);
   await expect(page.getByText("DTVF_SV_02.csv: archiviert, 2 Buchungen übernommen.")).toBeVisible();
@@ -668,7 +668,7 @@ test("Eröffnung aus der Schlussbilanz des DATEV-Stapels: prüfen, bestätigen, 
     `1190,00;"S";"EUR";;;;10000;4400;"";1503;"RE-7";"";;"Rechnung RE-7"`,
   ].join("\r\n");
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Exporte ablegen");
   await page.getByLabel("Dateien für das Archiv").setInputFiles({ name: `EXTF_Buchungsstapel_${schluss}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Ins Archiv legen" }).click();

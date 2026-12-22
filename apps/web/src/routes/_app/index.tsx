@@ -163,8 +163,11 @@ function bankAufgaben(data: UebersichtDaten): Todo[] {
   return todos;
 }
 
-/** Was in den Einstellungen fehlt: Firmendaten, ELSTER-Zertifikat und Backup */
-function einstellungsAufgaben(data: UebersichtDaten, backup: Awaited<ReturnType<typeof getBackupStatus>>): Todo[] {
+/**
+ * Was in den Einstellungen fehlt: Firmendaten, ELSTER-Zertifikat und Backup. Ohne `elsterHinweise` (die Steuerberatung gibt
+ * die Meldungen ab, #3248) fehlt die Aufgabe, ein Zertifikat zu hinterlegen; ein hinterlegtes meldet weiter seinen Ablauf
+ */
+function einstellungsAufgaben(data: UebersichtDaten, backup: Awaited<ReturnType<typeof getBackupStatus>>, elsterHinweise: boolean): Todo[] {
   const todos: Todo[] = [];
   const certificateDays = data.certificate?.validUntil ? daysUntil(data.certificate.validUntil) : null;
   if (data.companyIssues.length > 0 && !data.kleinunternehmer) {
@@ -172,7 +175,7 @@ function einstellungsAufgaben(data: UebersichtDaten, backup: Awaited<ReturnType<
     todos.push({ title: "Firmendaten vervollständigen", detail, action: "Ergänzen", tone: "warn", to: "/einstellungen", bereich: "firma" });
   }
   if (!data.certificate) {
-    if (!data.kleinunternehmer)
+    if (!data.kleinunternehmer && elsterHinweise)
       todos.push({
         title: "ELSTER-Zertifikat hinterlegen",
         detail: "Die .pfx-Datei aus Mein ELSTER wird zum Senden gebraucht",
@@ -225,16 +228,27 @@ function einstellungsAufgaben(data: UebersichtDaten, backup: Awaited<ReturnType<
   return todos;
 }
 
+/** Das Zertifikat ist keine Kennzahl; es gehört zum Senden der Voranmeldungen, Ablauf und Fehlen meldet „Zu erledigen“ */
+function ZertifikatZeile({ certificate }: { certificate: UebersichtDaten["certificate"] }) {
+  return (
+    <p className="small muted" style={{ margin: 0 }}>
+      ELSTER-Zertifikat: {certificate ? certificate.filename : "nicht hinterlegt"}
+      {certificate && (certificate.validUntil ? ` · gültig bis ${formatDate(certificate.validUntil)}` : " · Ablaufdatum unbekannt")}
+    </p>
+  );
+}
+
 function OverviewPage() {
   const data = Route.useLoaderData();
-  const { user } = Route.useRouteContext();
+  const { user, einrichtung } = Route.useRouteContext();
   const jetzt = new Date();
   const key = periodKey(data.period);
   const { sent, vatRequired, vorStart, ueberfaellig, zahllast, periodOpen, showVatPeriod, zahllastOffen, taxAccount, taxShortfall } = voranmeldungStand(data);
 
   const schreiben = useBereichAktiv("rechnungserstellung");
   const mahnwesen = useBereichAktiv("mahnwesen");
-  const todos: Todo[] = [...einrichtungsAufgaben(Route.useRouteContext().einrichtung), ...ustIdAufgaben(data.ustIdUngueltig)];
+  const elsterHinweise = useBereichAktiv("elsterhinweise");
+  const todos: Todo[] = [...einrichtungsAufgaben(einrichtung), ...ustIdAufgaben(data.ustIdUngueltig)];
   todos.push(
     ...fristAufgaben(data.fristenUeberfaellig, ueberfaellig),
     ...umsatzsteuerAufgaben(data, { sent, vatRequired, vorStart, ueberfaellig, taxAccount, taxShortfall }),
@@ -282,8 +296,7 @@ function OverviewPage() {
       to: "/rechnungen",
     });
   }
-  todos.push(...belegeAufgaben(data.belegeOffen));
-  todos.push(...einstellungsAufgaben(data, data.backup));
+  todos.push(...belegeAufgaben(data.belegeOffen), ...einstellungsAufgaben(data, data.backup, elsterHinweise));
 
   const geordnet = ordneAufgaben(todos);
   const satz = ermutigung(jetzt, geordnet.length === 0);
@@ -316,7 +329,7 @@ function OverviewPage() {
 
       <p className="begruessung begruessung-fluss">{satz}</p>
 
-      {data.mode === "simuliert" && vatRequired && <EricHinweis />}
+      {data.mode === "simuliert" && vatRequired && elsterHinweise && <EricHinweis />}
 
       {data.kleinunternehmerStand && <KleinunternehmerHinweise stand={data.kleinunternehmerStand} />}
 
@@ -357,11 +370,7 @@ function OverviewPage() {
                 </div>
               ))
             )}
-            {/* Das Zertifikat ist keine Kennzahl; es gehört zum Senden der Voranmeldungen, Ablauf und Fehlen meldet „Zu erledigen“ */}
-            <p className="small muted" style={{ margin: 0 }}>
-              ELSTER-Zertifikat: {data.certificate ? data.certificate.filename : "nicht hinterlegt"}
-              {data.certificate && (data.certificate.validUntil ? ` · gültig bis ${formatDate(data.certificate.validUntil)}` : " · Ablaufdatum unbekannt")}
-            </p>
+            {elsterHinweise && <ZertifikatZeile certificate={data.certificate} />}
           </section>
         )}
         <LetzteRechnungen recent={data.invoices.recent} schreiben={schreiben} />

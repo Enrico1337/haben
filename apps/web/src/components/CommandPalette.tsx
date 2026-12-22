@@ -4,6 +4,7 @@ import { sichtbareAktionen } from "../lib/aktionen.ts";
 import { buildActionSection, buildPageSection, DATEN_AB_ZEICHEN, buildRemoteSections, type PaletteItem, statusMessage } from "../lib/befehlspalette.ts";
 import { moveActive } from "../lib/combobox.ts";
 import { type EigeneSeiteNav, sichtbareNavSeiten } from "../lib/navigation.ts";
+import { useGewaehlterModus } from "../lib/use-modus.ts";
 import { type CommandPaletteResult, searchCommandPalette } from "../server/functions/search.ts";
 import { isDialogOpen } from "./ConfirmDialog.tsx";
 import { useRecentPalette } from "./use-recent-palette.ts";
@@ -231,9 +232,11 @@ function usePaletteSections(
 ) {
   const { remote, loading, resetRemote } = useRemotePaletteSearch(open, trimmed);
   const recent = useRecentPalette(open && trimmed === "", inhaber);
+  // Links des Betreibers mit `mode = true` öffnen mit der gewählten Darstellung (#3394)
+  const modus = useGewaehlterModus();
   const pages = useMemo(
-    () => sichtbareNavSeiten({ inhaber, gesellschaft, bilanz, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly }),
-    [inhaber, gesellschaft, bilanz, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly],
+    () => sichtbareNavSeiten({ inhaber, gesellschaft, bilanz, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly, modus }),
+    [inhaber, gesellschaft, bilanz, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly, modus],
   );
   const aktionen = useMemo(
     () => sichtbareAktionen({ inhaber, gesellschaft, bilanz, hatMitarbeiter, ausgeblendet }),

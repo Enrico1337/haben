@@ -1,14 +1,4 @@
-import {
-  computeInvoice,
-  documentDiscountProblem,
-  formatEuro,
-  kalenderjahr,
-  lineAmount,
-  lineDiscountProblem,
-  outgoingTaxIssues,
-  treatmentIssues,
-  UNITS,
-} from "@haben/core";
+import { computeInvoice, documentDiscountProblem, formatEuro, lineAmount, lineDiscountProblem, outgoingTaxIssues, treatmentIssues, UNITS } from "@haben/core";
 import { land } from "../../../lib/land.ts";
 import { buildNumberedConfirmationPdf, type NumberedConfirmationDocument } from "@haben/dokumente";
 import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
@@ -36,6 +26,7 @@ import type { ExternalReference } from "./external-reference.ts";
 import { buyerFrom, lineLayoutOf, sellerFrom } from "./invoice-document.ts";
 import { acceptedQuote, confirmationQuoteDocument } from "./order-documents.ts";
 import { documentReferences } from "./order-references.ts";
+import { peekDocumentNumber, takeDocumentNumber } from "./number-counter.ts";
 import { quoteDraftSchema } from "./quote-draft-schema.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
 import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
@@ -181,7 +172,10 @@ function byReference(reference: ExternalReference) {
   return and(eq(table.externalSource, reference.externalSource), eq(table.externalId, reference.externalId));
 }
 
-/** Nummer und PDF werden gemeinsam abgelegt. Der Transaktions-Lock schützt den Nummernkreis und Wiederholungen. */
+/**
+ * Nummer und PDF werden gemeinsam abgelegt. Die Sperre der Bestätigungen schützt Wiederholungen, die Nummer kommt wie bei
+ * Rechnungen aus dem Nummernkreis (number-counter.ts, #3610): erst gelesen, dann das PDF, dann verbraucht.
+ */
 export async function createOrderConfirmation(
   actor: string,
   input: OrderConfirmationInput,
@@ -216,15 +210,8 @@ export async function createOrderConfirmationInTransaction(
   if (content.lines.length === 0) throw new OrderConfirmationError("Keine Positionen bestätigt.");
   if (content.totals.gross < 0) throw new OrderConfirmationError("Die Auftragssumme darf nicht negativ sein.");
 
-  const numberYear = kalenderjahr(issueDate);
-  const [last] = await tx
-    .select({ counter: table.numberCounter })
-    .from(table)
-    .where(eq(table.numberYear, numberYear))
-    .orderBy(desc(table.numberCounter))
-    .limit(1);
-  const numberCounter = (last?.counter ?? 0) + 1;
-  const number = `AB-${numberYear}-${String(numberCounter).padStart(3, "0")}`;
+  const numbered = await peekDocumentNumber(tx, "auftragsbestaetigung", issueDate, content.buyer.kundennummer);
+  const { number, numberYear, numberCounter } = numbered;
   const document = bestaetigungMitPlatzhaltern({ ...content, ...(archivedQuote ? { quoteReference: archivedQuote } : {}), issueDate, number });
   const pdf = await withCustomLayout(
     "auftragsbestaetigung",
@@ -233,6 +220,7 @@ export async function createOrderConfirmationInTransaction(
     tx,
   );
   const pdfSha256 = await storeGeneratedPdf(tx, pdf);
+  await takeDocumentNumber(tx, "auftragsbestaetigung", numbered, issueDate);
   const [confirmation] = await tx
     .insert(table)
     .values({
@@ -261,7 +249,7 @@ export async function orderConfirmationsForQuote(quoteId: string) {
     .select({ id: table.id, number: table.number, issueDate: table.issueDate })
     .from(table)
     .where(eq(table.quoteId, quoteId))
-    .orderBy(asc(table.numberYear), asc(table.numberCounter));
+    .orderBy(asc(table.issueDate), asc(table.createdAt));
 }
 
 /** Was das Formular zum Angebot zeigt; Kunde und Positionen aus derselben Quelle wie das PDF (aktuelle Anschrift) */
@@ -290,7 +278,7 @@ export async function listOrderConfirmations(query: { limit: number; offset: num
       : undefined,
   );
   const [rows, [total]] = await Promise.all([
-    db.select(summaryColumns).from(table).where(filter).orderBy(desc(table.numberYear), desc(table.numberCounter)).limit(query.limit).offset(query.offset),
+    db.select(summaryColumns).from(table).where(filter).orderBy(desc(table.issueDate), desc(table.createdAt)).limit(query.limit).offset(query.offset),
     db.select({ count: count() }).from(table).where(filter),
   ]);
   return { data: rows, total: total!.count, limit: query.limit, offset: query.offset };

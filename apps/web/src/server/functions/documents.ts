@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   belegeMitGleicherNummer,
   belegliste,
+  belegOhneSphaere,
   betriebeDerPositionen,
   bookDocument,
   cancelDocument,
@@ -57,7 +58,7 @@ import {
 } from "../modules/bank/index.ts";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
 import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
-import { listBetriebe, listCostCenters } from "../modules/kostenstellen/index.ts";
+import { listBetriebe, kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import {
   extractionLimitsSchema,
   gbrPartnerNumberSchema,
@@ -162,6 +163,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
         : pageBookingIssues({ ...result.document, inVorlage: vorlage.inVorlage }, result.amounts, today(), result.positionen, {
             ...company,
             betriebe: betriebe ?? new Map(),
+            ohneSphaere: await belegOhneSphaere(db, company, result.positionen),
           }),
       // Wartend: Monat, auf dessen USt-Umrechnungskurs der Beleg wartet
       kursMonat,
@@ -179,7 +181,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       entnahme: privatZulaessig(company.rechtsform) ? { value: PRIVATENTNAHME, label: kategorieMitKonto(company.kontenrahmen, PRIVATENTNAHME) } : null,
       // Eigene Sachkonten (#270) zur Wahl bei der Kategorie und je Zeile der Aufteilung
       ownAccounts: (await ownAccountsOverview()).accounts,
-      kostenstellen: await listCostCenters(),
+      kostenstellen: await kostenstellenZurWahl(),
       // Die Betriebe mit ihrem Vorsteuerabzug für die Vorsteuervorschau des Entwurfs (#484); null ohne eingeschaltete Betriebe
       betriebe: betriebeAktiv(company) ? await listBetriebe() : null,
       // Vorschlag für „Neuen Lieferanten anlegen“ aus E-Rechnung oder Auslesung; die IBAN nur zum ausdrücklichen Übernehmen (#329)

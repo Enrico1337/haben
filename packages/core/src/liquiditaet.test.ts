@@ -4,6 +4,7 @@ import {
   imHorizont,
   liquiditaetsVorschau,
   postenAus,
+  quellePfad,
   unterschreitung,
   unterschreitungText,
   vorschauZeitraeume,
@@ -214,5 +215,22 @@ describe("Letzter Tag allein in seiner Woche oder seinem Monat (TDD-Review #2966
     expect(vorschau.zeitraeume.at(-1)).toMatchObject({ von: "2026-12-21", anfang: 1000, eingaenge: 500, ende: 1500 });
     expect(vorschau.eingaenge).toBe(500);
     expect(vorschau.ende).toBe(1500);
+  });
+});
+
+describe("Pfad zur Quelle", () => {
+  it("führt zur Seite der Quelle, mit Zeitraum, wo es einen gibt", () => {
+    expect(quellePfad({ art: "rechnung", id: "r1" })).toBe("/rechnungen/r1");
+    expect(quellePfad({ art: "abschlag", id: "a1" })).toBe("/angebote/a1");
+    expect(quellePfad({ art: "umsatzsteuer", id: "2026-Q4" })).toBe("/umsatzsteuer/2026-Q4");
+    expect(quellePfad({ art: "lohn", id: "2026-03" })).toBe("/lohn?jahr=2026&monat=3");
+    expect(quellePfad({ art: "sozialversicherung", id: "2026-12" })).toBe("/sv-meldeportal?jahr=2026&monat=12");
+    expect(quellePfad({ art: "vorauszahlung", id: "u1" })).toBe("/bank?umsatz=u1&konto=alle&filter=alle");
+  });
+
+  it("nimmt ohne Zeitraum die Seite selbst", () => {
+    expect(quellePfad({ art: "lohn", id: "" })).toBe("/lohn");
+    expect(quellePfad({ art: "lohnsteuer", id: "" })).toBe("/lohn/anmeldung");
+    expect(quellePfad({ art: "lohnsteuer", id: "2026-Q4" })).toBe("/lohn/anmeldung/2026-Q4");
   });
 });

@@ -1,5 +1,5 @@
 /*
- * Nummernformate für Rechnungen und Angebote, z. B. "RE-{JJJJ}-{NNN}" → "RE-2026-034".
+ * Nummernformate für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine, z. B. "RE-{JJJJ}-{NNN}" → "RE-2026-034".
  *
  * Platzhalter: {JJJJ} vierstelliges Jahr, {JJ} zweistelliges Jahr, {MM} zweistelliger Monat, alle aus dem Belegdatum,
  * {N} bis {NNNNNN} die laufende Nummer mit so vielen Stellen mindestens und {KUNDENNR} die Kundennummer des Käufers.
@@ -14,8 +14,9 @@
 
 export const DEFAULT_INVOICE_NUMBER_FORMAT = "{JJJJ}-{NNN}";
 export const DEFAULT_QUOTE_NUMBER_FORMAT = "AN-{JJJJ}-{NNN}";
-/** Lieferscheine (#2479): Zähler je Jahr, das Jahr gehört deshalb ins Format */
+/** Lieferscheine (#2479) und Auftragsbestätigungen (#1572, einstellbar seit #3610) */
 export const DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT = "LS-{JJJJ}-{NNN}";
+export const DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT = "AB-{JJJJ}-{NNN}";
 /** Vorschlag für Kundennummern; deren Zähler läuft durch, ohne Jahr */
 export const DEFAULT_CUSTOMER_NUMBER_FORMAT = "K-{NNNN}";
 

@@ -205,7 +205,7 @@ test("Beleg prüfen: Kategorie per Suche wählen, auch ohne Umlaute, mit Tastatu
   await kategorie.fill("telefon");
   await kategorie.press("Tab");
   await expect(kategorie).toHaveValue(kategorieName("telefon"));
-  // Stichwörter, die nicht im Namen stehen („Karton“, „Eingangsfracht“, „Müll“), prüft CategoryCombobox.test.ts
+  // Stichwörter, die nicht im Namen stehen („Karton“, „Eingangsfracht“, „Einfuhrzoll“, „Müll“), prüft CategoryCombobox.test.ts
   // Mehrere Wörter in beliebiger Reihenfolge, gewählt per Klick
   await kategorie.fill("leasing kfz");
   await trefferliste(page).getByRole("option", { name: "Kfz: Leasing" }).click();
@@ -1025,6 +1025,22 @@ test("Beleg mit Bruttobetrag: Netto und Steuer vorgerechnet, Satzwechsel behält
   // Wieder brutto: aus dem Netto und der Steuer des Satzes, 111,21 € und 7,78 €
   await aufBrutto(page);
   await expect(bruttoFeld(page)).toHaveValue("118,99");
+  // 0 % gibt es bei § 13b nicht: Haben stellt die Position auf 19 % und beim Abwählen wieder auf 0 %
+  await pickTaxRate(satzFeld(page), "0");
+  await umsatzsteuerWaehlen(page, "eu");
+  await expect(satzFeld(page)).toHaveValue(/^19\s%$/);
+  await umsatzsteuerWaehlen(page, "");
+  await expect(satzFeld(page)).toHaveValue(/^0\s%$/);
+  await expect(summenWert(page, /^Gesamt/)).toHaveText(/^118,99\s€$/);
+  // Direkt aus Brutto an und ab: 11,93 € bleiben 11,93 €, obwohl 19 % auf 10,03 € netto 1,91 € statt 1,90 € ergeben
+  await aufBrutto(page);
+  await pickTaxRate(satzFeld(page), "19");
+  await bruttoFeld(page).fill("11,93");
+  await umsatzsteuerWaehlen(page, "eu");
+  await expect(summenWert(page, /von dir geschuldet/)).toHaveText(/^1,91\s€$/);
+  await umsatzsteuerWaehlen(page, "");
+  await expect(nettoFeld(page)).toHaveValue("10,03");
+  await expect(summenWert(page, /^Gesamt/)).toHaveText(/^11,93\s€$/);
   // Nicht buchen: die folgenden Tests zählen die Belege und Auswertungen
   await belegLoeschen(page);
   await page.waitForURL(/\/belege(\?.*)?$/);
@@ -1125,11 +1141,12 @@ test("Beleg prüfen: Kategorien stehen in Gruppen, ein Beispiel hilft bei der Wa
   // Position, als letzte Gruppe. Nicht abziehbare Geschenke stehen neben den abziehbaren (#2474)
   const liste = kategorie.locator("xpath=..").getByRole("option");
   // Seit #2391 mit dem häuslichen Arbeitszimmer eine Kategorie mehr, seit #2474 zusätzlich
-  // „Geschenke über 50 EUR (nicht abziehbar)“, seit #2918 Verpackungsmaterial und Ausgangsfrachten, seit #3301 Entsorgung, seit #3374 Bezugsnebenkosten
-  await expect(liste).toHaveCount(44);
+  // „Geschenke über 50 EUR (nicht abziehbar)“, seit #2918 Verpackungsmaterial und Ausgangsfrachten, seit #3301 Entsorgung, seit #3374 Bezugsnebenkosten, seit #3601 Zölle und Einfuhrabgaben
+  await expect(liste).toHaveCount(45);
   await expect(liste.filter({ hasText: "Waren und Fremdleistungen" })).toHaveText([
     /Wareneinkauf/,
     /Bezugsnebenkosten/,
+    /Zölle und Einfuhrabgaben/,
     /Fremdleistungen \(/,
     /Verpackungsmaterial/,
     /Ausgangsfrachten/,

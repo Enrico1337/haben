@@ -10,6 +10,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgres, #2584)", () => {
   let sql: postgres.Sql;
   let gutschrift: typeof import("./gutschrift-uebernehmen.ts");
+  let abschluss: typeof import("./rechnung-uebernommen.ts");
   let storage: typeof import("../../storage.ts");
   let withActor: typeof import("../../db/actor.ts").withActor;
   const actor = "test-user";
@@ -20,6 +21,7 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
   beforeAll(async () => {
     sql = await setupTestDb();
     gutschrift = await import("./gutschrift-uebernehmen.ts");
+    abschluss = await import("./rechnung-uebernommen.ts");
     storage = await import("../../storage.ts");
     ({ withActor } = await import("../../db/actor.ts"));
     sha256 = await storage.storeFile(pdf);
@@ -134,7 +136,7 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
     const id = await beleg();
     const { postfach } = (await gutschrift.einliefernGutschrift(actor, id)) as { postfach: string };
     await sql`update documents set status = 'gebucht', locked_at = now() where id = ${id}`;
-    await expect(withActor(actor, (tx) => gutschrift.alsGutschriftUebernommen(tx, postfach))).rejects.toThrow(/inzwischen gebucht/);
+    await expect(withActor(actor, (tx) => abschluss.pruefeBelegUngebucht(tx, postfach))).rejects.toThrow(/inzwischen gebucht/);
   });
 
   it("übersieht einen gebuchten Beleg mit derselben Datei nicht", async () => {
@@ -143,7 +145,7 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
     // Dieselbe Datei liegt als Neuerfassung ein zweites Mal vor, diesmal gebucht; die erste Zeile bleibt neu
     await sql`insert into documents (sha256, filename, mime_type, size, status, locked_at, replaces_document_id)
       values (${sha256}, 'kopie.pdf', 'application/pdf', 10, 'gebucht', now(), ${id})`;
-    await expect(withActor(actor, (tx) => gutschrift.alsGutschriftUebernommen(tx, postfach))).rejects.toThrow(/inzwischen gebucht/);
+    await expect(withActor(actor, (tx) => abschluss.pruefeBelegUngebucht(tx, postfach))).rejects.toThrow(/inzwischen gebucht/);
   });
 
   it("lässt einen stornierten Beleg die Übernahme nicht dauerhaft blockieren", async () => {
@@ -161,7 +163,7 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
       await tx`update journal_entries set locked_at = now() where id = ${entryId}`;
     });
     await sql`insert into document_cancellations (document_id, date, journal_entry_id) values (${id}, '2026-09-15', ${entryId})`;
-    await expect(withActor(actor, (tx) => gutschrift.alsGutschriftUebernommen(tx, postfach))).resolves.toBeUndefined();
+    await expect(withActor(actor, (tx) => abschluss.pruefeBelegUngebucht(tx, postfach))).resolves.toBeUndefined();
   });
 
   it("trägt den Dateinamen nicht als Kunden vor", async () => {
@@ -197,14 +199,6 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
     const [doc] = await sql`select abgelegt_am, abgelegt_grund from documents where id = ${id}`;
     expect(doc!.abgelegt_grund).toBe("gutschrift");
     expect(doc!.abgelegt_am).not.toBeNull();
-  });
-
-  it("legt nach dem Übernehmen nur Belege ab, die aus einem Beleg kamen", async () => {
-    const id = await beleg();
-    const { postfach } = (await gutschrift.einliefernGutschrift(actor, id)) as { postfach: string };
-    await sql`update inbox_outgoing set herkunft = 'email' where id = ${postfach}`;
-    await withActor(actor, (tx) => gutschrift.alsGutschriftUebernommen(tx, postfach));
-    expect(await sql`select abgelegt_am from documents where id = ${id}`).toEqual([{ abgelegt_am: null }]);
   });
 
   it("lehnt einen Beleg ab, in dem Haben keine Gutschrift erkennt", async () => {

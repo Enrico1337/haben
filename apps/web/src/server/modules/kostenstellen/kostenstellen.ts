@@ -34,6 +34,10 @@ export interface CostCenterCodes {
 const t = schema.costCenters;
 const columns = { id: t.id, dimension: t.dimension, code: t.code, name: t.name, sphaere: t.sphaere, betriebId: t.betriebId, archivedAt: t.archivedAt };
 
+/** Der Betrieb jeder KOST1-Kennung (nur Kennungen mit Betrieb) */
+export const betriebJeKennung = (kostenstellen: readonly CostCenter[]): Map<string, string> =>
+  new Map(kostenstellen.flatMap((k) => (k.dimension === "kost1" && k.betriebId ? [[k.code, k.betriebId] as const] : [])));
+
 export function listCostCenters(q: Db | Tx = db): Promise<CostCenter[]> {
   return q.select(columns).from(t).orderBy(sql`${t.archivedAt} is not null`, asc(t.dimension), asc(t.code));
 }

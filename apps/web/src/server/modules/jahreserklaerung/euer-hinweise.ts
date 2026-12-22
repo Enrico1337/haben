@@ -3,7 +3,12 @@ import { offeneAfaText } from "../../../lib/offene-afa.ts";
 import { arbeitszimmerIssues } from "./arbeitszimmer-hinweise.ts";
 import type { EuerYear, Issue, IssueOptions } from "./typen.ts";
 
-export function euerIssues(data: EuerYear, { vermerkt = false }: IssueOptions = {}): Issue[] {
+type EuerOptionen = IssueOptions & {
+  /** Die Gewerbesteuer kann trotz leerer EÜR eigene Beträge haben, etwa einen festgestellten Verlustvortrag. */
+  gewstMitWerten?: boolean;
+};
+
+export function euerIssues(data: EuerYear, { vermerkt = false, gewstMitWerten = false }: EuerOptionen = {}): Issue[] {
   const issues: Issue[] = [];
   for (const text of data.importHinweise) issues.push({ tone: "hinweis", text });
   // Gezahlte und erstattete Umsatzsteuer nehmen kein Vorzeichen an. Ein negativer Saldo wird umgegliedert (#933, #708).
@@ -22,7 +27,7 @@ export function euerIssues(data: EuerYear, { vermerkt = false }: IssueOptions = 
   if (data.offeneIabReste > 0)
     issues.push({ tone: "fehler", text: "Offene Investitionsabzugsbeträge mit abgelaufener Frist sind im Abzugsjahr zu korrigieren.", link: "/anlagen" });
   if (data.offeneIabPruefungen > 0) issues.push({ tone: "fehler", text: "Beim Investitionsabzugsbetrag fehlen Angaben zur Prüfung.", link: "/anlagen" });
-  if (!vermerkt && data.einnahmen === 0 && data.ausgaben === 0 && !EUER_IAB_KORREKTUREN.some((feld) => data.figures[feld]))
+  if (!vermerkt && !gewstMitWerten && data.einnahmen === 0 && data.ausgaben === 0 && !EUER_IAB_KORREKTUREN.some((feld) => data.figures[feld]))
     issues.push({ tone: "fehler", text: "Keine Betriebseinnahmen und -ausgaben im Jahr." });
   if (data.lohnUmJahreswechsel > 0) {
     issues.push({

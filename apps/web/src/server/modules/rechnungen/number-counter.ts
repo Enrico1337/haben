@@ -1,5 +1,9 @@
 import {
   circleKey,
+  DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT,
+  DEFAULT_INVOICE_NUMBER_FORMAT,
+  DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT,
+  DEFAULT_QUOTE_NUMBER_FORMAT,
   counterCircle,
   customerNumberProblem,
   documentNumberLengthProblem,
@@ -13,7 +17,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 
 /*
- * Nummernkreise für Rechnungen und Angebote, lückenlos je Kreis bis auf die von Hand gesetzte nächste Nummer
+ * Nummernkreise für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine (die beiden letzten ohne Zähler je Kunde, #3610), lückenlos je Kreis bis auf die von Hand gesetzte nächste Nummer
  * (setNextNumber) und den Sprung hinter eine Fremdrechnung im eigenen Format (fremdnummer-kreis.ts, #2569). Ein Kreis ist das Jahr des Belegdatums oder, wenn der
  * Zähler in den Einstellungen durchläuft, der eine Kreis 0 (counterCircle, #328); beim Zähler je Kunde trägt jeder
  * Kontakt einen eigenen Kreis (contact_id der Zählertabelle, NULL = gemeinsamer Kreis wie bisher, #1426). Die
@@ -29,17 +33,47 @@ import { UserError } from "../../errors.ts";
  * betroffenen Zeilen und den Kreis vorher (lockNumbering), sonst können sich zwei Transaktionen gegenseitig blockieren.
  */
 
-export type NumberKind = "rechnung" | "angebot";
+export type NumberKind = "rechnung" | "angebot" | "auftragsbestaetigung" | "lieferschein";
+/** Arten mit Zähler je Kunde (#1426) */
+export type CustomerNumberKind = "rechnung" | "angebot";
+/** Arten, deren Belege beim Festschreiben gleich fertig sind, ohne Entwurf mit Kreis (#3610) */
+export type DocumentNumberKind = "auftragsbestaetigung" | "lieferschein";
 
 const COUNTERS = {
   rechnung: schema.invoiceNumberCounters,
   angebot: schema.quoteNumberCounters,
+  auftragsbestaetigung: schema.orderConfirmationNumberCounters,
+  lieferschein: schema.deliveryNoteNumberCounters,
 } as const;
 
 const NUMBERED = {
   rechnung: schema.invoices,
   angebot: schema.quotes,
+  auftragsbestaetigung: schema.orderConfirmations,
+  lieferschein: schema.deliveryNotes,
 } as const;
+
+const { company: c } = schema;
+/** Nummerneinstellungen je Art; ohne Zähler je Kunde ist perCustomer immer aus */
+const SETTINGS = {
+  rechnung: { format: c.invoiceNumberFormat, running: c.invoiceCounterRunning, perCustomer: c.invoiceCounterPerCustomer },
+  angebot: { format: c.quoteNumberFormat, running: c.quoteCounterRunning, perCustomer: c.quoteCounterPerCustomer },
+  auftragsbestaetigung: { format: c.orderConfirmationNumberFormat, running: c.orderConfirmationCounterRunning, perCustomer: sql<boolean>`false` },
+  lieferschein: { format: c.deliveryNoteNumberFormat, running: c.deliveryNoteCounterRunning, perCustomer: sql<boolean>`false` },
+} as const;
+
+export const DEFAULT_NUMBER_FORMATS: Record<NumberKind, string> = {
+  rechnung: DEFAULT_INVOICE_NUMBER_FORMAT,
+  angebot: DEFAULT_QUOTE_NUMBER_FORMAT,
+  auftragsbestaetigung: DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT,
+  lieferschein: DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT,
+};
+
+/** Format, Zähler über den Jahreswechsel und Zähler je Kunde einer Art; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
+export async function numberSettings(tx: Tx, kind: NumberKind): Promise<{ format: string; running: boolean; perCustomer: boolean }> {
+  const [row] = await tx.select(SETTINGS[kind]).from(c).where(eq(c.id, 1));
+  return row ?? { format: DEFAULT_NUMBER_FORMATS[kind], running: false, perCustomer: false };
+}
 
 export class NumberTakenError extends UserError {}
 
@@ -54,20 +88,16 @@ export class NumberCollisionError extends UserError {}
 
 /** Ob der Zähler des Kreises durchläuft; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
 export async function countsRunning(tx: Tx, kind: NumberKind): Promise<boolean> {
-  const column = kind === "rechnung" ? schema.company.invoiceCounterRunning : schema.company.quoteCounterRunning;
-  const [row] = await tx.select({ running: column }).from(schema.company).where(eq(schema.company.id, 1));
-  return row?.running ?? false;
+  return (await numberSettings(tx, kind)).running;
 }
 
 /** Ob der Zähler dieser Art je Kunde kreist; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
 export async function countsPerCustomer(tx: Tx, kind: NumberKind): Promise<boolean> {
-  const column = kind === "rechnung" ? schema.company.invoiceCounterPerCustomer : schema.company.quoteCounterPerCustomer;
-  const [row] = await tx.select({ perCustomer: column }).from(schema.company).where(eq(schema.company.id, 1));
-  return row?.perCustomer ?? false;
+  return (await numberSettings(tx, kind)).perCustomer;
 }
 
 /** Kontakt des Kreises beim Festschreiben: beim Zähler je Kunde der Kunde, sonst der gemeinsame Kreis (NULL, #1426) */
-export function circleContact(perCustomer: boolean, contactId: string): string | null {
+export function circleContact(perCustomer: boolean, contactId: string | null): string | null {
   return perCustomer ? contactId : null;
 }
 
@@ -116,7 +146,7 @@ export async function documentNumber(tx: Tx, kind: NumberKind, format: string, d
   return number;
 }
 
-type CounterContactColumn = typeof schema.invoiceNumberCounters.contactId | typeof schema.quoteNumberCounters.contactId;
+type CounterContactColumn = (typeof COUNTERS)[NumberKind]["contactId"];
 
 /** Kreis-Bedingung der Zählertabelle: NULL ist der gemeinsame Kreis, sonst der Kontakt des Kundenkreises (#1426) */
 function contactCondition(column: CounterContactColumn, contactId: string | null): SQL | undefined {
@@ -185,17 +215,9 @@ export async function assertNumberingCurrent(
   tx: Tx,
   kind: NumberKind,
   used: { format: string; date: string; year: number; contactId: string | null },
-  customerId: string,
+  customerId: string | null,
 ): Promise<void> {
-  const { company } = schema;
-  const [row] = await tx
-    .select(
-      kind === "rechnung"
-        ? { format: company.invoiceNumberFormat, running: company.invoiceCounterRunning, perCustomer: company.invoiceCounterPerCustomer }
-        : { format: company.quoteNumberFormat, running: company.quoteCounterRunning, perCustomer: company.quoteCounterPerCustomer },
-    )
-    .from(company)
-    .where(eq(company.id, 1));
+  const [row] = await tx.select(SETTINGS[kind]).from(c).where(eq(c.id, 1));
   if (
     row &&
     (row.format !== used.format || counterCircle(row.running, used.date) !== used.year || circleContact(row.perCustomer, customerId) !== used.contactId)
@@ -256,7 +278,7 @@ export async function startRunning(tx: Tx, kind: NumberKind, contactId: string |
  * startCircles ihn danach braucht und wer dort zählt, nach seinem Kreis auf die Kette wartet. Die Kundenkreise kommen
  * hier ausnahmsweise nach der Kette: Solange der Zähler je Kunde aus war, zählt niemand in ihnen.
  */
-export async function seedCustomerCircles(tx: Tx, kind: NumberKind, running: boolean): Promise<void> {
+export async function seedCustomerCircles(tx: Tx, kind: CustomerNumberKind, running: boolean): Promise<void> {
   const numbered = NUMBERED[kind];
   const counter = COUNTERS[kind];
   await lockNumbering(tx, kind, 0, null);
@@ -292,6 +314,29 @@ export async function seedCustomerCircles(tx: Tx, kind: NumberKind, running: boo
         setWhere: sql`${counter.last} < excluded.last`,
       });
   }
+}
+
+/**
+ * Nummer einer Auftragsbestätigung oder eines Lieferscheins (#3610) nach den Einstellungen, nur gelesen: Danach entsteht
+ * das PDF, erst dann verbraucht takeDocumentNumber die Nummer. Einen Zähler je Kunde gibt es hier nicht.
+ */
+export async function peekDocumentNumber(tx: Tx, kind: DocumentNumberKind, date: string, customerNumber?: string) {
+  const { format, running } = await numberSettings(tx, kind);
+  const numberYear = counterCircle(running, date);
+  const numberCounter = await peekNumber(tx, kind, numberYear, null);
+  const number = await documentNumber(tx, kind, format, date, numberCounter, customerNumber);
+  return { number, numberYear, numberCounter, format };
+}
+
+/** Verbraucht die Nummer aus peekDocumentNumber und prüft unter der Sperre der Kette, ob die Einstellungen noch gelten */
+export async function takeDocumentNumber(
+  tx: Tx,
+  kind: DocumentNumberKind,
+  used: { format: string; numberYear: number; numberCounter: number },
+  date: string,
+): Promise<void> {
+  await takeNumber(tx, kind, used.numberYear, used.numberCounter, null);
+  await assertNumberingCurrent(tx, kind, { format: used.format, date, year: used.numberYear, contactId: null }, null);
 }
 
 /** Kontakte mit eigener Zählerzeile dieser Art — die Kundenkreise, die beim Zähler je Kunde entstanden sind (#1426) */

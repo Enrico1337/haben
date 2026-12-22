@@ -2,6 +2,7 @@ import { csvDecimal, toCsv, type Cents } from "./money.ts";
 import { istBankSachkonto } from "./bank-sachkonto.ts";
 import { istPersonenkonto } from "./personenkonten.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES, type Kontenrahmen } from "./posting.ts";
+import { ustVerrechnungskonten } from "./ust-verrechnung.ts";
 
 /** Kontenklassen nach der ersten Ziffer der Kontonummer */
 export const KONTENKLASSEN: Record<Kontenrahmen, Record<string, string>> = {
@@ -80,35 +81,48 @@ export interface Kontenkennzahlen {
   bank: Cents;
   forderungen: Cents;
   verbindlichkeiten: Cents;
-  /** Fällige Umsatzsteuer abzüglich Vorsteuer und geleisteter Vorauszahlungen; negativ = Erstattung */
+  /** Fällige Umsatzsteuer abzüglich Vorsteuer und geleisteter Vorauszahlungen, auch nach der Umbuchung im Abschluss; negativ = Erstattung */
   umsatzsteuer: Cents;
   /** Erlöse und Aufwand im Zeitraum */
   ertraege: Cents;
   aufwand: Cents;
 }
 
-/** Kennzahlen für die Kacheln über der Saldenliste */
-export function kontenkennzahlen(rows: SaldenZeile[]): Kontenkennzahlen {
-  const result: Kontenkennzahlen = { bank: 0, forderungen: 0, verbindlichkeiten: 0, umsatzsteuer: 0, ertraege: 0, aufwand: 0 };
+/**
+ * Konten der Kachel „Umsatzsteuer“: fällige Umsatzsteuer, Vorsteuer und die Verrechnung mit dem Finanzamt. Ohne Saldenvortrag
+ * (EÜR) davon nur die Vorauszahlungen: Eine Zahlung für das Vorjahr (SKR03 1790) stünde sonst ohne ihre Schuld da und sähe wie
+ * eine Erstattung aus. Mit Vortrag tilgt sie die vorgetragene Schuld, auch wenn die auf „Umsatzsteuer laufendes Jahr“ steht (#2949).
+ */
+function umsatzsteuerKonten(kontenrahmen: Kontenrahmen, mitVortrag: boolean): ReadonlySet<string> {
+  const a = ACCOUNTS[kontenrahmen];
+  return new Set([
+    ...Object.values(a.ust),
+    ...Object.values(a.vorsteuer),
+    a.ustRc,
+    a.vorsteuerRc,
+    ...Object.values(a.ustIge),
+    ...Object.values(a.vorsteuerIge),
+    // Entstandene Einfuhrumsatzsteuer (Kz 62) ist Vorsteuer wie die übrigen
+    EXPENSE_CATEGORIES.einfuhrumsatzsteuer[kontenrahmen],
+    ...(mitVortrag ? ustVerrechnungskonten(kontenrahmen) : [a.ustVorauszahlung, a.sondervorauszahlung]),
+  ]);
+}
+
+/**
+ * Kennzahlen für die Kacheln über der Saldenliste. `umgebuchteUst` ist in EÜR-Jahren die Zahllast, die der Abschluss auf
+ * „Umsatzsteuer laufendes Jahr“ umgebucht hat; null bei Bilanzierung, dort zählt der Saldo des Kontos samt Vortrag.
+ */
+export function kontenkennzahlen(rows: SaldenZeile[], umgebuchteUst: Cents | null): Kontenkennzahlen {
+  const mitVortrag = umgebuchteUst === null;
+  const result: Kontenkennzahlen = { bank: 0, forderungen: 0, verbindlichkeiten: 0, umsatzsteuer: umgebuchteUst ?? 0, ertraege: 0, aufwand: 0 };
+  const steuer = { SKR03: umsatzsteuerKonten("SKR03", mitVortrag), SKR04: umsatzsteuerKonten("SKR04", mitVortrag) };
   for (const r of rows) {
     const a = ACCOUNTS[r.kontenrahmen];
-    const steuer = [
-      ...Object.values(a.ust),
-      ...Object.values(a.vorsteuer),
-      a.ustRc,
-      a.vorsteuerRc,
-      ...Object.values(a.ustIge),
-      ...Object.values(a.vorsteuerIge),
-      // Entstandene Einfuhrumsatzsteuer (Kz 62) ist Vorsteuer wie die übrigen
-      EXPENSE_CATEGORIES.einfuhrumsatzsteuer[r.kontenrahmen],
-      a.ustVorauszahlung,
-      a.sondervorauszahlung,
-    ] as string[];
     // Alle Bank-Sachkonten zusammen (#1853)
     if (istBankSachkonto(r.kontenrahmen, r.account)) result.bank += r.saldo;
     else if (r.account === a.forderungen) result.forderungen += r.saldo;
     else if (r.account === a.verbindlichkeiten) result.verbindlichkeiten -= r.saldo;
-    else if (steuer.includes(r.account)) result.umsatzsteuer -= r.saldo;
+    else if (steuer[r.kontenrahmen].has(r.account)) result.umsatzsteuer -= r.saldo;
     const art = kontoart(r.kontenrahmen, r.account, r.saldo);
     if (art === "ertrag") result.ertraege += r.haben - r.soll;
     if (art === "aufwand") result.aufwand += r.soll - r.haben;

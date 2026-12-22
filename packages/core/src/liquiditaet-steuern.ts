@@ -131,8 +131,12 @@ export function offeneUstZeitraeume(input: {
  * (`steuer.datum`). So steigt die Zahllast nicht linear, sondern mit den Zahlungen, die die Vorschau schon kennt (#1381).
  */
 export function umsatzsteuerPosten(zeitraeume: readonly (UstZeitraum & { gebucht: Cents })[], posten: readonly LiquiditaetsPosten[]): LiquiditaetsPosten[] {
+  // Steuer, die in einem schon abgegebenen Zeitraum entstanden ist (bei Soll ein Abschlag nach dem Ende der Leistung), fehlt
+  // in dessen Voranmeldung und geht mit dem nächsten offenen Zeitraum ab; nach dem letzten liegt sie hinter dem Horizont
+  const offen = [...zeitraeume].sort((a, b) => (a.von < b.von ? -1 : 1));
+  const zeitraumVon = (datum: string) => offen.find((z) => datum >= z.von && datum < z.bis) ?? offen.find((z) => z.von > datum);
   return zeitraeume.flatMap((z) => {
-    const erwartet = posten.reduce((s, p) => (p.steuer && p.steuer.datum >= z.von && p.steuer.datum < z.bis ? s + p.steuer.betrag : s), 0);
+    const erwartet = posten.reduce((s, p) => (p.steuer && zeitraumVon(p.steuer.datum) === z ? s + p.steuer.betrag : s), 0);
     // Zahllast geht ab, Erstattung kommt: das Vorzeichen der Steuer umgekehrt
     return postenAus(-(z.gebucht + erwartet), {
       datum: z.faellig,

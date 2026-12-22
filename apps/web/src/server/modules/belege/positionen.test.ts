@@ -41,7 +41,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
 
   async function reset(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll") {
     await leeren(sql)`truncate document_cancellations, vat_returns, write_offs, allocations, cash_entries, asset_depreciations, assets,
-      journal_lines, journal_entries, document_splits, document_amounts, documents, exchange_rates, year_closings, company cascade`;
+      journal_lines, journal_entries, document_splits, document_amounts, documents, exchange_rates, year_closings, cost_centers, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen, kleinunternehmer)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', ${versteuerung}, ${kontenrahmen}, false)`;
   }
@@ -86,6 +86,42 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
          where e.source_type = 'document' and e.source_id = ${id} group by l.account order by l.account`
       ).map((r) => [r.account, r.saldo]),
     );
+
+  it.each(["SKR03", "SKR04"] as const)("%s: prüft die Sphäre je Mietanteil und storniert beide Anteile in ihrer Sphäre (#3325)", async (kr) => {
+    await reset(kr, "soll");
+    await sql`update company set rechtsform = 'gmbh', sphaeren = true`;
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const ideell = await createCostCenter(actor, { dimension: "kost1", code: "1", name: "Verein", sphaere: "ideell" });
+    const zweck = await createCostCenter(actor, { dimension: "kost1", code: "3", name: "Kurse", sphaere: "zweckbetrieb" });
+    const miete = (kost1Id?: string) =>
+      beleg({
+        positions: [
+          { category: "miete", taxRate: 0, net: 700_00, kost1Id: ideell },
+          { category: "miete", taxRate: 0, net: 300_00, kost1Id },
+        ],
+        amounts: [{ taxRate: 0, net: 1000_00, tax: 0 }],
+      });
+    const alt = await miete();
+    await expect(documents.bookDocument(actor, alt)).rejects.toThrow(/: Position 2 ohne Sphäre/);
+    const id = await miete(zweck);
+    await documents.bookDocument(actor, id);
+    const { sphaerenBericht } = await import("../auswertungen/index.ts");
+    const aufwand = async () => {
+      const bericht = await sphaerenBericht({ von: "2026-01-01", bis: "2026-12-31", seite: 1 });
+      return Object.fromEntries(bericht!.gruppen.map((g) => [g.gruppe, g.aufwand]));
+    };
+    expect(await aufwand()).toMatchObject({ ideell: 700_00, zweckbetrieb: 300_00 });
+    const { cancelDocument } = await import("./cancellation.ts");
+    await cancelDocument(actor, id, {}, "2026-10-05");
+    expect(await aufwand()).toMatchObject({ ideell: 0, zweckbetrieb: 0 });
+
+    await sql`update company set sphaeren = false`;
+    await documents.bookDocument(actor, alt);
+    await sql`update company set sphaeren = true`;
+    expect(await aufwand()).toMatchObject({ ideell: 700_00, ohneZuordnung: 300_00 });
+    await cancelDocument(actor, alt, {}, "2026-10-05");
+    expect(await aufwand()).toMatchObject({ ideell: 0, ohneZuordnung: 0 });
+  });
 
   it("behält beim Buchen und Storno beide Fahrzeugkostenstellen auf demselben Konto (#313)", async () => {
     await reset("SKR03", "ist");

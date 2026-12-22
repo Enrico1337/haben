@@ -235,6 +235,7 @@ describe.skipIf(!testDatabaseUrl)("Teilabzug der Vorsteuer (Postgres, #433)", ()
       baseUrl: "http://localhost:3000",
       today: "2026-10-05",
       finalizeSource: null,
+      finalizeUnpaid: false,
     });
     expect(response.status).toBe(200);
     expect(schema.documentSchema.parse(response.body)).toMatchObject({

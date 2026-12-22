@@ -139,6 +139,16 @@ describe("Umsatzsteuer aus den Posten", () => {
     ]);
   });
 
+  it("Steuer aus einem schon abgegebenen Zeitraum geht mit dem nächsten offenen ab, nach dem letzten fehlt sie (Nachtrag)", () => {
+    // Offen sind September und November; Oktober ist abgegeben
+    const september = { zeitraum: { year: 2026, month: 9 }, von: "2026-09-01", bis: "2026-10-01", faellig: "2026-10-12", gebucht: 0 };
+    const liste = umsatzsteuerPosten([september, { ...zeitraum, gebucht: 0 }], [p("2026-08-31", 1_000), p("2026-10-31", 20_000), p("2026-12-01", 300_000)]);
+    expect(liste.map((u) => [u.quelle.id, u.betrag])).toEqual([
+      ["2026-09", 1_000],
+      ["2026-11", 20_000],
+    ]);
+  });
+
   it("ein Überschuss der Vorsteuer kommt als Erstattung, null ergibt keinen Posten", () => {
     expect(umsatzsteuerPosten([{ ...zeitraum, gebucht: -10_000 }], [])[0]).toMatchObject({ betrag: 10_000, richtung: "ein" });
     expect(umsatzsteuerPosten([{ ...zeitraum, gebucht: 0 }], [p("2026-12-05", 1_000)])).toEqual([]);

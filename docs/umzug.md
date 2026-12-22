@@ -7,12 +7,12 @@ description: >-
 
 # Umzug nach Haben
 
-Haben übernimmt deinen Bestand aus der bisherigen Buchhaltung, damit du das Abo kündigen kannst; der Abgleich je Jahr zeigt vorher, ob alles da ist. Der Umzug läuft unter **Einstellungen › Import**: Wähle unter **Bisherige Buchhaltung** dein Programm und klicke **Import starten**. Die Schritte öffnen sich in einem Fenster über der Seite.
+Haben übernimmt deinen Bestand aus der bisherigen Buchhaltung, damit du das Abo kündigen kannst; der Abgleich je Jahr zeigt vorher, ob alles da ist. Der Umzug läuft unter **Einstellungen › Import**: Wähle unter **Bisherige Buchhaltung** dein Programm und klicke **Import starten**. Die Schritte stehen auf einer eigenen Seite; **Einstellungen › Import** über dem Titel führt zurück.
 
 | Bisherige Buchhaltung | Weg | Seite |
 | --- | --- | --- |
 | Lexware Office (Lexoffice) | Public API, Skript über die Web-Oberfläche oder nur Exporte | [Umzug aus Lexoffice](lexoffice.md) |
-| sevDesk | REST-API oder Export „Buchungsdaten & Belegbilder“ | [Umzug aus sevDesk](sevdesk.md) |
+| sevDesk | REST-API, ohne sie ein Skript im Browser, oder Export „Buchungsdaten & Belegbilder“ | [Umzug aus sevDesk](sevdesk.md) |
 | FastBill | API, dazu zwei Skripte im Browser | [Umzug aus FastBill](fastbill.md) |
 | MOCO | API, nur Rechnungen, Angebote, Kontakte, Zeiten und wiederkehrende Zusatzleistungen | [Umzug aus MOCO](moco.md) |
 | BuchhaltungsButler | Exportdateien mit Testlauf | [Umzug aus BuchhaltungsButler](buchhaltungsbutler.md) |
@@ -59,7 +59,7 @@ Umsätze bis zum [Stichtag](#stichtag) gehören nicht in den Bankabgleich, weder
 
 ## Die Schritte
 
-Das Fenster nach **Import starten** führt Schritt für Schritt: Oben stehen alle Schritte, darunter der aktuelle, mit **Zurück** und **Weiter** gehst du durch; ein Klick auf einen Schritt oben springt direkt dorthin. Bei einem Weg ohne API fallen Schritt 1 und 2 weg oder werden zum Hochladen des Exports.
+Die Seite nach **Import starten** führt Schritt für Schritt: Oben stehen alle Schritte, darunter der aktuelle, mit **Zurück** und **Weiter** gehst du durch; ein Klick auf einen Schritt oben springt direkt dorthin. Der Schritt steht in der Adresse: Neu laden bleibt dort, Zurück im Browser geht zum vorigen Schritt. Bei einem Weg ohne API fallen Schritt 1 und 2 weg oder werden zum Hochladen des Exports.
 
 1. **Verbindung:** Zugang zum alten Programm eintragen.
 2. **Abruf:** Kontakte, Rechnungen und Belege holen.
@@ -73,7 +73,7 @@ Bei sevDesk steht nach den offenen Posten noch ein Schritt für die [Anlagen](se
 
 Trag den Zugang ein (API-Schlüssel, Token oder Login, je nach Programm) und klicke **Prüfen und speichern**. Haben fragt damit einmal beim Anbieter an; klappt das, stimmen die Angaben. Der Zugang wird verschlüsselt gespeichert und steht weder im Änderungsprotokoll noch im Jahresexport.
 
-Haben liest nur und ändert im alten Programm nichts; die einzige Ausnahme ist der [DATEV-Export über die API von sevDesk](sevdesk.md#schritt-3-5-und-6). Entferne den Zugang nach dem Umzug in Haben. Das löscht ihn nur in Haben; widerrufe ihn auch beim Anbieter.
+Haben liest nur und ändert im alten Programm nichts; die einzige Ausnahme ist der Auftrag für den DATEV-Export bei sevDesk, [über die API](sevdesk.md#schritt-3-5-und-6) oder [per Skript](sevdesk.md#sicherung-aus-der-web-oberfläche). Entferne den Zugang nach dem Umzug in Haben. Das löscht ihn nur in Haben; widerrufe ihn auch beim Anbieter.
 
 ## Schritt 2: Abruf
 
@@ -266,14 +266,14 @@ Die Bestätigung speichert Name, Uhrzeit und Notiz und lässt sich mit Grund zur
 
 ## Skripte im Browser
 
-Wo die Schnittstelle Daten nicht hergibt, holt ein Skript aus deiner Haben-Instanz sie in deinem angemeldeten Browser: die [Sicherung aus Lexware Office](lexoffice.md#sicherung-aus-der-web-oberfläche) sowie [Belege](fastbill.md#belege-die-fastbill-nur-im-browser-herausgibt) und [Buchungsstapel](fastbill.md#buchungsstapel-per-skript) aus FastBill. Du kopierst es in Haben mit **Skript kopieren**, fügst es in der Konsole der Entwicklerwerkzeuge (F12) ein und lädst die heruntergeladenen Dateien in Haben hoch. Es ändert beim Anbieter nichts und schickt nichts an Haben.
+Wo die Schnittstelle Daten nicht hergibt, holt ein Skript aus deiner Haben-Instanz sie in deinem angemeldeten Browser: die Sicherung aus [Lexware Office](lexoffice.md#sicherung-aus-der-web-oberfläche) und [sevDesk](sevdesk.md#sicherung-aus-der-web-oberfläche) sowie [Belege](fastbill.md#belege-die-fastbill-nur-im-browser-herausgibt) und [Buchungsstapel](fastbill.md#buchungsstapel-per-skript) aus FastBill. Du kopierst es in Haben mit **Skript kopieren**, fügst es in der Konsole der Entwicklerwerkzeuge (F12) ein und lädst die heruntergeladenen Dateien in Haben hoch. Es schickt nichts an Haben und ändert beim Anbieter nichts, außer dem [Auftrag für den DATEV-Export bei sevDesk](sevdesk.md#sicherung-aus-der-web-oberfläche).
 
 > [!WARNING]
 > Füge in die Konsole nur dieses Skript aus deiner eigenen Haben-Instanz ein, nie Code, den dir jemand schickt. Kein Support fragt dich danach.
 
 ### Darf ich das?
 
-Wir halten das für zulässig, können es aber nicht zusichern; das ist keine Rechtsberatung. Das Skript ist dafür gedacht, deine eigenen Daten zum Umzug mitzunehmen, nicht für den laufenden Betrieb. Du holst sie mit deiner eigenen Anmeldung, das Skript umgeht keinen Schutz und ändert nichts. Dafür sprechen:
+Wir halten das für zulässig, können es aber nicht zusichern; das ist keine Rechtsberatung. Das Skript ist dafür gedacht, deine eigenen Daten zum Umzug mitzunehmen, nicht für den laufenden Betrieb. Du holst sie mit deiner eigenen Anmeldung, das Skript umgeht keinen Schutz und ändert nichts an deinen Daten. Dafür sprechen:
 
 - **EU Data Act** ([Verordnung (EU) 2023/2854](https://eur-lex.europa.eu/eli/reg/2023/2854/oj), Art. 23 ff., seit 12. September 2025): Anbieter von Cloud- und Software-Diensten dürfen den Wechsel zu einem anderen Dienst und die Mitnahme deiner Daten nicht behindern.
 - **Datenübertragbarkeit** ([Art. 20 DSGVO](https://eur-lex.europa.eu/eli/reg/2016/679/oj)), soweit die Daten dich als Person betreffen, etwa als Einzelunternehmer.

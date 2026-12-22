@@ -36,7 +36,8 @@ export const removePapierkramLogin = createServerFn({ method: "POST" })
 
 export const startPapierkramImport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => ({ id: await startPapierkram(context.user.id) }));
+  .validator(z.object({ belegeAbJahr: z.number().int().min(1000).max(9999).optional() }).optional())
+  .handler(async ({ data, context }) => ({ id: await startPapierkram(context.user.id, data) }));
 
 export const cancelPapierkramImport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

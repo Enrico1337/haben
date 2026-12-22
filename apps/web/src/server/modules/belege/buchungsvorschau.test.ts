@@ -1,6 +1,6 @@
 import type { ExpenseCategory } from "@haben/core";
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { LAUT_BELEG } from "./laut-beleg.ts";
 import { mitKontierung } from "./test-kontierung.ts";
@@ -28,6 +28,8 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     documents = await import("./documents.ts");
     vorschau = await import("./buchungsvorschau.ts");
   }, 30_000);
+
+  afterEach(() => vi.useRealTimers());
 
   afterAll(async () => {
     await sql?.end();
@@ -191,6 +193,26 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
       { art: "zahlung", datum: "2026-11-04", account: expect.any(String), debit: 0, credit: 100_000 },
     ]);
     expect(new Set(zeilen.filter((z) => z.art === "beleg").map((z) => z.datum))).toEqual(new Set(["2026-10-31"]));
+    await documents.bookDocument(actor, id);
+    expect(sortiert(zeilen)).toEqual(sortiert(await gebucht(id)));
+  });
+
+  it("privat bezahlt mit „Bezahlt am“: Beleg am Belegdatum, die Zahlung an diesem Tag (#3625)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T12:00:00Z") });
+    await reset("SKR03");
+    const fall: Partial<Eingabe> = {
+      documentDate: "2026-12-28",
+      payment: "privat",
+      paidAt: "2027-01-04",
+      positions: [position("software", 100_000)],
+      amounts: [{ taxRate: 1900, net: 0, tax: 19_000 }],
+      statedGross: 119_000,
+    };
+    const id = await beleg(fall);
+    const ergebnis = await vorschau.buchungsvorschau(id, mitKontierung(eingabe(fall)));
+    const zeilen = flach(ergebnis);
+    expect(new Set(zeilen.filter((z) => z.art === "beleg").map((z) => z.datum))).toEqual(new Set(["2026-12-28"]));
+    expect(zeilen.filter((z) => z.art === "zahlung").map((z) => z.datum)).toEqual(["2027-01-04", "2027-01-04"]);
     await documents.bookDocument(actor, id);
     expect(sortiert(zeilen)).toEqual(sortiert(await gebucht(id)));
   });

@@ -12,6 +12,7 @@ import { AuthKarte } from "../components/AuthKarte.tsx";
 import { BetreiberAngaben } from "../components/BetreiberAngaben.tsx";
 import { Field } from "../components/Field.tsx";
 import { emailFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
+import { modeForRedirect } from "../lib/theme.ts";
 import { weiterNachAnmeldung } from "../lib/weiter.ts";
 
 export const Route = createFileRoute("/login")({
@@ -20,7 +21,8 @@ export const Route = createFileRoute("/login")({
     // Den Hinweis eines abgewiesenen SSO-Callbacks (?sso=…) mitnehmen
     if (!state.initialized) throw redirect({ href: `/setup${location.searchStr}` });
     // Ein abgewiesener Popup-Callback muss seinen Grund auch dann melden, wenn noch eine andere gültige Sitzung besteht.
-    if (state.user && !new URLSearchParams(location.searchStr).has("sso")) throw redirect({ to: "/" });
+    // Ein übergebener Modus geht mit, die Startseite übernimmt ihn (#3394)
+    if (state.user && !new URLSearchParams(location.searchStr).has("sso")) throw redirect({ href: `/${modeForRedirect(location.searchStr)}` });
     // Nach „Nur mit Passkey anmelden“ (#2280) führt NurPasskey hierher; schon beim Server, damit nichts nachrückt
     return { oidc: state.oidc, betreiber: state.betreiber, nurPasskeyHinweis: new URLSearchParams(location.searchStr).get("hinweis") === "nur-passkey" };
   },

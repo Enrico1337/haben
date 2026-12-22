@@ -151,7 +151,7 @@ function lexofficeSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg:
         node: (
           <>
             <WebBackup />
-            {lastImport && abruf}
+            {lastImport && <ImportCard key={lastImport.id} source="lexoffice" connected={false} initial={lastImport} sicherung />}
           </>
         ),
       },
@@ -160,9 +160,10 @@ function lexofficeSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg:
 }
 
 /**
- * sevDesk hat zwei Wege (docs/sevdesk.md): mit API-Token Abruf, DATEV-Export über die API und Anlagen; ohne nur den
- * DATEV-Export als ZIP. Neutral gefragt, ohne Tarif; „weiß ich nicht“ führt zur API, weil sie mehr bringt und Schritt 1
- * sagt, wo der Token steht. Mit Token oder Abruf steht die Antwort fest, mit übernommenem Export „ohne“.
+ * sevDesk hat zwei Wege (docs/sevdesk.md): mit API-Token Abruf, DATEV-Export über die API und Anlagen; ohne die
+ * Sicherung aus der Web-Oberfläche (Skript, #3629) und den DATEV-Export als ZIP. Neutral gefragt, der Tarif steht nur im Hinweis; „weiß ich
+ * nicht“ führt zur API, weil sie mehr bringt und Schritt 1 sagt, wo der Token steht. Mit Token oder Abruf über die API
+ * steht die Antwort fest, mit Sicherung oder übernommenem Export „ohne“.
  */
 function sevdeskSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg: ApiWeg) => void): Schritt[] {
   const { sevdeskConnection, sevdeskImport, sevdeskExportImport } = data;
@@ -174,13 +175,13 @@ function sevdeskSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg: A
         produkt="sevDesk"
         frage="Hast du einen API-Token aus sevDesk?"
         ja="Ja oder weiß ich nicht"
-        nein="Nein, nur den Export"
+        nein="Nein"
         weg={weg}
         onWeg={onWeg}
         hinweis={{
-          offen: "Die Antwort entscheidet, wie Haben deine Daten holt. Mit Token kommen auch Positionen, Zahlungen und das Anlagenverzeichnis.",
+          offen: "Die Antwort entscheidet, wie Haben deine Daten holt. Den Token gibt es ab dem Tarif Buchhaltung Pro.",
           api: "Haben holt Kontakte, Rechnungen und Belege über die Schnittstelle. Wo der Token steht, sagt der nächste Schritt.",
-          ohne: "Haben liest den DATEV-Export aus sevDesk mit Buchungsstapel und Belegbildern. Positionen, Zahlungen und Anlagen fehlen dann.",
+          ohne: "Ein Skript sichert dieselben Daten aus der Web-Oberfläche von sevDesk, in jedem Tarif, dazu die DATEV-Exporte. Das Anlagenverzeichnis fehlt dann.",
         }}
       />
     ),
@@ -205,11 +206,25 @@ function sevdeskSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg: A
       },
       datevExport,
     ];
-  if (weg === "ohne") return [zugang, datevExport];
+  if (weg === "ohne")
+    return [
+      zugang,
+      {
+        key: "sicherung",
+        titel: "Sicherung aus der Web-Oberfläche",
+        node: (
+          <>
+            <WebBackup quelle="sevdesk" />
+            {sevdeskImport && <ImportCard key={sevdeskImport.id} source="sevdesk" connected={false} initial={sevdeskImport} sicherung />}
+          </>
+        ),
+      },
+      datevExport,
+    ];
   return [zugang];
 }
 
-/** Erster Schritt, wenn der Weg an etwas hängt, das nur die Person weiß (DESIGN.md › Umzug im Dialog) */
+/** Erster Schritt, wenn der Weg an etwas hängt, das nur die Person weiß (DESIGN.md › Umzug in Schritten) */
 function ZugangFrage({
   produkt,
   frage,

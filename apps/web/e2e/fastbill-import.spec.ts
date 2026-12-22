@@ -51,7 +51,7 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
   await gehe(page, "/einstellungen?bereich=import");
 
   await expect(page.getByRole("combobox", { name: "Bisherige Buchhaltung" })).toContainText("FastBill");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await expect(page.getByText("Verbunden mit inhaber@example.de")).toBeVisible();
   await expect(page.getByText(/Tarif Pro, 500 Anfragen pro Stunde/)).toBeVisible();
   // Solange Ausgaben oder Einnahmen auf ihren Beleg warten, ist das Jahr nicht vollständig

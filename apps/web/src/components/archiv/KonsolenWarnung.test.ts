@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: async () => {} }) }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
-vi.mock("../../server/functions/archive.ts", () => ({ uploadLexwareBackup: vi.fn() }));
+vi.mock("../../server/functions/web-sicherung.ts", () => ({ uploadLexwareBackup: vi.fn(), uploadSevdeskBackup: vi.fn() }));
 vi.mock("../../server/functions/umzug-status.ts", () => ({ getImportStatus: vi.fn() }));
 vi.mock("../../server/functions/fastbill.ts", () => ({
   getFastbillReceiptScriptList: vi.fn(),
@@ -28,6 +28,10 @@ const warnungIn = (html: string) => new RegExp(`<div class="banner banner-warn" 
 describe("Warnung vor fremdem Code in der Konsole", () => {
   it("steht im Kasten für die Sicherung aus Lexware Office", () => {
     expect(warnungIn(renderToStaticMarkup(createElement(WebBackup)))).toBe(true);
+  });
+
+  it("steht im Kasten für die Sicherung aus sevDesk (#3629)", () => {
+    expect(warnungIn(renderToStaticMarkup(createElement(WebBackup, { quelle: "sevdesk" })))).toBe(true);
   });
 
   it("steht im Kasten für die Belege aus FastBill, solange Einträge warten", () => {

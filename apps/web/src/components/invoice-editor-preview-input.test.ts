@@ -28,6 +28,7 @@ const editor = (over: Record<string, unknown> = {}) =>
     nextNumber: "RE-1",
     note: "",
     paidPayment: null,
+    paymentMethod: "ueberweisung",
     parsed: [],
     plan: { rows: [{ id: "p" }] },
     planIssue: false,
@@ -73,6 +74,15 @@ describe("previewInput", () => {
   it("Lastschrift ersetzt die Bankverbindung durch das Mandat, ein Planfehler leert den Plan", () => {
     expect(previewInput(editor())).toMatchObject({ bankverbindungId: "b1", sepaMandateId: null, plan: [{ id: "p" }] });
     expect(previewInput(editor({ lastschrift: true, planIssue: true }))).toMatchObject({ bankverbindungId: null, sepaMandateId: "m1", plan: [] });
+  });
+
+  it("sendet einen abweichenden Zahlungsempfänger nur bei einer Rechnung per Überweisung", () => {
+    const factoring = { name: "Muster Factoring", iban: "DE89370400440532013000", notice: "Forderung abgetreten." };
+    expect(previewInput(editor({ factoring })).factoring).toEqual(factoring);
+    expect(previewInput(editor({ factoring, paymentMethod: "lastschrift" })).factoring).toBeUndefined();
+    expect(previewInput(editor({ factoring, paymentMethod: "bereits_bezahlt" })).factoring).toBeUndefined();
+    expect(previewInput(editor({ factoring, kind: "korrektur" })).factoring).toBeUndefined();
+    expect(previewInput(editor({ factoring, kind: "angebot", quote: true })).factoring).toBeUndefined();
   });
 
   it("Währung nur bei gültigem Code, Befreiungsgrund nur bei besonderer Steuerbehandlung, bezahlte Zahlung nur wenn vorhanden", () => {

@@ -33,7 +33,7 @@ describe.skipIf(!testDatabaseUrl)("Alle eindeutigen Ausgangsrechnungen übernehm
 
   /** Erfundene Firma wie in sampleSeller (dieselbe USt-IdNr., sonst warnte der Vorschlag) und der Sammelkontakt des Shops */
   async function firma(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll", kleinunternehmer = false) {
-    await leeren(sql)`truncate inbox_outgoing, write_offs, allocations, journal_lines, journal_entries, invoice_lines, invoices,
+    await leeren(sql)`truncate inbox_outgoing, documents, write_offs, allocations, journal_lines, journal_entries, invoice_lines, invoices,
       invoice_number_counters, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen,
                                    payment_term_days, skonto, kleinunternehmer)
@@ -177,6 +177,14 @@ describe.skipIf(!testDatabaseUrl)("Alle eindeutigen Ausgangsrechnungen übernehm
     ]);
     expect(await sql`select count(*)::int as n from invoices`).toEqual([{ n: 0 }]);
     expect(await sql`select status from inbox_outgoing`).toEqual([{ status: "offen" }]);
+  }, 30_000);
+
+  it("legt den offenen Beleg derselben Datei ab (#3543)", async () => {
+    await firma("SKR03", "ist");
+    const pdf = await bestellung("SHOP-7");
+    const { id } = await belege.uploadDocument(actor, { bytes: pdf, filename: "SHOP-7.pdf" });
+    await belege.eindeutigeUebernehmen(actor, [await einliefern(pdf, "SHOP-7.pdf")], kleinunternehmerStand);
+    expect(await sql`select abgelegt_grund from documents where id = ${id}`).toEqual([{ abgelegt_grund: "ausgangsrechnung" }]);
   }, 30_000);
 
   it("was nicht eindeutig ist oder beim Buchen scheitert, bleibt mit Grund offen; die übrigen werden übernommen", async () => {

@@ -7,6 +7,7 @@ import { getAnnualReturns } from "../../../server/functions/annual.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { TaxYearStatus } from "../../../components/jahreserklaerung/TaxYearStatus.tsx";
 import { EstSection } from "./-jahr-est.tsx";
+import { GbrGewerbesteuer } from "./-gbr-gewerbesteuer.tsx";
 import { GbrSection } from "./-gbr.tsx";
 import { GbrKapitalSection } from "./-gbr-kapital.tsx";
 import { GbrZuordnungSection } from "./-gbr-zuordnung.tsx";
@@ -74,6 +75,7 @@ function AnnualPage() {
         {data.gewinnermittlung !== "bilanz" && <EuerSection data={data} />}
         {data.est && <EstSection year={data.year} est={data.est} laufend={data.laufend} />}
         {data.gbr && <GbrSection report={data.gbr} vermerkt={data.euer.submitted !== null} />}
+        {data.gbrGewerbesteuer && <GbrGewerbesteuer key={data.year} data={data} daten={data.gbrGewerbesteuer} />}
         {data.gbrKapital && <GbrKapitalSection kapital={data.gbrKapital} />}
         {data.gbr && data.gbrZuordnung && (
           <GbrZuordnungSection year={data.year} buchungen={data.gbrZuordnung} partners={data.gbr.rows} vermerkt={data.euer.submitted !== null} />

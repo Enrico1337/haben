@@ -6,6 +6,7 @@ import { formatDate } from "../../lib/format.ts";
 import {
   getBetriebeBericht,
   getBetriebeUmsatzsteuer,
+  getBetriebeUstZahlungen,
   getBetriebeUstStandardzeitraum,
   getKostenstellenBericht,
   getReports,
@@ -14,7 +15,7 @@ import {
 import styles from "../../styles/auswertungen.css?url";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { Gesamtumsatz } from "../../components/Gesamtumsatz.tsx";
-import { ERSTES_JAHR, jahrText, laufendesJahr, LETZTES_JAHR, stichtagText } from "../../lib/jahre.ts";
+import { ERSTES_JAHR, jahrText, KALENDERJAHR, laufendesJahr, LETZTES_JAHR, stichtagText } from "../../lib/jahre.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { StandHinweis, StandSchalter } from "../../components/StandSchalter.tsx";
 import { AdvanceOpenTables, OpenTable } from "./-auswertungen-offen.tsx";
@@ -23,6 +24,7 @@ import { EuerCard, MonatsKarte } from "./-auswertungen-teile.tsx";
 import { KostenstellenAnsicht } from "./-auswertungen-kostenstellen.tsx";
 import { BetriebeAnsicht } from "./-auswertungen-betriebe.tsx";
 import { BetriebeUstAnsicht } from "./-auswertungen-betriebe-ust.tsx";
+import { BetriebeUstJahrAnsicht } from "./-auswertungen-betriebe-ust-jahr.tsx";
 import { SphaerenAnsicht } from "./-auswertungen-sphaeren.tsx";
 
 export const Route = createFileRoute("/_app/auswertungen")({
@@ -42,9 +44,9 @@ export const Route = createFileRoute("/_app/auswertungen")({
     // Bericht je Betrieb eines Einzelunternehmers (#484); `betrieb` ist die Gruppe: Betrieb (id), „ohneBetrieb“ oder „ohneKost1“
     betriebe: z.optional(z.literal("ja")),
     betrieb: z.optional(z.string().check(z.maxLength(40))),
-    // Umsatzsteuer je Betrieb (#484): Zeitraum wie die Voranmeldung, Monat 1 bis 12 oder Quartal 41 bis 44 (VatPeriod)
+    // Umsatzsteuer je Betrieb (#484): Zeitraum wie die Voranmeldung, Monat 1 bis 12 oder Quartal 41 bis 44 (VatPeriod), oder das Jahr (KALENDERJAHR)
     betriebeAnsicht: z.optional(z.literal("umsatzsteuer")),
-    ustZeitraum: z.optional(z.union([z.int().check(z.minimum(1), z.maximum(12)), z.int().check(z.minimum(41), z.maximum(44))])),
+    ustZeitraum: z.optional(z.union([z.int().check(z.minimum(1), z.maximum(12)), z.int().check(z.minimum(41), z.maximum(44)), z.literal(KALENDERJAHR)])),
     seite: z.optional(z.int().check(z.minimum(1), z.maximum(100_000))),
   }),
   loaderDeps: ({ search }) => search,
@@ -54,27 +56,37 @@ export const Route = createFileRoute("/_app/auswertungen")({
       const data = await getKostenstellenBericht({
         data: { year, monat: deps.monat, kost: deps.kost, seite: deps.seite ?? 1, dimension: deps.dimension, modus: deps.modus },
       });
-      return { kostenstellen: data, sphaeren: null, betriebe: null, betriebeUst: null, bericht: null };
+      return { kostenstellen: data, sphaeren: null, betriebe: null, betriebeUst: null, betriebeUstJahr: null, bericht: null };
     }
     if (deps.sphaeren) {
       const data = await getSphaerenBericht({ data: { year, monat: deps.monat, gruppe: deps.gruppe, seite: deps.seite ?? 1 } });
-      if (data) return { kostenstellen: null, sphaeren: data, betriebe: null, betriebeUst: null, bericht: null };
+      if (data) return { kostenstellen: null, sphaeren: data, betriebe: null, betriebeUst: null, betriebeUstJahr: null, bericht: null };
     }
-    if (deps.betriebe && deps.betriebeAnsicht === "umsatzsteuer") {
+    if (deps.betriebe && deps.betriebeAnsicht === "umsatzsteuer" && deps.ustZeitraum === KALENDERJAHR) {
+      const data = await getBetriebeUstZahlungen({ data: year });
+      if (data) return { kostenstellen: null, sphaeren: null, betriebe: null, betriebeUst: null, betriebeUstJahr: data, bericht: null };
+    } else if (deps.betriebe && deps.betriebeAnsicht === "umsatzsteuer") {
       const data = await getBetriebeUmsatzsteuer({ data: { year, month: deps.ustZeitraum ?? (await getBetriebeUstStandardzeitraum({ data: year })) } });
-      if (data) return { kostenstellen: null, sphaeren: null, betriebe: null, betriebeUst: data, bericht: null };
+      if (data) return { kostenstellen: null, sphaeren: null, betriebe: null, betriebeUst: data, betriebeUstJahr: null, bericht: null };
     } else if (deps.betriebe) {
       const data = await getBetriebeBericht({ data: { year, monat: deps.monat, gruppe: deps.betrieb, seite: deps.seite ?? 1 } });
-      if (data) return { kostenstellen: null, sphaeren: null, betriebe: data, betriebeUst: null, bericht: null };
+      if (data) return { kostenstellen: null, sphaeren: null, betriebe: data, betriebeUst: null, betriebeUstJahr: null, bericht: null };
     }
-    return { kostenstellen: null, sphaeren: null, betriebe: null, betriebeUst: null, bericht: await getReports({ data: { year, stichtag: deps.stichtag } }) };
+    return {
+      kostenstellen: null,
+      sphaeren: null,
+      betriebe: null,
+      betriebeUst: null,
+      betriebeUstJahr: null,
+      bericht: await getReports({ data: { year, stichtag: deps.stichtag } }),
+    };
   },
   head: () => ({ meta: [{ title: tabTitel("Auswertungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ReportsPage,
 });
 
 function ReportsPage() {
-  const { bericht, kostenstellen, sphaeren, betriebe, betriebeUst } = Route.useLoaderData();
+  const { bericht, kostenstellen, sphaeren, betriebe, betriebeUst, betriebeUstJahr } = Route.useLoaderData();
   const { jahr, monat, kost, gruppe, betrieb, seite } = Route.useSearch();
   const { wirtschaftsjahrBeginn, wirtschaftsjahr } = Route.useRouteContext();
   const jahrOderLaufendes = jahr ?? laufendesJahr(wirtschaftsjahrBeginn);
@@ -82,6 +94,7 @@ function ReportsPage() {
     return <KostenstellenAnsicht data={kostenstellen} jahr={jahrOderLaufendes} wj={wirtschaftsjahr} monat={monat} kost={kost} seite={seite ?? 1} />;
   if (sphaeren) return <SphaerenAnsicht data={sphaeren} jahr={jahrOderLaufendes} wj={wirtschaftsjahr} monat={monat} gruppe={gruppe} seite={seite ?? 1} />;
   // Betriebe gibt es nur im Einzelunternehmen, das immer im Kalenderjahr rechnet; die Umsatzsteuer ohnehin (§ 16 Abs. 1 Satz 2 UStG)
+  if (betriebeUstJahr) return <BetriebeUstJahrAnsicht data={betriebeUstJahr} jahr={jahrOderLaufendes} />;
   if (betriebeUst) return <BetriebeUstAnsicht data={betriebeUst} jahr={jahrOderLaufendes} />;
   if (betriebe) return <BetriebeAnsicht data={betriebe} jahr={jahrOderLaufendes} wj={wirtschaftsjahr} monat={monat} betrieb={betrieb} seite={seite ?? 1} />;
   return bericht && <BerichtSeite bericht={bericht} />;

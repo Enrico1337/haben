@@ -1,4 +1,5 @@
 import { isKapitalgesellschaft, ownerLabels } from "@haben/core";
+import { DatumFeld } from "../../../components/DatumFeld.tsx";
 import { Field } from "../../../components/Field.tsx";
 import { Select, type SelectOption } from "../../../components/Select.tsx";
 import { formatDate } from "../../../lib/format.ts";
@@ -14,7 +15,8 @@ function paymentHintText(payment: "bank" | "privat" | "kasse", gesellschaft: boo
 
 /**
  * Feld „Bezahlung“ in den Belegdaten (#1975): Geschäftskonto, privat oder Kasse als Auswahl, darunter der Hinweis aus
- * früheren Belegen und an einer Gutschrift über die Bank das Häkchen „Erstattet bereits Bezahltes“
+ * früheren Belegen und an einer Gutschrift über die Bank das Häkchen „Erstattet bereits Bezahltes“. Bei „Privat bezahlt
+ * (Privateinlage)“ steht darunter „Bezahlt am“ (#3625), vorbelegt mit dem Belegdatum.
  */
 export function Bezahlung({ f, data }: { f: DocumentFormState; data: Detail }) {
   const { payment, setPayment, erstattetBezahltes, setErstattetBezahltes, gross, touch } = f;
@@ -28,6 +30,25 @@ export function Bezahlung({ f, data }: { f: DocumentFormState; data: Detail }) {
       <Field label="Bezahlung" hint={data.paymentHint ? <BezahlungHinweis f={f} data={data} /> : undefined}>
         {(control) => <Select {...control} value={payment} options={optionen} onChange={(next) => touch(setPayment)(next as typeof payment)} />}
       </Field>
+      {/* Nur bei privat bezahlt (#3625): der Tag des Abflusses, vorbelegt mit dem Belegdatum und nicht davor */}
+      {payment === "privat" && (
+        <Field
+          label="Bezahlt am"
+          error={f.error("paidAt")}
+          hint="Leer oder das Belegdatum: wie bisher. Ein späterer Tag bis heute bucht den Beleg am Belegdatum und die Zahlung an diesem Tag; die Vorsteuer zählt im Monat des Belegdatums, soweit die Leistung bis dahin ausgeführt ist."
+        >
+          {(control) => (
+            <DatumFeld
+              {...control}
+              value={f.paidAt}
+              min={f.documentDate || undefined}
+              max={data.today}
+              onChange={touch(f.setPaidAt)}
+              disabled={f.fieldsDisabled}
+            />
+          )}
+        </Field>
+      )}
       {/* Nur an einer Gutschrift über die Bank: sie mindert ein schon bezahltes Entgelt, die Vorsteuer wartet auf den Ausgleich */}
       {gross !== null && gross < 0 && payment === "bank" && (
         <div className="checkbox-hinted">

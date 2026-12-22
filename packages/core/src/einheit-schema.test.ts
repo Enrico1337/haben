@@ -22,7 +22,7 @@ import type { treatmentIssues } from "./treatment.ts";
 import type { VerprobungsAbweichung } from "./ust-verprobung.ts";
 
 // Die Typen prüft der Typecheck (`bun run typecheck`): expectTypeOf tut zur Laufzeit nichts, und kompiliert eine Zeile unter
-// `@ts-expect-error` doch, meldet tsc die Direktive als unbenutzt (#1132).
+// `@ts-expect-error` doch, meldet er die Direktive als unbenutzt (#1132).
 const nullbar = () => inCents(z.number().int()).nullable();
 
 describe("Zod-Schemas mit Einheit", () => {

@@ -45,7 +45,7 @@ describe.skipIf(!testDatabaseUrl)("POST /rechnungen/{id}/festschreiben mit Recht
     ).id;
   }, 30_000);
 
-  async function draft(externalSource: string, externalId: string, language: "de" | "en" = "de") {
+  async function draft(externalSource: string, externalId: string, language: "de" | "en" = "de", overrides: Record<string, unknown> = {}) {
     const input = rechnungen.draftSchema.parse({
       contactId,
       language,
@@ -61,6 +61,7 @@ describe.skipIf(!testDatabaseUrl)("POST /rechnungen/{id}/festschreiben mit Recht
       taxTreatment: "kleinunternehmer",
       priceMode: "brutto",
       lines: [{ description: "Steuer-Software 2026", quantity: 1000, unit: "Stk.", unitPrice: 1_990, taxRate: 0 }],
+      ...overrides,
     });
     return (await rechnungen.createDraftForReference(actor, input, { externalSource, externalId })).invoice;
   }
@@ -145,6 +146,54 @@ describe.skipIf(!testDatabaseUrl)("POST /rechnungen/{id}/festschreiben mit Recht
     expect(sent[0]!.text).toContain(language === "de" ? "19,90" : "€19.90");
     expect(sent[0]!.text).not.toMatch(/zahlbar bis zum|payable by/);
     expect(sent[0]!.html).not.toMatch(/zahlbar bis zum|payable by/);
+  });
+
+  it("auch unbezahlte Entwürfe nur mit dem Schalter am Token; ohne das Recht bleibt er aus (#1918)", async () => {
+    await draft("ebay", "0");
+    const offen = (externalId: string) => draft("ebay", externalId, "de", { paymentMethod: "ueberweisung", paidVia: null, paidOn: null, paymentTermDays: 14 });
+    const ohne = await mcp.createMcpToken({ name: "eBay", days: 365, scopes: ["rechnungen:festschreiben"], finalizeSource: "ebay" }, new Date(), actor);
+    const mit = await mcp.createMcpToken(
+      { name: "Abo", days: 365, scopes: ["rechnungen:festschreiben"], finalizeSource: "ebay", finalizeUnpaid: true },
+      new Date(),
+      actor,
+    );
+    // Ohne das Recht zum Festschreiben bleibt der Schalter nicht am Token hängen
+    await mcp.createMcpToken({ name: "Shop", days: 30, scopes: ["rechnungen:entwuerfe"], finalizeUnpaid: true }, new Date(), actor);
+    const tokens = await mcp.listMcpTokens(new Date(), actor);
+    expect(tokens.map((t) => [t.name, t.finalizeUnpaid]).sort()).toEqual([
+      ["Abo", true],
+      ["Shop", false],
+      ["eBay", false],
+    ]);
+
+    // Der Schalter steht als eigenes Ereignis im Änderungsprotokoll, mit dem Konto, das das Token angelegt hat
+    const ereignisse = (id: string) => sql`select action, actor from token_events where token_id = ${id} order by id`;
+    expect((await ereignisse(mit.id)).map((e) => ({ ...e }))).toEqual([
+      { action: "angelegt", actor },
+      { action: "unbezahlt-freigegeben", actor },
+    ]);
+    expect((await ereignisse(ohne.id)).map((e) => ({ ...e }))).toEqual([{ action: "angelegt", actor }]);
+    const protokoll = await sql`select actor, new_value->>'action' as action from audit_log
+      where table_name = 'token_events' and new_value->>'token_id' = ${mit.id} order by seq`;
+    expect(protokoll.map((e) => ({ ...e }))).toEqual([
+      { actor, action: "angelegt" },
+      { actor, action: "unbezahlt-freigegeben" },
+    ]);
+
+    const eins = await offen("1");
+    const abgelehnt = await post(ohne.token, eins.id);
+    expect(abgelehnt.status).toBe(422);
+    expect(await abgelehnt.json()).toMatchObject({ error: { message: expect.stringMatching(/Bereits bezahlt/) } });
+    expect((await rechnungen.getInvoice(eins.id))!.invoice.status).toBe("draft");
+
+    const response = await post(mit.token, eins.id);
+    const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(200);
+    // Offen wie von Hand festgeschrieben: bezahlt ist sie erst mit der Zuordnung im Bankabgleich
+    expect(body).toMatchObject({ id: eins.id, status: "final", paymentMethod: "ueberweisung", festgeschrieben: true, open: 1_990, paid: 0 });
+    expect(await (await post(mit.token, eins.id)).json()).toMatchObject({ number: body.number, festgeschrieben: false });
+    const [audit] = await sql`select actor from audit_log where table_name = 'invoices' and row_id = ${eins.id} order by id desc limit 1`;
+    expect(audit!.actor).toBe(`api:${mit.id}:Abo`);
   });
 
   it("mit senden ohne E-Mail-Adresse 422, und der Entwurf bleibt Entwurf", async () => {

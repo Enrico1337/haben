@@ -74,8 +74,11 @@ export interface FastbillClientOptions {
   maxRetries?: number;
   /** Zeitgrenze je Anfrage samt Antwort (Standard 60 s); danach gilt sie als Netzwerkfehler und wird wiederholt. */
   timeoutMs?: number;
-  /** Meldet, wie lange der Client wegen der Stundengrenze oder einer Antwort 429 von FastBill wartet, etwa für die Fortschrittsanzeige. */
-  onRateLimitWait?: (ms: number) => void;
+  /**
+   * Meldet, wie lange der Client wegen der Stundengrenze oder einer Antwort 429 von FastBill wartet, etwa für die
+   * Fortschrittsanzeige. Der Client schläft erst, wenn das fertig ist; scheitert es, scheitert der Aufruf.
+   */
+  onRateLimitWait?: (ms: number) => void | Promise<void>;
   sleep?: (ms: number) => Promise<void>;
   /** Uhr für die Drosselung (Standard Date.now) – für Tests injizierbar. */
   now?: () => number;
@@ -107,7 +110,7 @@ export class FastbillClient {
   readonly #minIntervalMs: number;
   readonly #maxRetries: number;
   readonly #timeoutMs: number;
-  readonly #onRateLimitWait: ((ms: number) => void) | undefined;
+  readonly #onRateLimitWait: ((ms: number) => void | Promise<void>) | undefined;
   readonly #sleep: (ms: number) => Promise<void>;
   readonly #now: () => number;
   readonly #signal: AbortSignal | undefined;
@@ -333,7 +336,7 @@ export class FastbillClient {
         const retryAfter = parseRetryAfter(res.headers.get("retry-after"), this.#now());
         const wait = retryAfter ?? backoff(attempt);
         // FastBill bremst selbst, etwa weil andere Programme dieselbe Stundengrenze nutzen: wie die eigene Grenze melden
-        if (res.status === 429) this.#onRateLimitWait?.(wait);
+        if (res.status === 429) await this.#onRateLimitWait?.(wait);
         await this.#sleep(wait);
         continue;
       }
@@ -354,7 +357,7 @@ export class FastbillClient {
         const oldest = this.#starts[this.#starts.length - this.#callsPerHour]!;
         const wait = oldest + HOUR_MS - this.#now();
         if (wait > 0) {
-          this.#onRateLimitWait?.(wait);
+          await this.#onRateLimitWait?.(wait);
           await this.#sleep(wait);
         }
       }

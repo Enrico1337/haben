@@ -1,9 +1,12 @@
-import { createElement } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Betragszeile } from "../lib/betragszeile.ts";
+import { dauerbelegPlatzhalter } from "../lib/dauerbeleg.ts";
+import type { PlaceholderGroup } from "../lib/placeholders.ts";
 import { flaecheMenuePunkt } from "./DauerbelegFlaeche.tsx";
-import { DauerbelegPositionen, positionenStep, satzAuswahl } from "./DauerbelegPositionen.tsx";
+import { BeschreibungFeld, DauerbelegPositionen, positionenStep, satzAuswahl } from "./DauerbelegPositionen.tsx";
+import type { PlaceholderControlProps } from "./PlaceholderField.tsx";
 
 // Die Kontaktauswahl des Formulars zieht die Server Functions und damit die Umgebungsprüfung nach; hier wird nichts davon
 // gebraucht, die Beträge stehen ohne Kontakte da
@@ -31,7 +34,7 @@ const zeile = (patch: Partial<Betragszeile>): Betragszeile => ({
   ...patch,
 });
 
-const render = (amounts: Betragszeile[], parsed: { net: number; tax: number }[]) =>
+const render = (amounts: Betragszeile[], parsed: { net: number; tax: number }[], platzhalter: PlaceholderGroup[] = []) =>
   renderToStaticMarkup(
     createElement(DauerbelegPositionen, {
       error: () => undefined,
@@ -41,6 +44,7 @@ const render = (amounts: Betragszeile[], parsed: { net: number; tax: number }[])
         { value: "internet", label: "Internet" },
       ],
       amounts,
+      platzhalter,
       parsed,
       nachweis: "ausweis" as const,
       sums: { net: 100_000, tax: 19_000, gross: 119_000 },
@@ -73,6 +77,28 @@ describe("Positionen: Kategorie und Fläche je Position (#2816, #2812)", () => {
     expect(html).toContain('aria-label="Kategorie Position 2"');
     expect(html).not.toContain('value="Miete"');
     expect(html).toContain('value="Telefon"');
+  });
+
+  it("jede Position zeigt ihr Beschreibungsfeld mit ihrem Wert und höchstens 200 Zeichen (#3612)", () => {
+    const html = render(
+      [
+        zeile({ key: 1, taxRate: 700, net: "30,00", tax: "2,10", gross: "32,10", description: "Frischwasser" }),
+        zeile({ key: 2, taxRate: 0, net: "10,00", tax: "0,00", gross: "10,00", description: "Abwasser" }),
+      ],
+      [
+        { net: 3_000, tax: 210 },
+        { net: 1_000, tax: 0 },
+      ],
+    );
+    expect(html).toMatch(/aria-label="Beschreibung Position 1"[^>]*value="Frischwasser"/);
+    expect(html).toMatch(/aria-label="Beschreibung Position 2"[^>]*value="Abwasser"/);
+    expect(html).toMatch(/aria-label="Beschreibung Position 1"[^>]*maxlength="200"/);
+    expect(html).toContain('name="beschreibung-1"');
+  });
+
+  it("eine leere Beschreibung bleibt ein leeres Feld", () => {
+    const html = render([zeile({ key: 1, description: "" })], [{ net: 100_000, tax: 19_000 }]);
+    expect(html).toMatch(/aria-label="Beschreibung Position 1"[^>]*value=""/);
   });
 
   it("die Fläche steht als Unterzeile an der Miete, mit Rechnung und Entnahme nach dem Satz", () => {
@@ -207,5 +233,65 @@ describe("Positionen: eine Reihe erst, wenn die Kategorie lesbar bleibt (#355)",
     expect(positionenStep(520)).toBe("schmal");
     expect(positionenStep(719)).toBe("schmal");
     expect(positionenStep(720)).toBe("breit");
+  });
+});
+
+/** Alle Elemente des Baums, den BeschreibungFeld zurückgibt, ohne ihn zu rendern */
+function elemente(node: ReactNode): ReactElement<Record<string, unknown>>[] {
+  if (!node || typeof node !== "object" || !("props" in node)) return [];
+  const el = node as ReactElement<{ children?: ReactNode }>;
+  return [el as ReactElement<Record<string, unknown>>, ...[el.props.children].flat(Infinity).flatMap((kind) => elemente(kind as ReactNode))];
+}
+
+const platzhalterControl: PlaceholderControlProps = {
+  id: "beschreibung-3",
+  "aria-describedby": undefined,
+  "aria-invalid": undefined,
+  "aria-autocomplete": "list",
+  "aria-controls": undefined,
+  "aria-activedescendant": undefined,
+};
+
+describe("Positionen: Beschreibung der Position ist verdrahtet (#3612)", () => {
+  it("schreibt eine Eingabe in amounts[].description der Position", () => {
+    const updateAmount = vi.fn();
+    const baum = BeschreibungFeld({
+      error: () => undefined,
+      platzhalter: [],
+      updateAmount,
+      a: zeile({ key: 3, description: "" }),
+      nummer: 2,
+    });
+    const feld = elemente(baum).find((el) => el.props.label === "Beschreibung");
+    expect(feld).toBeTruthy();
+    const eingabe = (
+      feld!.props.children as (control: PlaceholderControlProps) => ReactElement<{
+        name: string;
+        maxLength: number;
+        onChange: (event: { target: { value: string } }) => void;
+      }>
+    )(platzhalterControl);
+    expect(eingabe.props.name).toBe("beschreibung-3");
+    expect(eingabe.props.maxLength).toBe(200);
+    eingabe.props.onChange({ target: { value: "Frischwasser" } });
+    expect(updateAmount).toHaveBeenCalledTimes(1);
+    expect(updateAmount).toHaveBeenCalledWith(3, { description: "Frischwasser" });
+  });
+
+  it("bietet im Beschreibungsfeld die Platzhalter des Termins an und warnt nicht vor {monat}", () => {
+    const platzhalter = dauerbelegPlatzhalter("2026-10-20");
+    const html = render(
+      [zeile({ key: 3, taxRate: 700, net: "20,00", tax: "1,40", gross: "21,40", description: "Frischwasser {monat}" })],
+      [{ net: 2_000, tax: 140 }],
+      platzhalter,
+    );
+    expect(html).toContain('aria-label="Platzhalter für Beschreibung"');
+    // Die Vorlage behält den Platzhalter; Haben setzt ihn erst am erzeugten Termin-Beleg ein
+    expect(html).toMatch(/aria-label="Beschreibung Position 1"[^>]*value="Frischwasser \{monat\}"/);
+    expect(html).not.toContain("kennt Haben hier nicht");
+    const baum = BeschreibungFeld({ error: () => undefined, platzhalter, updateAmount: () => {}, a: zeile({ key: 3 }), nummer: 1 });
+    const feld = elemente(baum).find((el) => el.props.label === "Beschreibung")!;
+    const groups = feld.props.placeholders as PlaceholderGroup[];
+    expect(groups.flatMap((g) => g.items.map((i) => i.key))).toEqual(["monat", "jahr", "quartal", "zeitraum"]);
   });
 });

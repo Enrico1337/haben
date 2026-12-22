@@ -117,6 +117,6 @@ describe("Bank-Sachkonten in den Regeln der Buchhaltung", () => {
       habenJahr: haben,
       saldo: soll - haben,
     });
-    expect(kontenkennzahlen([row("1200", 10_000, 0), row("1201", 2_500, 500), row("1290", 1_000, 0)]).bank).toBe(12_000);
+    expect(kontenkennzahlen([row("1200", 10_000, 0), row("1201", 2_500, 500), row("1290", 1_000, 0)], 0).bank).toBe(12_000);
   });
 });

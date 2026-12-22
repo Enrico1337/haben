@@ -18,14 +18,15 @@ export function ManuelleBankDublette({
   umsatz,
   busy,
   suchen,
+  onAbbrechen,
   onMarkieren,
 }: {
   umsatz: Umsatz;
   busy: boolean;
   suchen: (suche: string) => Promise<Originale>;
+  onAbbrechen: () => void;
   onMarkieren: (input: { originalId: string; requestId: string }) => void;
 }) {
-  const [offen, setOffen] = useState(false);
   const [suche, setSuche] = useState("");
   const [stand, setStand] = useState<{ suche: string; treffer: Originale; fehlgeschlagen: boolean } | null>(null);
   const [original, setOriginal] = useState<{ umsatz: Originale[number]; requestId: string } | null>(null);
@@ -33,7 +34,7 @@ export function ManuelleBankDublette({
   const { form, check, error } = useSubmitCheck({ original: original ? null : "Wähle den Originalumsatz aus der Liste." });
 
   useEffect(() => {
-    if (!offen || original) return;
+    if (original) return;
     let gilt = true;
     const timer = setTimeout(() => {
       void suchen(suche).then(
@@ -45,14 +46,7 @@ export function ManuelleBankDublette({
       gilt = false;
       clearTimeout(timer);
     };
-  }, [offen, original, suche, suchen]);
-
-  if (!offen)
-    return (
-      <button type="button" className="btn" disabled={busy} onClick={() => setOffen(true)}>
-        Ist eine Dublette von …
-      </button>
-    );
+  }, [original, suche, suchen]);
 
   const aktuell = stand?.suche === suche ? stand : null;
   const treffer = aktuell?.treffer ?? [];
@@ -77,16 +71,7 @@ export function ManuelleBankDublette({
         )}
       </Field>
       <div className="actions">
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          onClick={() => {
-            setOffen(false);
-            setOriginal(null);
-            setSuche("");
-          }}
-        >
+        <button type="button" className="btn" disabled={busy} onClick={onAbbrechen}>
           Abbrechen
         </button>
         <button

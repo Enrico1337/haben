@@ -6,11 +6,14 @@ import { setLiquiditaetLohn, setLiquiditaetZahlungsverhalten, setMindestbestand 
 import { authMiddleware, readMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
 
-/** Liquiditätsvorschau für die Seite „Auswertungen › Liquidität“ (#1381); `ueberfaellige: false` lässt überfällige Forderungen weg */
+/**
+ * Liquiditätsvorschau für die Seite „Auswertungen › Liquidität“ (#1381); `ueberfaellige: false` lässt überfällige Forderungen
+ * weg, `skonto: true` nimmt Verbindlichkeiten zum Skonto-Termin (#2538)
+ */
 export const getLiquiditaet = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
-  .validator(z.object({ horizont: z.enum(HORIZONT_KEYS), ueberfaellige: z.boolean() }))
-  .handler(({ data }) => liquiditaetsvorschau(today(), data.horizont, { ueberfaellige: data.ueberfaellige }));
+  .validator(z.object({ horizont: z.enum(HORIZONT_KEYS), ueberfaellige: z.boolean(), skonto: z.boolean() }))
+  .handler(({ data }) => liquiditaetsvorschau(today(), data.horizont, { ueberfaellige: data.ueberfaellige, skonto: data.skonto }));
 
 /**
  * Für „Zu erledigen“ in der Übersicht: erster Tag der nächsten 13 Wochen unter dem Mindestbestand, sonst null. Ein Fehler

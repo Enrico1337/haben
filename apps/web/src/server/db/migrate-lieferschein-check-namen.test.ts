@@ -13,7 +13,7 @@ const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
  * englisch wie ihre Nachbarn.
  * Bestehende Entwürfe bleiben, die Prüfungen greifen unter den neuen Namen wie vorher.
  */
-describe.skipIf(!testDatabaseUrl)("Migration 0485: Namen der Prüfungen an Empfänger und Bezug (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Migration 0485: Namen der Prüfungen an Empfänger und Bezug (Postgres)", { timeout: 30_000 }, () => {
   let sql: postgres.Sql;
   let migrateAll: () => Promise<void>;
   let previous: string | undefined;

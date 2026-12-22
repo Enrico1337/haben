@@ -1,5 +1,5 @@
 /*
- * Liquiditätsvorschau (#1381): Kontostände und datierte Posten aus offenen Posten, Dauerbelegen, wiederkehrenden Rechnungen,
+ * Liquiditätsvorschau (#1381): Kontostände und datierte Posten aus offenen Posten, Zahlungsplänen, Dauerbelegen, wiederkehrenden Rechnungen,
  * Umsatzsteuer, Vorauszahlungen, Darlehensraten und Löhnen samt Lohnsteuer und Beiträgen; den Verlauf rechnet
  * `packages/core/src/liquiditaet.ts`. Liest nur, schreibt keine Tabelle.
  *

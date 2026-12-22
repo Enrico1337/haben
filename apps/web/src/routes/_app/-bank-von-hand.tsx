@@ -2,12 +2,13 @@ import { useGbrPartnerFeld } from "../../components/GbrPartnerSelect.tsx";
 import { amountError, formatDecimal, formatEuro, parseEuro } from "@haben/core";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { Field } from "../../components/Field.tsx";
 import { FormDialog } from "../../components/FormDialog.tsx";
+import type { ActionMenuItem } from "../../components/MoreActionsMenu.tsx";
 import { Select } from "../../components/Select.tsx";
-import { errorMessage, formatDate, formatDateTime } from "../../lib/format.ts";
+import { errorMessage, formatDate } from "../../lib/format.ts";
 import { fundstelleSetzenFn, umsatzEintragenFn, umsatzStornierenFn } from "../../server/functions/bank-von-hand.ts";
 import { useHeute } from "../../lib/heute.ts";
 import type { Data, Detail } from "./-bank-daten.ts";
@@ -254,6 +255,7 @@ function FundstelleFormular({
     <form
       noValidate
       aria-label="Fundstelle ändern"
+      className="stack"
       onSubmit={nachPruefung((e) => {
         e.preventDefault();
         onSave(String(new FormData(e.currentTarget).get("fundstelle")));
@@ -276,7 +278,7 @@ function FundstelleFormular({
  * Herkunft „von Hand“ am gewählten Umsatz: Fundstelle mit Ändern (eine neue Zeile, die frühere bleibt im Verlauf) und, solange nicht
  * storniert, Stornieren
  */
-export function VonHandAngaben({ detail }: { detail: Detail }) {
+export function useVonHandAktionen(detail: Detail, fokusNach: (ziel: "pfeil") => void): { punkte: ActionMenuItem[]; bereich: ReactNode; offen: boolean } {
   const router = useRouter();
   const stornieren = useServerFn(umsatzStornierenFn);
   const fundstelleSetzen = useServerFn(fundstelleSetzenFn);
@@ -285,7 +287,7 @@ export function VonHandAngaben({ detail }: { detail: Detail }) {
   const [fehler, setFehler] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const angaben = detail.vonHand;
-  if (!angaben) return null;
+  if (!angaben) return { punkte: [], bereich: null, offen: false };
   const tx = detail.transaction;
 
   async function ausfuehren(aktion: () => Promise<unknown>) {
@@ -293,6 +295,7 @@ export function VonHandAngaben({ detail }: { detail: Detail }) {
     setFehler(null);
     try {
       await aktion();
+      fokusNach("pfeil");
       setAendern(false);
       await router.invalidate();
     } catch (error) {
@@ -302,39 +305,42 @@ export function VonHandAngaben({ detail }: { detail: Detail }) {
     }
   }
 
-  const herkunft = angaben.stornoVon ? "Storno, von Hand" : angaben.storniert ? "Von Hand eingetragen, storniert" : "Von Hand eingetragen";
-  return (
-    <div className="stack" style={{ gap: 8 }}>
-      <div className="section-label">Herkunft</div>
-      <div className="history-row">
-        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-          <span>
-            {herkunft} am {formatDateTime(angaben.createdAt)}
-          </span>
-          {!angaben.stornoVon && (
-            <span className="small muted" style={{ overflowWrap: "anywhere" }}>
-              Fundstelle: {angaben.reference || "noch nicht eingetragen"}
-            </span>
-          )}
-        </div>
-        {!angaben.stornoVon && !angaben.storniert && (
-          <button type="button" className="btn btn-sm btn-danger" onClick={() => setFragen(true)} disabled={busy}>
-            Stornieren
-          </button>
-        )}
-        {!aendern && !angaben.stornoVon && (
-          <button type="button" className="btn btn-sm" onClick={() => setAendern(true)} disabled={busy}>
-            Fundstelle ändern
-          </button>
-        )}
-      </div>
+  const punkte: ActionMenuItem[] = angaben.stornoVon
+    ? []
+    : [
+        {
+          key: "fundstelle",
+          label: angaben.reference ? "Fundstelle ändern" : "Fundstelle eintragen",
+          icon: "pencil",
+          disabled: busy,
+          onSelect: () => setAendern(true),
+        },
+        ...(angaben.storniert
+          ? []
+          : [
+              {
+                key: "storno",
+                label: "Umsatz stornieren",
+                icon: "close" as const,
+                trenner: true,
+                danger: true,
+                disabled: busy,
+                onSelect: () => setFragen(true),
+              },
+            ]),
+      ];
+  const bereich = (
+    <>
       {aendern && (
         <FundstelleFormular
           fundstelle={angaben.reference}
           label={vonHandTexte(angaben.kontoZweck).fundstelle}
           busy={busy}
           onSave={(reference) => void ausfuehren(() => fundstelleSetzen({ data: { transactionId: tx.id, reference } }))}
-          onCancel={() => setAendern(false)}
+          onCancel={() => {
+            fokusNach("pfeil");
+            setAendern(false);
+          }}
         />
       )}
       {fehler && (
@@ -360,6 +366,7 @@ export function VonHandAngaben({ detail }: { detail: Detail }) {
           zurücknehmen. Danach trägst du den Umsatz richtig neu ein.
         </p>
       </ConfirmDialog>
-    </div>
+    </>
   );
+  return { punkte, bereich, offen: aendern };
 }

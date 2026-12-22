@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
@@ -123,7 +124,9 @@ test("Rest einer Zahlung als Überzahlung zuordnen und die Rückzahlung genau di
     await gehe(page, `/bank?konto=${kontoId}`);
     await umsaetze.locator(".tx-row", { hasText: "+120,00" }).click();
     const knopf = zuordnung.getByRole("button", { name: "Voll zuordnen, Rest 20,00 € als Überzahlung" });
-    await expect(knopf).toBeVisible();
+    // Erst weiter, wenn rechts der gewählte Umsatz steht; sonst gehört das Menü noch zum vorigen
+    await expect(zuordnung).toContainText("+120,00");
+    await wegWaehlen(zuordnung, "Rest ausbuchen");
     await knopf.click();
     await expect(zuordnung).toContainText(`Rechnung ${nummer}`);
     await expect(zuordnung).toContainText("Überzahlung");
@@ -133,7 +136,8 @@ test("Rest einer Zahlung als Überzahlung zuordnen und die Rückzahlung genau di
   await test.step("Ausgang über 20,00 €: Rückzahlung der Überzahlung vom 05.10.2026", async () => {
     await gehe(page, `/bank?konto=${kontoId}`);
     await umsaetze.locator(".tx-row", { hasText: "−20,00" }).click();
-    await zuordnung.getByRole("button", { name: "Direkt buchen", exact: true }).click();
+    await expect(zuordnung).toContainText("−20,00");
+    await wegWaehlen(zuordnung, "Direkt buchen");
     await zuordnung.getByLabel("Buchen als").selectOption({ label: "Rückzahlung einer Überzahlung" });
     await expect(zuordnung.getByLabel("Überzahlung", { exact: true })).toContainText("Nordwerk Software GmbH · 05.10.2026 · offen 20,00 €");
     await zuordnung.getByRole("button", { name: "Buchen", exact: true }).click();
@@ -149,6 +153,8 @@ test("Rest einer Zahlung als Überzahlung zuordnen und die Rückzahlung genau di
     await gehe(page, `/bank?konto=${privatKontoId}`);
     await umsaetze.locator(".tx-row", { hasText: "+120,00" }).click();
     await expect(zuordnung).toContainText(privatNummer);
-    await expect(zuordnung.getByRole("button", { name: /als Überzahlung/ })).toHaveCount(0);
+    await zuordnung.getByRole("button", { name: "Weitere Möglichkeiten" }).click();
+    await expect(zuordnung.getByRole("menuitem", { name: "Aufteilen" })).toBeVisible();
+    await expect(zuordnung.getByRole("menuitem", { name: "Rest ausbuchen" })).toHaveCount(0);
   });
 });

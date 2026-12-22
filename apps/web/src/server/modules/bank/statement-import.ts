@@ -17,6 +17,7 @@ import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { exchangeRateLookup } from "../stammdaten/index.ts";
 import { importAccount } from "./import-konto.ts";
+import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { recordDuplicateCandidates } from "./duplicate-scan.ts";
 import { vortagspaare, vortagsverdacht } from "./fints-vortag.ts";
 import { lockImportObservations, recordImportObservations } from "./import-observations.ts";
@@ -72,7 +73,11 @@ export async function importStatement(
   }
   const hinweis = futureDateHint(statement.transactions, today());
   if (hinweis) statement = { ...statement, warnings: [...statement.warnings, hinweis] };
-  return withActor(actor, (tx) => storeStatement(tx, statement, { filename: file.filename, sha256: sha256Of(file.bytes) }, accountId, stichtagModus));
+  const ergebnis = await withActor(actor, (tx) =>
+    storeStatement(tx, statement, { filename: file.filename, sha256: sha256Of(file.bytes) }, accountId, stichtagModus),
+  );
+  if (ergebnis.added > 0) await zuordnenNachImport();
+  return ergebnis;
 }
 
 /**

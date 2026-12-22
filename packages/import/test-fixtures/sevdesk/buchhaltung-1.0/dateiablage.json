@@ -1,0 +1,373 @@
+{
+  "Document": {
+    "objects": [
+      {
+        "additionalInformation": null,
+        "baseObject": {
+          "id": "5003",
+          "objectName": "Invoice"
+        },
+        "contentHash": null,
+        "create": "2026-12-17T00:15:46+01:00",
+        "createUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "description": null,
+        "documentNumber": null,
+        "extension": "pdf",
+        "filename": "<anon>",
+        "filesize": "1234",
+        "folder": {
+          "id": "2004",
+          "objectName": "DocumentFolder"
+        },
+        "id": "3001",
+        "mimeType": "application/pdf",
+        "object": {
+          "id": "7002",
+          "objectName": "Contact"
+        },
+        "objectName": "Document",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "update": "2026-12-17T00:15:46+01:00",
+        "updateUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        }
+      },
+      {
+        "additionalInformation": null,
+        "baseObject": {
+          "id": "6008",
+          "objectName": "Order"
+        },
+        "contentHash": null,
+        "create": "2026-10-19T23:05:12+02:00",
+        "createUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "description": null,
+        "documentNumber": null,
+        "extension": "pdf",
+        "filename": "<anon>",
+        "filesize": "1234",
+        "folder": {
+          "id": "2009",
+          "objectName": "DocumentFolder"
+        },
+        "id": "3006",
+        "mimeType": "application/pdf",
+        "object": {
+          "id": "7007",
+          "objectName": "Contact"
+        },
+        "objectName": "Document",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "update": "2026-10-19T23:05:12+02:00",
+        "updateUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        }
+      },
+      {
+        "additionalInformation": null,
+        "contentHash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "create": "2023-08-18T10:46:30+02:00",
+        "createUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "description": null,
+        "documentNumber": null,
+        "extension": "pdf",
+        "filename": "<anon>",
+        "filesize": "1234",
+        "folder": {
+          "id": "2012",
+          "objectName": "DocumentFolder"
+        },
+        "id": "3010",
+        "mimeType": "application/pdf",
+        "object": {
+          "id": "7011",
+          "objectName": "Contact"
+        },
+        "objectName": "Document",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "update": "2023-08-18T10:47:00+02:00",
+        "updateUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        }
+      },
+      {
+        "additionalInformation": null,
+        "contentHash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "create": "2026-12-17T00:14:08+01:00",
+        "createUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "description": null,
+        "documentNumber": null,
+        "extension": "pdf",
+        "filename": "<anon>",
+        "filesize": "1234",
+        "id": "3013",
+        "mimeType": "application/pdf",
+        "objectName": "Document",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "update": "2026-12-17T00:14:08+01:00",
+        "updateUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        }
+      },
+      {
+        "additionalInformation": null,
+        "contentHash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "create": "2026-11-09T23:46:51+01:00",
+        "createUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        },
+        "description": null,
+        "documentNumber": null,
+        "extension": "png",
+        "filename": "<anon>",
+        "filesize": "1234",
+        "id": "3014",
+        "mimeType": "image/png",
+        "objectName": "Document",
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "update": "2026-11-09T23:46:51+01:00",
+        "updateUser": {
+          "id": "9005",
+          "objectName": "SevUser"
+        }
+      }
+    ]
+  },
+  "DocumentFolder": {
+    "objects": [
+      {
+        "additionalInformation": null,
+        "create": "2023-07-04T22:56:48+02:00",
+        "id": "2012",
+        "name": "<anon>",
+        "object": {
+          "academicTitle": null,
+          "additionalInformation": null,
+          "bankAccount": null,
+          "bankNumber": null,
+          "birthday": null,
+          "buyerReference": null,
+          "category": {
+            "id": "3",
+            "objectName": "Category"
+          },
+          "create": "2023-07-04T18:16:31+02:00",
+          "customerNumber": "<anon>",
+          "defaultCashbackPercent": null,
+          "defaultCashbackTime": null,
+          "defaultDiscountAmount": null,
+          "defaultDiscountPercentage": "1",
+          "defaultShowVat": "1",
+          "defaultTimeToPay": "14",
+          "description": "<anon>",
+          "exemptVat": "0",
+          "familyname": null,
+          "gender": null,
+          "governmentAgency": "0",
+          "id": "7011",
+          "mandateReference": null,
+          "name": "<anon>",
+          "name2": null,
+          "objectName": "Contact",
+          "sevClient": {
+            "id": "1",
+            "objectName": "SevClient"
+          },
+          "status": "1000",
+          "surename": null,
+          "taxNumber": null,
+          "taxOffice": null,
+          "taxType": null,
+          "titel": null,
+          "update": "2026-12-14T23:49:02+01:00",
+          "vatNumber": null
+        },
+        "objectName": "DocumentFolder",
+        "parent": {
+          "id": "1",
+          "objectName": "DocumentFolder"
+        },
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "translationCode": null,
+        "update": "2023-07-04T22:56:48+02:00"
+      },
+      {
+        "additionalInformation": null,
+        "create": "2026-10-19T23:05:12+02:00",
+        "id": "2009",
+        "name": "<anon>",
+        "object": {
+          "academicTitle": null,
+          "additionalInformation": null,
+          "bankAccount": null,
+          "bankNumber": null,
+          "birthday": null,
+          "buyerReference": null,
+          "category": {
+            "id": "3",
+            "objectName": "Category"
+          },
+          "create": "2026-10-18T15:19:39+02:00",
+          "customerNumber": "<anon>",
+          "defaultCashbackPercent": null,
+          "defaultCashbackTime": null,
+          "defaultDiscountAmount": null,
+          "defaultDiscountPercentage": "1",
+          "defaultShowVat": "1",
+          "defaultTimeToPay": null,
+          "description": null,
+          "exemptVat": "0",
+          "familyname": null,
+          "gender": null,
+          "governmentAgency": "0",
+          "id": "7007",
+          "mandateReference": null,
+          "name": "<anon>",
+          "name2": null,
+          "objectName": "Contact",
+          "sevClient": {
+            "id": "1",
+            "objectName": "SevClient"
+          },
+          "status": "1000",
+          "surename": null,
+          "taxNumber": null,
+          "taxOffice": null,
+          "taxType": null,
+          "titel": null,
+          "update": "2026-12-18T11:14:09+01:00",
+          "vatNumber": null
+        },
+        "objectName": "DocumentFolder",
+        "parent": {
+          "id": "1",
+          "objectName": "DocumentFolder"
+        },
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "translationCode": null,
+        "update": "2026-10-19T23:05:12+02:00"
+      },
+      {
+        "additionalInformation": null,
+        "create": "2023-08-01T10:58:28+02:00",
+        "id": "2004",
+        "name": "<anon>",
+        "object": {
+          "academicTitle": null,
+          "additionalInformation": null,
+          "bankAccount": null,
+          "bankNumber": null,
+          "birthday": null,
+          "buyerReference": null,
+          "category": {
+            "id": "3",
+            "objectName": "Category"
+          },
+          "create": "2023-07-26T17:51:46+02:00",
+          "customerNumber": "<anon>",
+          "defaultCashbackPercent": null,
+          "defaultCashbackTime": null,
+          "defaultDiscountAmount": null,
+          "defaultDiscountPercentage": "1",
+          "defaultShowVat": "1",
+          "defaultTimeToPay": null,
+          "description": null,
+          "exemptVat": "0",
+          "familyname": null,
+          "gender": null,
+          "governmentAgency": "0",
+          "id": "7002",
+          "mandateReference": null,
+          "name": "<anon>",
+          "name2": null,
+          "objectName": "Contact",
+          "sevClient": {
+            "id": "1",
+            "objectName": "SevClient"
+          },
+          "status": "1000",
+          "surename": null,
+          "taxNumber": "<anon>",
+          "taxOffice": null,
+          "taxType": null,
+          "titel": null,
+          "update": "2026-12-17T00:14:12+01:00",
+          "vatNumber": null
+        },
+        "objectName": "DocumentFolder",
+        "parent": {
+          "id": "1",
+          "objectName": "DocumentFolder"
+        },
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "translationCode": null,
+        "update": "2023-08-01T10:58:28+02:00"
+      },
+      {
+        "additionalInformation": null,
+        "create": "2023-06-10T14:13:04+02:00",
+        "id": "1",
+        "name": "<anon>",
+        "object": null,
+        "objectName": "DocumentFolder",
+        "parent": null,
+        "sevClient": {
+          "id": "1",
+          "objectName": "SevClient"
+        },
+        "status": "100",
+        "translationCode": "DOCUMENT_FOLDER_CLIENTS",
+        "update": "2023-06-10T14:13:04+02:00"
+      }
+    ]
+  }
+}

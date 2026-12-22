@@ -11,17 +11,22 @@ export function requireAmount(value: Cents | null, raw: string, where: string): 
 /**
  * Kontostand aus dem Dateikopf: gilt als Endsaldo, wenn er nicht vor der letzten Buchung liegt
  * und nicht nach dem Ende des Zeitraums; der Anfangssaldo ergibt sich dann aus den Umsätzen.
+ * `counted` nennt die Umsätze, die zum Saldo zählen, falls es nicht alle des Auszugs sind.
  */
-export function applyStatedBalance(statement: ParsedStatement, stated: { date: string; amount: Cents } | undefined): void {
+export function applyStatedBalance(
+  statement: ParsedStatement,
+  stated: { date: string; amount: Cents } | undefined,
+  counted: ParsedTransaction[] = statement.transactions,
+): void {
   if (!stated) return;
   statement.statedBalance = stated;
-  const lastBooking = minMaxDate(statement.transactions.map((t) => t.bookingDate)).to;
+  const lastBooking = minMaxDate(counted.map((t) => t.bookingDate)).to;
   const afterPeriod = statement.periodTo !== undefined && stated.date > statement.periodTo;
   if ((lastBooking !== undefined && stated.date < lastBooking) || afterPeriod) {
     statement.warnings.push(`Der Kontostand vom ${stated.date} passt nicht zum Zeitraum der Umsätze; Salden werden nicht übernommen.`);
     return;
   }
-  const sum = statement.transactions.reduce((acc, t) => acc + t.amount, 0);
+  const sum = counted.reduce((acc, t) => acc + t.amount, 0);
   statement.closingBalance = stated.amount;
   statement.openingBalance = stated.amount - sum;
   // Ohne Zeitraum (neues DKB-Format) gilt der Endsaldo am Stichtag, nicht am letzten Buchungstag

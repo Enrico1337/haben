@@ -1,0 +1,1 @@
+ALTER TABLE "mcp_tokens" ADD COLUMN "finalize_unpaid" boolean DEFAULT false NOT NULL;

@@ -118,6 +118,29 @@ export const ABLEGEN_GRUND = "kein_buchungsbeleg";
 /** `documents.abgelegt_grund`: als Gutschrift in eine Ausgangsrechnung übernommen (#2584) */
 export const GUTSCHRIFT_GRUND = "gutschrift";
 
+/** `documents.abgelegt_grund`: dieselbe Datei ist als eigene Ausgangsrechnung übernommen (#3543) */
+export const AUSGANGSRECHNUNG_GRUND = "ausgangsrechnung";
+
+/** Der Beleg ist abgelegt, weil seine Datei als Ausgangsrechnung übernommen ist: Gebucht ist die Rechnung, nicht der Beleg */
+export function alsRechnungUebernommen(grund: string | null): boolean {
+  return grund === GUTSCHRIFT_GRUND || grund === AUSGANGSRECHNUNG_GRUND;
+}
+
+/**
+ * „Ablegen rückgängig“: Ist dieselbe Datei als Ausgangsrechnung gebucht, erst nach deren Storno; sonst wäre sie doppelt
+ * buchbar (#3543). Es zählt die Rechnung, nicht der Grund: Auch ein vorher von Hand abgelegter Beleg bleibt dann abgelegt.
+ */
+export function ablegenRuecknehmbar(rechnung: { rechnungId: string | null; rechnungStorniert: boolean }): boolean {
+  return rechnung.rechnungId === null || rechnung.rechnungStorniert;
+}
+
+/** Auskunft unter dem Status „Abgelegt“, kurz genug für die Spalte der Belegliste */
+export function abgelegtAls(grund: string | null): string {
+  if (grund === GUTSCHRIFT_GRUND) return "als Gutschrift";
+  if (grund === AUSGANGSRECHNUNG_GRUND) return "als Ausgangsrechnung";
+  return "kein Buchungsbeleg";
+}
+
 /**
  * „Als Vorlage anlegen“ (#3298): nur ein offenes Original mit dem Hinweis „angekündigter Abschlag“ oder „Laut KI kein
  * Beleg“ (etwa ein Vertrag), das an keiner Vorlage hängt — wer abgelegt oder in eine Vorlage übernommen ist, ist kein

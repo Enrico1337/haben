@@ -8,6 +8,7 @@ import { amHandy, perTastaturBisSpalte } from "./handy-tabelle.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
 import { optionList, pickOption } from "./pick-option.ts";
 import { abzugEinspielen } from "./abzug.ts";
+import { wegWaehlen } from "./bank-panel.ts";
 import type { Durchlauf } from "./durchlaeufe.ts";
 /**
  * Abschnitt von gmbh mit eigenem Server und eigener Datenbank, parallel zu gmbh-geschaeftsbrief: Restlaufzeiten, Tabellen am Handy, Fahrzeug der GmbH,
@@ -213,7 +214,7 @@ test("Anzeige nach Rechtsform: nichts, was es nur im Einzelunternehmen gibt", as
     .first()
     .click();
   await warteAufSeite(page);
-  await page.getByRole("button", { name: "Direkt buchen" }).click();
+  await wegWaehlen(page.getByRole("complementary", { name: "Zuordnung" }), "Direkt buchen");
   await page.getByLabel("Buchen als").selectOption({ label: "Gesellschafter (Verrechnungskonto)" });
   await page.getByRole("button", { name: "Buchen", exact: true }).click();
   const zuordnung = page.getByRole("complementary", { name: "Zuordnung" });

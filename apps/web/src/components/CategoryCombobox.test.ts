@@ -41,6 +41,10 @@ describe("Suche nach Nummer, Bezeichnung und Gruppe", () => {
     // #3374: Eingangsfracht heißt bei vielen „Fracht“ oder „Versand“, nicht „Bezugsnebenkosten“
     expect(suche("SKR04", "Eingangsfracht")).toEqual(["bezugsnebenkosten"]);
     expect(suche("SKR03", "3800")).toEqual(["bezugsnebenkosten"]);
+    // #3601: „Einfuhrzoll“ steht nicht im Namen „Zölle und Einfuhrabgaben“ und findet doch die Kategorie; „Zoll“ trifft zuerst sie, dann die Gruppe „Anlagegut und Zoll“
+    expect(suche("SKR04", "Einfuhrzoll")).toEqual(["zoelle"]);
+    expect(suche("SKR04", "Zoll")[0]).toBe("zoelle");
+    expect(suche("SKR03", "3850")).toEqual(["zoelle"]);
     expect(suche("SKR03", "karton")).toEqual(["verpackung"]);
     expect(kategorieSuchfelder("Verpackungsmaterial (6710)", "Waren und Fremdleistungen", "verpackung")).toEqual([
       "Verpackungsmaterial (6710)",

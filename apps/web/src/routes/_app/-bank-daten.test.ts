@@ -4,7 +4,6 @@ import {
   type Allocation,
   type Data,
   filterGesetzt,
-  fortschrittText,
   type Detail,
   fortschrittArt,
   hatMarktplatzKonto,
@@ -275,13 +274,6 @@ describe("Filterleiste der Umsatzliste (#1974)", () => {
     expect(umsatzGrenzeText(1000, { treffer: null, partner: true })).toBe(
       "Angezeigt sind 1.000 Umsätze; Zahlung und Gebühr stehen in einer Zeile. Suche und Filter finden auch die übrigen.",
     );
-  });
-
-  it("nennt die offenen nicht noch einmal im Filter „Offen“, dort stehen sie schon im Chip und im Zähler", () => {
-    expect(fortschrittText(undefined, 9)).toBeNull();
-    expect(fortschrittText("offen", 9)).toBeNull();
-    expect(fortschrittText("alle", 9)).toBe("9 Umsätze noch offen");
-    expect(fortschrittText("zugeordnet", 1)).toBe("1 Umsatz noch offen");
   });
 
   it("hält „Offen“ ohne Suche für ungefiltert, wie die Seite ohne Adresse startet", () => {

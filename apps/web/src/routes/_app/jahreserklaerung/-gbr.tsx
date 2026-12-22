@@ -14,6 +14,7 @@ import { formatDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { getGbrReportCsv, saveGbrPartnerFn, saveGbrSharesFn } from "../../../server/functions/gbr.ts";
 import { nachPruefung } from "../../../lib/felder-pruefen.ts";
+import { Sonderbetrieb } from "./-gbr-sonderbetrieb.tsx";
 
 type Report = NonNullable<Data["gbr"]>;
 
@@ -70,14 +71,21 @@ export function GbrSection({ report, vermerkt }: { report: Report; vermerkt: boo
       <Accordion inKarte>
         <PartnerForm partner={report.rows} />
         {report.rows.length >= 2 && <SharesForm key={report.year} report={report} />}
+        <Sonderbetrieb key={report.year} report={report} />
       </Accordion>
     </section>
   );
 }
 
-/** Anteile, Einlagen und Entnahmen je Gesellschafter mit Anteil oder Bewegung, dazu die Bewegungen ohne Gesellschafter */
-function Anteile({ report }: { report: Report }) {
-  const rows = report.rows.filter((row) => row.gewicht !== null || row.einlagen !== 0 || row.entnahmen !== 0);
+const mitSonderbetrieb = (row: Report["rows"][number]) => row.sonderbetrieb.verguetungen + row.sonderbetrieb.einnahmen + row.sonderbetrieb.ausgaben > 0;
+
+/**
+ * Anteile, Sonderbetrieb, Einlagen und Entnahmen je Gesellschafter mit Anteil, Sonderbetrieb oder Bewegung, dazu die
+ * Bewegungen ohne Gesellschafter. Die Spalten zum Sonderbetrieb und die Summenzeile nur, wenn es im Jahr welchen gibt (#2541).
+ */
+export function Anteile({ report }: { report: Report }) {
+  const rows = report.rows.filter((row) => row.gewicht !== null || mitSonderbetrieb(row) || row.einlagen !== 0 || row.entnahmen !== 0);
+  const sonder = report.sonderposten.length > 0;
   const { einlagen, entnahmen } = report.ohneZuordnung;
   if (rows.length === 0 && einlagen === 0 && entnahmen === 0) return null;
   return (
@@ -92,6 +100,16 @@ function Anteile({ report }: { report: Report }) {
           <th scope="col" className="num">
             Gewinnanteil
           </th>
+          {sonder && (
+            <>
+              <th scope="col" className="num">
+                Sonderergebnis
+              </th>
+              <th scope="col" className="num">
+                Gewinnanteil gesamt
+              </th>
+            </>
+          )}
           <th scope="col" className="num">
             Einlagen
           </th>
@@ -107,6 +125,12 @@ function Anteile({ report }: { report: Report }) {
             <th scope="row">{p.name}</th>
             <td className="num">{p.gewicht === null ? "–" : `${p.gewicht}/${report.gewichtSumme}`}</td>
             <td className="num">{p.gewinnanteil === null ? "–" : formatEuro(p.gewinnanteil)}</td>
+            {sonder && (
+              <>
+                <td className="num">{formatEuro(p.sonderbetrieb.ergebnis)}</td>
+                <td className="num">{p.gewinnGesamt === null ? "–" : <strong>{formatEuro(p.gewinnGesamt)}</strong>}</td>
+              </>
+            )}
             <td className="num">{formatEuro(p.einlagen)}</td>
             <td className="num">{formatEuro(p.entnahmen)}</td>
           </tr>
@@ -117,12 +141,40 @@ function Anteile({ report }: { report: Report }) {
             <th scope="row">Ohne Zuordnung</th>
             <td className="num">–</td>
             <td className="num">–</td>
+            {sonder && (
+              <>
+                <td className="num">–</td>
+                <td className="num">–</td>
+              </>
+            )}
             <td className="num">{formatEuro(einlagen)}</td>
             <td className="num">{formatEuro(entnahmen)}</td>
           </tr>
         )}
+        {sonder && <Summe report={report} />}
       </tbody>
     </ScrollTable>
+  );
+}
+
+/**
+ * Summenzeile mit Sonderbetrieb: Gewinn der GbR, alle Sonderergebnisse, beides zusammen (docs/gbr-sonderbetrieb.md). Ohne
+ * Schlüssel kein Anteil, also „–“.
+ */
+function Summe({ report }: { report: Report }) {
+  const mitSchluessel = report.gewichtSumme > 0;
+  const summe = (key: "einlagen" | "entnahmen") => report.rows.reduce((s, row) => s + row[key], report.ohneZuordnung[key]);
+  return (
+    <tr style={{ fontWeight: 600 }}>
+      <td />
+      <th scope="row">Summe</th>
+      <td className="num">–</td>
+      <td className="num">{mitSchluessel ? formatEuro(report.gewinn) : "–"}</td>
+      <td className="num">{formatEuro(report.sonderergebnis)}</td>
+      <td className="num">{mitSchluessel ? formatEuro(report.gewinn + report.sonderergebnis) : "–"}</td>
+      <td className="num">{formatEuro(summe("einlagen"))}</td>
+      <td className="num">{formatEuro(summe("entnahmen"))}</td>
+    </tr>
   );
 }
 

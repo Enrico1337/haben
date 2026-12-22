@@ -10,6 +10,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
  */
 const actor = "test-user";
 const HEUTE = "2026-01-15";
+type GbrRow = { number: number; sonderbetrieb?: { verguetungen: number }; gewinnGesamt?: number | null };
 const text = (bytes: Uint8Array | undefined) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 
 describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage EÜR (Postgres)", () => {
@@ -195,16 +196,18 @@ describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage 
   // Ohne Beteiligtennummer kommen Bewegungen etwa aus dem Import; die Kasse verlangt bei zwei Gesellschaftern eine Nummer
   it("nennt geänderte Einlagen und Entnahmen ohne Zuordnung", async () => {
     const { feststellungAbweichungen } = await import("./gbr.ts");
-    const stand = (entnahmen: number) => ({
-      year: 2025,
-      gewinn: 11_900,
-      gewichtSumme: 2,
-      rows: [
-        { number: 1, name: "Testperson A", gewicht: 1, gewinnanteil: 5_950, einlagen: 0, entnahmen: 0 },
-        { number: 2, name: "Testperson B", gewicht: 1, gewinnanteil: 5_950, einlagen: 0, entnahmen: 0 },
-      ],
-      ohneZuordnung: { einlagen: 0, entnahmen },
-    });
+    // Stand wie von vor #2541 festgehalten, ohne Sonderbetrieb: Er zählt als null und meldet nichts
+    const stand = (entnahmen: number) =>
+      ({
+        year: 2025,
+        gewinn: 11_900,
+        gewichtSumme: 2,
+        rows: [
+          { number: 1, name: "Testperson A", gewicht: 1, gewinnanteil: 5_950, einlagen: 0, entnahmen: 0 },
+          { number: 2, name: "Testperson B", gewicht: 1, gewinnanteil: 5_950, einlagen: 0, entnahmen: 0 },
+        ],
+        ohneZuordnung: { einlagen: 0, entnahmen },
+      }) as unknown as import("./gbr.ts").GbrReport;
     expect(feststellungAbweichungen(stand(11_900), stand(13_900))).toEqual(["Ohne Zuordnung: Entnahmen 139,00\u00a0€ statt 119,00\u00a0€"]);
     expect(feststellungAbweichungen(stand(11_900), stand(11_900))).toEqual([]);
   });
@@ -268,6 +271,33 @@ describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage 
       ],
     });
   });
+
+  // echter Weg über den Vermerk (feststellungFestschreiben → annual_submissions → gbrFeststellung, Archiv)
+  it("hält den Sonderbetrieb mit dem Vermerk fest, nennt ein danach gelöschtes Posten und archiviert den abgegebenen Stand (SKR04, Soll)", async () => {
+    await gbrMitGewinn("SKR04", "soll");
+    const id = await jahreserklaerung.saveGbrSpecialItem(actor, 2025, {
+      partnerNumber: 1,
+      kind: "verguetung",
+      subkind: "unbeweglich",
+      amount: 12_000,
+      date: "2025-12-31",
+      text: "Büromiete",
+    });
+    await euerVermerken();
+    const festgehalten = (await sql`select figures -> 'feststellung' as f from annual_submissions where form = 'euer' and kind = 'vermerk'`)[0]?.f;
+    expect(festgehalten.rows.map((row: GbrRow) => [row.number, row.sonderbetrieb?.verguetungen, row.gewinnGesamt])).toEqual([
+      [1, 12_000, 17_950],
+      [2, 0, 5_950],
+    ]);
+    expect((await jahreserklaerung.gbrFeststellung(2025, 11_900)).abweichungen).toEqual([]);
+
+    await jahreserklaerung.deleteGbrSpecialItem(actor, id);
+    const heute = await jahreserklaerung.gbrFeststellung(2025, 11_900);
+    expect(heute.rows[0]?.gewinnGesamt).toBe(5_950);
+    expect(heute.abweichungen).toEqual(["1 · Testperson A: Sondervergütungen 0,00\u00a0€ statt 120,00\u00a0€"]);
+    // Das Archiv legt den abgegebenen Stand ab, mit dem Sonderbetrieb
+    expect(await archivCsv()).toContain("2025;1;Testperson A;1;2;59,50;0,00;0,00;120,00;0,00;0,00;179,50\r\n");
+  }, 60_000);
 
   // Mit weniger als zwei Gesellschaftern beim Vermerk gibt es keine Feststellung, die als abgegeben gelten kann (TDD-Review Runde 2)
   it("archiviert die Feststellung, wenn beim Vermerk noch kein Schlüssel möglich war (SKR03, Soll)", async () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  amazonAusgleichMarktplatz,
+  amazonAusgleichMatcher,
   eindeutigeGegenbuchung,
   findTransferCounterpart,
   freieGegenbuchungFehler,
@@ -150,6 +152,32 @@ describe("Zahlungsdienstleister", () => {
         fr,
       ]),
     ).toBeNull();
+  });
+
+  it("amazonAusgleichMarktplatz und amazonAusgleichMatcher erkennen nur echte Marktplatzausgleiche (#3659)", () => {
+    expect(amazonAusgleichMarktplatz("Ausgleich gegen Amazon.de · Cross-Account Debt Adjustment for DE")).toBe("Amazon.de");
+    expect(amazonAusgleichMarktplatz("Ausgleich gegen Amazon.co.uk · Cross-Account Debt Adjustment against UK")).toBe("Amazon.co.uk");
+    expect(amazonAusgleichMarktplatz("Ausgleich gegen Amazon.com.be · Cross-Account Debt Adjustment for BE")).toBe("Amazon.com.be");
+    expect(amazonAusgleichMarktplatz("Verkauf · Bestellung 999-1")).toBeNull();
+    expect(amazonAusgleichMarktplatz(null)).toBeNull();
+    expect(amazonAusgleichMarktplatz(undefined)).toBeNull();
+
+    const matcher = amazonAusgleichMatcher("Amazon.de");
+    expect(matcher).not.toBeNull();
+    expect(amazonAusgleichMatcher(null)).toBeNull();
+    const verkauf = { id: "v", bookingDate: "2026-09-21", amount: -2136, open: -2136, counterpartyName: "Amazon", purpose: "Verkauf · Bestellung 999-1" };
+    const ausgleich = {
+      id: "a",
+      bookingDate: "2026-09-22",
+      amount: -2136,
+      open: -2136,
+      counterpartyName: "Amazon",
+      purpose: "Ausgleich gegen Amazon.de · Cross-Account Debt Adjustment for DE",
+    };
+    // Ein normaler Verkauf auf dem Ziel-Amazon-Konto darf nicht als Gegenbuchung gewählt werden
+    expect(findTransferCounterpart({ bookingDate: "2026-09-21", amount: 2136 }, null, [verkauf], matcher, true)).toBeNull();
+    // Auch wenn der Verkauf zeitlich näher liegt, gewinnt der echte Ausgleich
+    expect(findTransferCounterpart({ bookingDate: "2026-09-21", amount: 2136 }, null, [verkauf, ausgleich], matcher, true)?.id).toBe("a");
   });
 
   it("auf der Bank: Gegenpartei PayPal ist Geldtransit nur mit Gegenbuchung", () => {

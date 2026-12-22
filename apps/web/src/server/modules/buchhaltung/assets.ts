@@ -146,7 +146,8 @@ export async function bookedYears(ids: string[], q: Db | Tx = db): Promise<Map<s
 
 /** Anlagenverzeichnis zum Jahr: Plan des Jahres und ob die AfA schon gebucht ist */
 export async function listAssets(year: number, q: Db | Tx = db, ansatz: "standard" | "steuerlich" = "standard") {
-  const assets = await q.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate), asc(schema.assets.name));
+  // Zuletzt die ID: feste Reihenfolge bei gleichem Datum und Namen, sonst springen Seiten der REST-API (#3467)
+  const assets = await q.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate), asc(schema.assets.name), asc(schema.assets.id));
   const booked = await bookedYears(
     assets.map((a) => a.id),
     q,
@@ -203,6 +204,12 @@ export async function getAsset(id: string) {
     documentInputVat: asset.documentId ? await documentInputVat(asset.documentId) : null,
     kleinunternehmer: asset.privateUse ? await kleinunternehmerLastUseMonth(asset.disposalDate) : false,
   };
+}
+
+/** Die Anlage, die beim Buchen aus dem Beleg entstanden ist (document_id ist eindeutig), sonst null */
+export async function assetIdOfDocument(documentId: string): Promise<string | null> {
+  const [row] = await db.select({ id: schema.assets.id }).from(schema.assets).where(eq(schema.assets.documentId, documentId));
+  return row?.id ?? null;
 }
 
 /** Übernimmt eine Anlage mit Restbuchwert zum Vortag des ersten Tages in Haben. */

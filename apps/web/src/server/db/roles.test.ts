@@ -37,7 +37,8 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     const child = spawnSync(process.execPath, [script], {
       env: { ...process.env, DATABASE_URL: runtimeUrl, MIGRATION_DATABASE_URL: migrationUrl ?? "", ...env },
       encoding: "utf-8",
-      timeout: 15_000,
+      // Eine leere Datenbank durchläuft alle Migrationen, in der CI rund 10 bis 15 s und mit jeder neuen etwas mehr
+      timeout: 60_000,
     });
     expect(child.status, `${child.stdout}\n${child.stderr}`).toBe(expectedExit);
     expect(`${child.stdout}\n${child.stderr}`).not.toContain("rollen-test-619");
@@ -220,7 +221,7 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     } finally {
       await external.end();
     }
-  }, 30_000);
+  }, 90_000);
 
   describe("HABEN_MIGRATION=extern: ein eigener Dienst migriert, die App prüft nur", () => {
     const extern = { HABEN_MIGRATION: "extern" };

@@ -56,6 +56,8 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Journal und Ne
     bis?: string | null;
     privateShare?: number;
     payment?: "bank" | "kasse" | "privat";
+    /** „Bezahlt am“ bei privat bezahlt (#3625) */
+    paidAt?: string;
     erstattetBezahltes?: boolean;
   }) {
     lauf++;
@@ -74,6 +76,7 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Journal und Ne
         serviceTo: input.bis ?? null,
         category: "edv",
         payment: input.payment ?? "bank",
+        paidAt: input.paidAt ?? null,
         note: "",
         privateShare: input.privateShare ?? 0,
         amounts: input.amounts,
@@ -141,6 +144,46 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Journal und Ne
     const dezember = await figures.computeVatFigures({ year: 2026, month: 12 });
     expect({ nov: november.kz66, dez: dezember.kz66 }).toEqual({ nov: 0, dez: 616 });
     expect({ nov: november.inputTax.reduce((s, a) => s + a.tax, 0), dez: dezember.inputTax.reduce((s, a) => s + a.tax, 0) }).toEqual({ nov: 0, dez: 616 });
+  });
+
+  // „Bezahlt am“ vor der Ausführung (#3625): Die privat bezahlte Rechnung ist mit der Zahlung bezahlt, die Vorsteuer
+  // also im Zahlungsmonat abziehbar (UStAE 15.3 Abs. 1 Satz 2), nicht erst mit der Ausführung. Beide Quellen gleich.
+  it("Journal als Quelle: privat bezahlt mit „Bezahlt am“ vor der Ausführung, Vorsteuer im Zahlungsmonat (#3625)", async () => {
+    await firma({ journalAb: 2026 });
+    await beleg({
+      datum: "2026-11-08",
+      von: "2026-11-01",
+      bis: "2026-11-30",
+      payment: "privat",
+      paidAt: "2026-11-12",
+      amounts: [{ taxRate: 1900, net: 3_240, tax: 616 }],
+    });
+    const monate = [
+      { year: 2026, month: 11 },
+      { year: 2026, month: 12 },
+    ];
+    expect(await beideQuellen(monate)).toEqual({ journal: [616, 0], nebenbuecher: [616, 0] });
+  });
+
+  // „Bezahlt am“ nach der Ausführung (#3625): Abziehbar mit Leistung und Rechnung, der spätere Zahlungstag ändert daran
+  // nichts; die Freigabe bleibt am Tag der Ausführung (vorsteuer-freigabe.ts, bezahltAm >= am). Beide Quellen gleich.
+  it("Journal als Quelle: privat bezahlt mit „Bezahlt am“ nach der Ausführung, Vorsteuer im Monat der Ausführung (#3625)", async () => {
+    await firma({ journalAb: 2026 });
+    const id = await beleg({
+      datum: "2026-10-20",
+      von: "2026-11-01",
+      bis: "2026-11-30",
+      payment: "privat",
+      paidAt: "2026-12-05",
+      amounts: [{ taxRate: 1900, net: 3_240, tax: 616 }],
+    });
+    const freigaben = await sql`select date::text as date from journal_entries where source_type = 'freigabe' and source_id = ${id} order by date`;
+    expect(freigaben.map((f) => f.date)).toEqual(["2026-11-30"]);
+    const monate = [
+      { year: 2026, month: 11 },
+      { year: 2026, month: 12 },
+    ];
+    expect(await beideQuellen(monate)).toEqual({ journal: [616, 0], nebenbuecher: [616, 0] });
   });
 
   // Bar oder privat bezahlt ist der Beleg mit der Buchung ausgeglichen (docs/umsatzsteuer.md, Vorsteuer Kz 66; belegbuchung.ts

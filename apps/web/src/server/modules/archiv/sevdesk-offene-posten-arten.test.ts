@@ -183,7 +183,10 @@ describe.skipIf(!testDatabaseUrl).each([
 
   it("sperrt Gewerbesteuer: als Beleg übernommen, zöge Haben sie als Betriebsausgabe ab (§ 4 Abs. 5b EStG)", () => {
     if (rechtsform === "gmbh") expect(item("B-2025-0104")?.blocker).toMatch(/^Steuern vom Einkommen – kein offener Posten; .*„Steuerzahlung“/);
-    else expect(item("B-2025-0104")?.blocker).toMatch(/^Gewerbesteuer – keine Betriebsausgabe, kein offener Posten; .*„Steuerzahlung“/);
+    else
+      expect(item("B-2025-0104")?.blocker).toMatch(
+        /^Gewerbesteuer oder nicht abziehbare Nebenleistung zu Steuern – keine Betriebsausgabe, kein offener Posten; .*„Steuerzahlung“/,
+      );
   });
 
   it("sperrt einen Beleg, der nur teils auf einem solchen Konto steht", () => {
@@ -312,7 +315,9 @@ describe.skipIf(!testDatabaseUrl).each([
       // Einkommensteuer des Gesellschafters, von der Gesellschaft gezahlt
       expect(blocker("ESt-2024")).toMatch(/^Gesellschafter – kein offener Posten/);
     } else {
-      expect(blocker("GewSt-2024")).toMatch(/^Gewerbesteuer – keine Betriebsausgabe, kein offener Posten; .*„Steuerzahlung“/);
+      expect(blocker("GewSt-2024")).toMatch(
+        /^Gewerbesteuer oder nicht abziehbare Nebenleistung zu Steuern – keine Betriebsausgabe, kein offener Posten; .*„Steuerzahlung“/,
+      );
       expect(blocker("ESt-2024")).toMatch(/^Einkommensteuer – privat, kein offener Posten; .*„Steuerzahlung“/);
       // Lohn- und Kirchensteuer der Angestellten ist Betriebsausgabe
       expect(blocker("LSt-2025")).toBe("keine Datei aus Lexoffice");

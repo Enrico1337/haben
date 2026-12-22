@@ -1,0 +1,88 @@
+{
+  "eineposition": {
+    "voucher": {
+      "id": "500001",
+      "objectName": "Voucher",
+      "voucherDate": "2024-01-15T00:00:00+01:00",
+      "status": "1000",
+      "creditDebit": "C",
+      "voucherType": "VOU",
+      "taxType": "default",
+      "tip": "4.8",
+      "sumNet": "80",
+      "sumTax": "15.2",
+      "sumGross": "100",
+      "sumNetAccounting": "80",
+      "sumTaxAccounting": "15.2",
+      "sumGrossAccounting": "100",
+      "paidAmount": 100,
+      "currency": "EUR"
+    },
+    "positions": [
+      {
+        "id": "600001",
+        "objectName": "VoucherPos",
+        "accountingType": { "id": "44" },
+        "taxRate": "19",
+        "net": "0",
+        "isAsset": "0",
+        "sumNet": "80",
+        "sumTax": "15.2",
+        "sumGross": "95.2",
+        "sumNetAccounting": "80",
+        "sumTaxAccounting": "15.2",
+        "sumGrossAccounting": "95.2"
+      }
+    ]
+  },
+  "zweipositionen": {
+    "voucher": {
+      "id": "500002",
+      "objectName": "Voucher",
+      "voucherDate": "2024-01-15T00:00:00+01:00",
+      "status": "1000",
+      "creditDebit": "C",
+      "voucherType": "VOU",
+      "taxType": "default",
+      "tip": "2.7",
+      "sumNet": "30",
+      "sumTax": "3.3",
+      "sumGross": "36",
+      "sumNetAccounting": "30",
+      "sumTaxAccounting": "3.3",
+      "sumGrossAccounting": "36",
+      "paidAmount": 36,
+      "currency": "EUR"
+    },
+    "positions": [
+      {
+        "id": "600002",
+        "objectName": "VoucherPos",
+        "accountingType": { "id": "44" },
+        "taxRate": "19",
+        "net": "0",
+        "isAsset": "0",
+        "sumNet": "10",
+        "sumTax": "1.9",
+        "sumGross": "11.9",
+        "sumNetAccounting": "10",
+        "sumTaxAccounting": "1.9",
+        "sumGrossAccounting": "11.9"
+      },
+      {
+        "id": "600003",
+        "objectName": "VoucherPos",
+        "accountingType": { "id": "44" },
+        "taxRate": "7",
+        "net": "0",
+        "isAsset": "0",
+        "sumNet": "20",
+        "sumTax": "1.4",
+        "sumGross": "21.4",
+        "sumNetAccounting": "20",
+        "sumTaxAccounting": "1.4",
+        "sumGrossAccounting": "21.4"
+      }
+    ]
+  }
+}

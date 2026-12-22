@@ -280,7 +280,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchung der Steuersalden im Abschluss (Post
   });
 
   for (const [kr, voraus, sonder, vorjahr, frueher, forderungen] of [
-    ["SKR03", "1780", "1781", "1790", "1791", ["1546"]],
+    ["SKR03", "1780", "1781", "1790", "1791", ["1546", "1539"]],
     ["SKR04", "3820", "3830", "3841", "3845", ["1422", "1425"]],
   ] as const)
     for (const mode of ["ist", "soll"] as const)
@@ -342,7 +342,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchung der Steuersalden im Abschluss (Post
     }, 30_000);
   /**
    * Steuerkonten im DATEV-Kontenrahmen 2026, die Haben selbst nicht bebucht (Review #2786): SKR03 1770 „Umsatzsteuer“ und
-   * 1782 „Nachsteuer, UStVA Kz. 65“, SKR04 3800 und 3832 (Art.-Nr. 11174 S. 12, Art.-Nr. 11175 S. 13–14)
+   * 1782 „Nachsteuer, UStVA Kz. 65“, SKR04 3800 und 3832 (Art.-Nr. 11174 S. 11, Art.-Nr. 11175 S. 13–14)
    */
   const DATEV_STEUER = { SKR03: { ust: "1770", nachsteuer: "1782" }, SKR04: { ust: "3800", nachsteuer: "3832" } } as const;
 

@@ -188,7 +188,7 @@ test("Dauerbeleg: Miete mit Vertrag anlegen, Beleg zu prüfen, im Bankabgleich b
     .click();
   await warteAufSeite(page);
   const panel = page.getByRole("complementary", { name: "Zuordnung" });
-  await expect(panel.getByText("Dauerbeleg, noch zu prüfen")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Erklärung zu Dauerbeleg" })).toBeVisible();
   await mitServerAufrufen(page, () => panel.getByRole("button", { name: "Buchen und zuordnen" }).click());
   await expect(panel.getByRole("heading", { name: "Hafen Immobilien GmbH" })).toBeHidden();
 

@@ -140,3 +140,12 @@ export const copyQuoteFn = createServerFn({ method: "POST" })
     const quote = await copyQuote(context.user.id, data, today());
     return { id: quote.id };
   });
+
+/** Nächste Revision eines festgeschriebenen Angebots als Entwurf (#1570) */
+export const reviseQuoteFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.uuid())
+  .handler(async ({ data, context }) => {
+    const quote = await copyQuote(context.user.id, data, today(), true);
+    return { id: quote.id };
+  });

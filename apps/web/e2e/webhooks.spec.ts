@@ -91,8 +91,9 @@ test("Ein über die API angelegter Webhook steht mit dem Namen seines Tokens da"
   const tokenForm = page.getByRole("form", { name: "Neues Token" });
   const rechte = tokenForm.getByRole("group", { name: "Rechte" });
   await tokenForm.getByLabel("Name").fill("n8n-E2E");
-  await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
-  await rechte.getByRole("checkbox", { name: /kontakte:lesen/ }).check();
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Lesen" }).click();
+  await rechte.getByText("Weitere Rechte").click();
   await rechte.getByRole("checkbox", { name: /webhooks:verwalten/ }).check();
   await tokenForm.getByRole("button", { name: "Token anlegen" }).click();
   const auth = { Authorization: `Bearer ${await page.getByLabel(/Token für „n8n-E2E“/).inputValue()}` };

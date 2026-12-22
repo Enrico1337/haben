@@ -4,13 +4,7 @@ import { NAV_GROUPS, sichtbareNavSeiten } from "./navigation.ts";
 import { SETTINGS_AREAS } from "./settings-areas.ts";
 
 describe("Befehlspalette-Ergebnisse (#617)", () => {
-  const seiten = sichtbareNavSeiten({
-    inhaber: true,
-    gesellschaft: false,
-    bilanz: false,
-    hatMitarbeiter: true,
-    eigeneSeiten: [],
-  });
+  const seiten = sichtbareNavSeiten({ modus: null, inhaber: true, gesellschaft: false, bilanz: false, hatMitarbeiter: true, eigeneSeiten: [] });
 
   const sampleResult = {
     contacts: {

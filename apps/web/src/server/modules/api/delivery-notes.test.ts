@@ -17,7 +17,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
     api = await import("./index.ts");
     rechnungen = await import("../rechnungen/index.ts");
     const { createContact } = await import("../stammdaten/index.ts");
-    const { CONTACT_DEFAULTS } = await import("./schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("./contacts-schemas.ts");
     const { createMcpToken, setMcpEnabled } = await import("../mcp/index.ts");
     await sql`insert into "user"(id, name, email, role) values (${actor}, 'Testkonto', 'konto@example.test', 'inhaber')`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, iban, bic, bank)
@@ -34,7 +34,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
   beforeEach(async () => {
     await leeren(
       sql,
-    )`truncate delivery_notes, delivery_note_drafts, order_confirmations, journal_lines, journal_entries, invoice_lines, invoices, invoice_number_counters, quote_lines, quotes, quote_number_counters cascade`;
+    )`truncate delivery_notes, delivery_note_drafts, order_confirmations, journal_lines, journal_entries, invoice_lines, invoices, invoice_number_counters, quote_lines, quotes, quote_number_counters, order_confirmation_number_counters, delivery_note_number_counters cascade`;
   });
 
   afterAll(async () => {
@@ -458,7 +458,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
       (await (await call("GET", `/lieferscheine?${query}`, undefined, reader)).json()) as { total: number; data: { id: string }[] };
     const einzeln: string[] = [];
     for (let offset = 0; offset < 5; offset++) einzeln.push(...(await seite(`limit=1&offset=${offset}`)).data.map((n) => n.id));
-    // Entwürfe neueste zuerst, dann die festgeschriebenen nach Nummer absteigend
+    // Entwürfe neueste zuerst, dann die festgeschriebenen nach Belegdatum absteigend
     expect(einzeln).toEqual([ids[3], ids[2], ids[1], ids[0]]);
     expect((await seite("limit=3&offset=1")).data.map((n) => n.id)).toEqual([ids[2], ids[1], ids[0]]);
     expect((await seite("limit=3&offset=3")).total).toBe(4);

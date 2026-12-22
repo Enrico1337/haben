@@ -166,6 +166,61 @@ describe("Übersicht: ausgeblendete Bereiche", () => {
   });
 });
 
+// Meldungen gibt die Steuerberatung ab (#3248): Die Übersicht lässt die ELSTER-Hinweise weg, Voranmeldung und Fristen bleiben
+describe("Übersicht: ELSTER-Hinweise bei Abgabe durch die Steuerberatung", () => {
+  beforeEach(() => {
+    state.data = fixture();
+    state.data.kleinunternehmer = false;
+    state.data.dueDate = "2099-01-10";
+    state.ausgeblendet = [];
+  });
+  afterEach(() => {
+    state.ausgeblendet = [];
+  });
+
+  it("zeigt ohne die Auswahl ERiC-Hinweis, Aufgabe und Zeile zum Zertifikat wie bisher", () => {
+    const html = render();
+    expect(html).toContain(hinweis);
+    expect(html).toContain("ELSTER-Zertifikat hinterlegen");
+    expect(html).toContain("ELSTER-Zertifikat: nicht hinterlegt");
+  });
+
+  it("blendet mit der Auswahl den ERiC-Hinweis aus", () => {
+    state.ausgeblendet = ["elsterhinweise"];
+    expect(render()).not.toContain(hinweis);
+  });
+
+  it("blendet mit der Auswahl die Aufgabe „ELSTER-Zertifikat hinterlegen“ aus", () => {
+    state.ausgeblendet = ["elsterhinweise"];
+    expect(render()).not.toContain("ELSTER-Zertifikat hinterlegen");
+  });
+
+  it("blendet mit der Auswahl die Zeile zum Zertifikat aus, auch mit hinterlegtem Zertifikat", () => {
+    state.ausgeblendet = ["elsterhinweise"];
+    expect(render()).not.toContain("ELSTER-Zertifikat: nicht hinterlegt");
+    state.data.certificate = { filename: "max.pfx", validUntil: "2099-06-30" };
+    expect(render()).not.toContain("ELSTER-Zertifikat: max.pfx");
+    state.ausgeblendet = [];
+    expect(render()).toContain("ELSTER-Zertifikat: max.pfx · gültig bis 30.06.2099");
+  });
+
+  it("meldet ein hinterlegtes Zertifikat, das bald abläuft, auch mit der Auswahl", () => {
+    state.ausgeblendet = ["elsterhinweise"];
+    const bald = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    state.data.certificate = { filename: "max.pfx", validUntil: bald };
+    expect(render()).toContain("ELSTER-Zertifikat läuft bald ab");
+  });
+
+  it("lässt mit der Auswahl Voranmeldung und Fristen stehen", () => {
+    state.ausgeblendet = ["elsterhinweise"];
+    (state.data.invoices as { revenuePreviousMonth: number }).revenuePreviousMonth = 100000;
+    const html = render();
+    expect(html).toContain("Voranmeldung Oktober 2026 senden");
+    expect(html).toContain("Voranmeldung fällig 10.01.2099");
+    expect(html).toContain("Letzte Voranmeldungen");
+  });
+});
+
 // Fragen zur Einrichtung (#266): Die Übersicht erinnert, solange sie fehlen oder etwas offen ist
 describe("Übersicht: Fragen zur Einrichtung", () => {
   beforeEach(() => {

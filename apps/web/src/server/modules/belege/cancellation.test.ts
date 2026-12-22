@@ -60,6 +60,8 @@ describe.skipIf(!testDatabaseUrl)("Beleg stornieren (Postgres)", () => {
   async function bookedDocument(options: {
     date?: string;
     payment?: "bank" | "privat" | "kasse";
+    /** „Bezahlt am“ bei privat bezahlt (#3625) */
+    paidAt?: string;
     net?: number;
     tax?: number;
     privateShare?: number;
@@ -80,6 +82,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg stornieren (Postgres)", () => {
         dueDate: null,
         category: options.category ?? "software",
         payment: options.payment ?? "bank",
+        paidAt: options.paidAt ?? null,
         note: "",
         privateShare: options.privateShare ?? 0,
         reverseCharge: options.reverseCharge ?? null,
@@ -353,6 +356,21 @@ describe.skipIf(!testDatabaseUrl)("Beleg stornieren (Postgres)", () => {
     await sql`insert into year_closings (year) values (2026)`;
     await expect(cancellation.cancelDocument(actor, id, {}, "2026-10-05")).rejects.toThrow(/2026 ist abgeschlossen/);
     expect(await sql`select count(*)::int as n from document_cancellations`).toEqual([{ n: 0 }]);
+  });
+
+  it("privat bezahlt mit „Bezahlt am“: Storno nimmt die Zahlung nie vor ihrem Tag zurück, Neuerfassung trägt ihn (#3625)", async () => {
+    await reset("SKR03", "soll");
+    const { id } = await bookedDocument({ payment: "privat", paidAt: "2026-10-10" });
+    // Beleg vom 15.09., Zahlung am 10.10.: Der Storno am 05.10. lässt die Zahlung bis zu ihrem Tag stehen
+    await cancellation.cancelDocument(actor, id, {}, "2026-10-05");
+    const stornos = await sql<{ date: string }[]>`select e.date::text as date from journal_entries e
+      join journal_entries orig on orig.id = e.reverses_id
+     where orig.source_type = 'belegzahlung' and orig.source_id = ${id}`;
+    expect(stornos.map((z) => z.date)).toEqual(["2026-10-10"]);
+    // Die Neuerfassung bucht dieselbe Zahlung wie der stornierte Beleg
+    const reentry = await cancellation.reenterDocument(actor, id);
+    const copy = (await documents.getDocument(reentry))!;
+    expect({ payment: copy.document.payment, paidAt: copy.document.paidAt }).toEqual({ payment: "privat", paidAt: "2026-10-10" });
   });
 
   it("Neu erfassen: Entwurf mit derselben Datei und denselben Feldern, einmal je Storno; derselbe Upload landet dort", async () => {

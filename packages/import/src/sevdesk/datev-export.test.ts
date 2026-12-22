@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DATEV_EXPORT_QUERY, SevdeskApiError, SevdeskClient } from "./client.ts";
+import { SevdeskApiError, SevdeskClient } from "./client.ts";
+import { DATEV_EXPORT_QUERY } from "./datev-auftrag.ts";
 
 const auftrag = JSON.parse(readFileSync(new URL("../../test-fixtures/sevdesk/buchhaltung-1.0/datev-exportauftrag.json", import.meta.url), "utf8")) as Record<
   string,

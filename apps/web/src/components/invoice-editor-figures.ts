@@ -7,6 +7,7 @@ import {
   customerNumberProblem,
   documentNumberLengthProblem,
   invoiceDueDate,
+  isValidIban,
   issueDateBeforeLastFinalized,
   kleinunternehmerNachWechsel,
   orderRateAmounts,
@@ -257,5 +258,16 @@ export function editorFieldErrors(
     tax: taxIssues[0] ?? null,
     exemption: befreiungFehlt(taxTreatment, taxNote),
     ...deliveryErrors(delivery),
+    ...factoringFieldErrors(state),
+  };
+}
+
+/** In der Vorschau sind unvollständige Angaben zulässig, beim Speichern und Festschreiben müssen sie gültig sein. */
+function factoringFieldErrors({ factoring, kind, paymentMethod }: InvoiceEditorState): Record<string, string | null> {
+  if (!factoring || kind !== "rechnung" || paymentMethod !== "ueberweisung") return {};
+  return {
+    factoringName: factoring.name.trim() ? null : "Gib den Namen des Zahlungsempfängers ein.",
+    factoringIban: isValidIban(factoring.iban) ? null : "Gib eine gültige IBAN des Zahlungsempfängers ein.",
+    factoringNotice: factoring.notice.trim() ? null : "Gib den Abtretungsvermerk ein.",
   };
 }

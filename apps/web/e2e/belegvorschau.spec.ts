@@ -11,7 +11,7 @@ import { bilder, gehe, warteAufHydrierung } from "./warten.ts";
 test.use({ storageState: SESSION, viewport: LAPTOP });
 test.describe.configure({ mode: "serial" });
 
-const DATEIEN = ["vorschau-eins.pdf", "vorschau-zwei.pdf"] as const;
+const DATEIEN = ["listenfenster-eins.pdf", "listenfenster-zwei.pdf"] as const;
 const knopf = (page: Page, datei: string) => page.getByRole("button", { name: `Vorschau von ${datei}, ${datei}` });
 
 /** Löscht den geöffneten Beleg; danach steht die Liste da oder der nächste Beleg zum Prüfen */
@@ -64,7 +64,9 @@ test("Beide Listen zeigen das geladene Vorschaubild am Laptop und Handy in jeder
 });
 
 test("Belege: erste Seite in der Zeile, Fenster mit nächstem Beleg, Fokus zurück", async ({ page }) => {
-  await gehe(page, "/belege");
+  // Parallele Tests laden weitere Belege hoch. Für „Nächster Beleg“ zählen hier nur diese beiden Dateien.
+  await gehe(page, "/belege?status=pruefen&suche=listenfenster");
+  await expect(page.getByRole("region", { name: "Belegliste" }).locator("a.table-row")).toHaveCount(DATEIEN.length);
   const [alt, neu] = DATEIEN.slice() as [string, string];
   const oeffner = knopf(page, neu);
 

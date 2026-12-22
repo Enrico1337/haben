@@ -1,7 +1,8 @@
-import { formatEuro, gewinnanteile, privatSeite, type Cents, kalenderjahrZeitraum } from "@haben/core";
+import { formatEuro, gewinnanteile, kalenderjahrZeitraum, OHNE_SONDERBETRIEB, privatSeite, sonderergebnisse, type Cents } from "@haben/core";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { gbrPartnerDerBuchung, gleicheTeileFestschreiben, loadCompany } from "../stammdaten/index.ts";
+import { type GbrSpecialItem, listGbrSpecialItems } from "./gbr-sonderbetrieb.ts";
 
 /**
  * Einlagen und Entnahmen je Gesellschafter auf allen Privatkonten (privatSeite), mit nachträglichen Zuordnungen
@@ -30,31 +31,62 @@ async function privateBewegungen(year: number, q: Db | Tx) {
   return bewegungen;
 }
 
-/** Anteil am Gesamthandsgewinn nach § 709 Abs. 3 BGB als Grundlage der Feststellung nach § 180 Abs. 1 Satz 1 Nr. 2 Buchst. a AO. */
-export async function gbrReport(year: number, gewinn: Cents, q: Db | Tx = db) {
+/**
+ * Anteil am Gesamthandsgewinn nach § 709 Abs. 3 BGB und Sonderbetrieb je Gesellschafter (§ 15 Abs. 1 Satz 1 Nr. 2 EStG, #2541)
+ * als Grundlage der Feststellung nach § 180 Abs. 1 Satz 1 Nr. 2 Buchst. a AO. Die Posten im Sonderbetrieb liest es selbst,
+ * wenn der Aufrufer sie nicht schon gelesen hat.
+ */
+export async function gbrReport(year: number, gewinn: Cents, q: Db | Tx = db, posten?: readonly GbrSpecialItem[]) {
   const p = schema.gbrPartners;
   const s = schema.gbrShares;
-  const [beteiligte, bewegungen] = await Promise.all([
+  const [beteiligte, bewegungen, sonderposten] = await Promise.all([
     q
       .select({ number: p.id, name: p.name, gewicht: s.weight })
       .from(p)
       .leftJoin(s, and(eq(s.partnerNumber, p.id), eq(s.year, year)))
       .orderBy(p.id),
     privateBewegungen(year, q),
+    posten ?? listGbrSpecialItems(year, q),
   ]);
+  const sonder = sonderergebnisse(sonderposten);
   const gewichte = beteiligte.map(({ gewicht }) => gewicht ?? 0);
   const gewichtSumme = gewichte.reduce((summe, gewicht) => summe + gewicht, 0);
   const ergebnisse = gewichtSumme > 0 ? gewinnanteile(gewinn, gewichte) : [];
   const leer = { einlagen: 0, entnahmen: 0 };
-  const rows = beteiligte.map((p, i) => ({
-    ...p,
-    gewinnanteil: p.gewicht === null ? null : (ergebnisse[i] ?? null),
-    ...(bewegungen.get(p.number) ?? leer),
-  }));
-  return { year, gewinn, gewichtSumme, rows, ohneZuordnung: bewegungen.get(null) ?? leer };
+  const rows = beteiligte.map((p, i) => {
+    const gewinnanteil = p.gewicht === null ? null : (ergebnisse[i] ?? null);
+    const sonderbetrieb = sonder.get(p.number) ?? OHNE_SONDERBETRIEB;
+    return {
+      ...p,
+      gewinnanteil,
+      sonderbetrieb,
+      /**
+       * Anteil an der Gesamthand und Sonderergebnis; null ohne Schlüssel im Jahr (Anteil unbekannt) und ohne Anteil und
+       * Sonderbetrieb. Ohne eigenen Anteil in einem Jahr mit Schlüssel ist der Anteil an der Gesamthand 0.
+       */
+      gewinnGesamt: gewichtSumme === 0 || (gewinnanteil === null && !sonder.has(p.number)) ? null : (gewinnanteil ?? 0) + sonderbetrieb.ergebnis,
+      ...(bewegungen.get(p.number) ?? leer),
+    };
+  });
+  return {
+    year,
+    gewinn,
+    gewichtSumme,
+    rows,
+    ohneZuordnung: bewegungen.get(null) ?? leer,
+    /** Summe der Sonderergebnisse, für die Summenzeile der Feststellung */
+    sonderergebnis: [...sonder.values()].reduce((summe, e) => summe + e.ergebnis, 0),
+  };
 }
 
-export type GbrReport = Awaited<ReturnType<typeof gbrReport>>;
+export type GbrReport = Awaited<ReturnType<typeof gbrReport>> & {
+  gewst?: {
+    laut: "rechnung" | "bescheid";
+    messbetrag: Cents;
+    betrag: Cents;
+    anteile: { number: number; prozent: number; messbetrag: Cents; gewst: Cents }[];
+  };
+};
 
 /*
  * Abgegebenes Jahr (#639): Die GbR schließt in Haben kein Jahr ab. Wie die gerechneten Zahlen der EÜR hält deshalb der
@@ -104,30 +136,56 @@ function bewegungenAbweichung(a: Bewegungen, h: Bewegungen, vergleichbar: boolea
   });
 }
 
-/** Anteil, Gewinnanteil und Name eines Gesellschafters, der abgegeben oder heute einen Anteil hat */
-function anteilAbweichung(a: GbrReport["rows"][number] | undefined, h: GbrReport["rows"][number] | undefined, abgegeben: GbrReport, heute: GbrReport) {
-  if (a?.gewicht == null && h?.gewicht == null) return [];
+/** Spalten des Sonderbetriebs wie in der CSV: je Art einzeln, damit ein Tausch der Art bei gleichem Saldo auffällt */
+const SONDER_SPALTEN = [
+  ["verguetungen", "Sondervergütungen"],
+  ["einnahmen", "Sonderbetriebseinnahmen"],
+  ["ausgaben", "Sonderbetriebsausgaben"],
+] as const;
+
+/**
+ * Anteil, Gewinnanteil, Sonderbetrieb je Art und Name eines Gesellschafters, der abgegeben oder heute einen Anteil oder
+ * Sonderbetrieb hat. Ein Vermerk von vor #2541 hält keinen Sonderbetrieb fest und hat dafür keinen Vergleichsstand
+ * (`mitSonder` false), wie bei Einlagen und Entnahmen: Bis dahin erfasste man ihn außerhalb von Haben, ein nachgetragener
+ * Posten ist keine Änderung des Abgegebenen.
+ */
+function anteilAbweichung(
+  a: GbrReport["rows"][number] | undefined,
+  h: GbrReport["rows"][number] | undefined,
+  abgegeben: GbrReport,
+  heute: GbrReport,
+  mitSonder: boolean,
+) {
+  const sonderVorher = (mitSonder ? a?.sonderbetrieb : undefined) ?? OHNE_SONDERBETRIEB;
+  const sonderJetzt = (mitSonder ? h?.sonderbetrieb : undefined) ?? OHNE_SONDERBETRIEB;
+  const ohneSonder = SONDER_SPALTEN.every(([key]) => sonderVorher[key] === 0 && sonderJetzt[key] === 0);
+  if (a?.gewicht == null && h?.gewicht == null && ohneSonder) return [];
   const teile: string[] = [];
   const gleicherAnteil = a?.gewicht != null && h?.gewicht != null && a.gewicht * heute.gewichtSumme === h.gewicht * abgegeben.gewichtSumme;
-  if (!gleicherAnteil) teile.push(`Anteil ${anteil(h, heute.gewichtSumme)} statt ${anteil(a, abgegeben.gewichtSumme)}`);
-  if (h?.gewinnanteil !== a?.gewinnanteil) teile.push(`Gewinnanteil ${euro(h?.gewinnanteil)} statt ${euro(a?.gewinnanteil)}`);
+  if (!gleicherAnteil && (a?.gewicht != null || h?.gewicht != null))
+    teile.push(`Anteil ${anteil(h, heute.gewichtSumme)} statt ${anteil(a, abgegeben.gewichtSumme)}`);
+  if ((h?.gewinnanteil ?? null) !== (a?.gewinnanteil ?? null)) teile.push(`Gewinnanteil ${euro(h?.gewinnanteil)} statt ${euro(a?.gewinnanteil)}`);
+  for (const [key, label] of SONDER_SPALTEN)
+    if (sonderJetzt[key] !== sonderVorher[key]) teile.push(`${label} ${formatEuro(sonderJetzt[key])} statt ${formatEuro(sonderVorher[key])}`);
   if (a && h && a.name !== h.name) teile.push(`Name ${h.name} statt ${a.name}`);
   return teile;
 }
 
 /**
- * Je Gesellschafter eine Zeile, wo Anteil, Gewinnanteil, Name, Einlagen oder Entnahmen heute anders sind als abgegeben,
- * dazu die Bewegungen ohne Zuordnung. Eine nach dem Vermerk gebuchte Entnahme im abgegebenen Jahr steht so auf der Seite.
+ * Je Gesellschafter eine Zeile, wo Anteil, Gewinnanteil, eine Art des Sonderbetriebs, Name, Einlagen oder Entnahmen heute
+ * anders sind als abgegeben, dazu die Bewegungen ohne Zuordnung. Eine nach dem Vermerk gebuchte Entnahme im abgegebenen
+ * Jahr steht so auf der Seite.
  */
 export function feststellungAbweichungen(abgegeben: GbrReport, heute: GbrReport): string[] {
   const vorher = new Map(abgegeben.rows.map((row) => [row.number, row]));
   const jetzt = new Map(heute.rows.map((row) => [row.number, row]));
   const nummern = [...new Set([...vorher.keys(), ...jetzt.keys()])].sort((a, b) => a - b);
   const mitBewegungen = abgegeben.rows.every((row) => typeof row.einlagen === "number" && typeof row.entnahmen === "number");
+  const mitSonder = abgegeben.rows.every((row) => row.sonderbetrieb !== undefined);
   const zeilen = nummern.flatMap((nummer) => {
     const a = vorher.get(nummer);
     const h = jetzt.get(nummer);
-    const teile = [...anteilAbweichung(a, h, abgegeben, heute), ...bewegungenAbweichung(a, h, mitBewegungen)];
+    const teile = [...anteilAbweichung(a, h, abgegeben, heute, mitSonder), ...bewegungenAbweichung(a, h, mitBewegungen)];
     return teile.length > 0 ? [`${nummer} · ${h?.name ?? a?.name}: ${teile.join(", ")}`] : [];
   });
   const ohne = bewegungenAbweichung(abgegeben.ohneZuordnung, heute.ohneZuordnung, abgegeben.ohneZuordnung !== undefined);
@@ -136,9 +194,11 @@ export function feststellungAbweichungen(abgegeben: GbrReport, heute: GbrReport)
 
 /** Feststellung für die Seite: heutiger Stand, dazu Tag des Vermerks und Abweichungen vom abgegebenen Stand */
 export async function gbrFeststellung(year: number, gewinn: Cents) {
-  const [report, abgegeben] = await Promise.all([gbrReport(year, gewinn), abgegebeneFeststellung(year)]);
+  const sonderposten = await listGbrSpecialItems(year);
+  const [report, abgegeben] = await Promise.all([gbrReport(year, gewinn, db, sonderposten), abgegebeneFeststellung(year)]);
   return {
     ...report,
+    sonderposten,
     abgegeben: abgegeben ? { filedOn: abgegeben.filedOn } : null,
     abweichungen: abgegeben ? feststellungAbweichungen(abgegeben.feststellung, report) : [],
   };

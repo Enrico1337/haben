@@ -7,12 +7,12 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { deliveryAddressSchema, loadLetterhead, standardTexte, withCustomLayout } from "../stammdaten/index.ts";
 import { activeDeliveryNote, changeableNote } from "./delivery-note-changes.ts";
 import { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
-import { deliveryNoteNumber } from "./delivery-note-number.ts";
 import { date, type FreeDeliveryNoteDraftInput, freeDeliveryNoteDraftSchema, freeDraftContent, freeLines } from "./delivery-notes-free.ts";
 import { deliveryVersions } from "./predecessors.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { deliveryNoteContent } from "./order-documents.ts";
 import { assertDraftVersion, draftVersion } from "./draft-version.ts";
+import { peekDocumentNumber, takeDocumentNumber } from "./number-counter.ts";
 import { storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 /*
@@ -339,7 +339,7 @@ export async function draftContent(q: Db | Tx, draft: Draft) {
 
 /**
  * Festschreiben: Nummer nach dem Format aus den Einstellungen und PDF entstehen gemeinsam, der Entwurf weicht der
- * festgeschriebenen Zeile mit derselben id. Die Sperre schützt den Nummernkreis; gerendert wird vor dem ersten Schreiben
+ * festgeschriebenen Zeile mit derselben id. Die Nummer kommt aus dem Nummernkreis (number-counter.ts, #3610); gerendert wird vor dem ersten Schreiben
  * mit Audit-Eintrag, damit die Hash-Kette nicht für das Setzen gesperrt bleibt. Mit `version` nur der Stand, den die
  * Person gespeichert hat (draft-version.ts).
  */
@@ -361,10 +361,12 @@ export async function finalizeDeliveryNote(actor: string, id: string, version?: 
     const withoutQuantity = draft.orderConfirmationId ? undefined : draft.lines.find((line) => line.quantity <= 0);
     if (withoutQuantity) throw new DeliveryNoteError(`Position ${withoutQuantity.position} hat keine Menge. Trag eine Menge über 0 ein oder entferne sie.`);
     if (content.lines.length === 0) throw new DeliveryNoteError("Mindestens eine Position mit Menge eintragen.");
-    const { number, numberYear, numberCounter } = await deliveryNoteNumber(tx, draft.issueDate, content.buyer.kundennummer);
+    const numbered = await peekDocumentNumber(tx, "lieferschein", draft.issueDate, content.buyer.kundennummer);
+    const { number, numberYear, numberCounter } = numbered;
     const document = { ...content, number };
     const pdf = await withCustomLayout("lieferschein", await loadLetterhead(tx), (letterhead) => buildDeliveryNotePdf({ ...document, ...letterhead }), tx);
     const pdfSha256 = await storeGeneratedPdf(tx, pdf);
+    await takeDocumentNumber(tx, "lieferschein", numbered, draft.issueDate);
     await tx.insert(finals).values({
       id,
       number,

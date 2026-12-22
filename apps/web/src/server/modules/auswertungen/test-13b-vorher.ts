@@ -21,6 +21,8 @@ export interface Beleg13b {
   bis?: string | null;
   netto?: number;
   payment?: "bank" | "kasse" | "privat";
+  /** „Bezahlt am“ bei privat bezahlt (#3625) */
+  paidAt?: string;
   privatanteil?: number;
   vorsteuerAnteil?: number | null;
   /** Fremdwährung: Netto in der Währung des Belegs, umgerechnet mit dem Kurs */
@@ -72,6 +74,7 @@ export function faelle13b(sql: postgres.Sql, actor: string) {
       positions: input.aufteilung?.map((z) => ({ ...z, taxRate: 1900 as const })) ?? softwareMitPrivatanteil(netto, input.privatanteil ?? 0),
       teilleistungen13b: input.teilleistungen ?? false,
       payment: input.payment ?? "bank",
+      paidAt: input.paidAt ?? null,
       note: "",
       reverseCharge: input.rc ?? "eu",
       vorsteuerAnteil: input.vorsteuerAnteil ?? null,

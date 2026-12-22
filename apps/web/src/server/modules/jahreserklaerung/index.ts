@@ -20,6 +20,7 @@ export { kapgErklaerungen, submitKapg, type KapgForm } from "./kapg-erklaerung.t
 export { meinElsterWerte } from "./mein-elster.ts";
 export { vermerkBetrag, vermerkFelder, vermerkPruefung, vermerkeJahresabgabe } from "./vermerk.ts";
 export { erklaerteZeilen, speichereErklaerteZeilen, zeilenwerteSchema } from "./zeilenwerte.ts";
+export { ustAbschluss } from "./ust-abschluss.ts";
 export { HinterlegungError, hinterlegungAngabenSchema, hinterlegungPdf, hinterlegungStand, type HinterlegungStand } from "./hinterlegung.ts";
 export {
   bilanzVermerkeFuer,
@@ -40,8 +41,19 @@ export {
   beschlussUnterschrift,
   beschlussDatei,
 } from "./gesellschafterbeschluss.ts";
-export { abgegebeneFeststellung, gbrFeststellung, gbrReport, type GbrReport } from "./gbr.ts";
+export { abgegebeneFeststellung, feststellungAbweichungen, gbrFeststellung, gbrReport, type GbrReport } from "./gbr.ts";
 export { assignGbrPartner, gbrAssignmentSchema, gbrOhneZuordnung, type GbrOhneZuordnung } from "./gbr-zuordnung.ts";
 export { gbrCapitalOpeningsSchema, gbrKapitalkonten, saveGbrCapitalOpenings, type GbrKapitalkonten, type Kapitalkonto } from "./gbr-kapital.ts";
+export {
+  deleteGbrSpecialItem,
+  gbrBelegeFuerSonderbetrieb,
+  gbrSpecialItemSchema,
+  listGbrSpecialItems,
+  saveGbrSpecialItem,
+  type GbrSpecialItem,
+} from "./gbr-sonderbetrieb.ts";
+export { abgegebeneGbrGewst, aktuelleGbrGewst, gbrGewstAnsicht, type GbrGewstWerte } from "./gbr-gewst-abgabe.ts";
+export { gbrGewerbesteuerAngabenSchema, gbrGewerbesteuerJahr, gbrGewstPflicht, mitGewerbesteuer, saveGbrGewerbesteuerAngaben } from "./gbr-gewerbesteuer.ts";
 
 export { einzelBilanzgewinn } from "./bilanzgewinn.ts";
+export { submitGbrGewst, gbrGewstVersandSchema } from "./gbr-gewst-versand.ts";

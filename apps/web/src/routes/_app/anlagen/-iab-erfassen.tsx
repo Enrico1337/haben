@@ -2,13 +2,14 @@ import { amountError, formatDecimal, formatEuro, parseEuro } from "@haben/core";
 import { type ChangeEvent, type FormEvent, useId, useState } from "react";
 import { Field } from "../../../components/Field.tsx";
 import { Optionsfelder } from "../../../components/Optionsfelder.tsx";
+import { Select } from "../../../components/Select.tsx";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
-import type { Position } from "./-iab.tsx";
+import type { Betriebe, Position } from "./-iab.tsx";
 
 type Art = "neu" | "altbestand";
 export type IabErfassung =
-  | { art: "altbestand"; jahr: number; betrag: number }
-  | { art: "neu"; jahr: number; betrag: number; kosten: number; gewinn: number | null; bestandVollstaendig: boolean };
+  | { art: "altbestand"; jahr: number; betrag: number; betriebId?: string }
+  | { art: "neu"; jahr: number; betrag: number; kosten: number; gewinn: number | null; bestandVollstaendig: boolean; betriebId?: string };
 
 const ARTEN = [
   { value: "neu", label: "Neuer Abzug" },
@@ -36,11 +37,14 @@ export function euroFehler(
 export function IabErfassungsformular({
   entwurf,
   jahr,
+  betriebe,
   speichern,
   abbrechen,
   busy,
 }: {
   entwurf: Position | null;
+  /** Betriebe der Firma, nur wenn sie eingeschaltet sind (#484) */
+  betriebe: Betriebe;
   jahr: number;
   speichern: (eingabe: IabErfassung, fertig: () => void) => void;
   abbrechen: () => void;
@@ -53,6 +57,7 @@ export function IabErfassungsformular({
     kosten: entwurf?.kosten == null ? "" : formatDecimal(entwurf.kosten),
     gewinn: entwurf?.gewinn == null ? "" : formatDecimal(entwurf.gewinn),
     bestand: entwurf?.bestandVollstaendig ?? false,
+    betrieb: entwurf?.betriebId ?? betriebe?.find((b) => b.isFallback)?.id ?? "",
   });
   const [art, setArt] = useState<Art>("neu");
   const [werte, setWerte] = useState(leer);
@@ -79,7 +84,7 @@ export function IabErfassungsformular({
   function absenden(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!check()) return;
-    const basis = { jahr: abzugsjahr, betrag: parseEuro(werte.betrag) ?? 0 };
+    const basis = { jahr: abzugsjahr, betrag: parseEuro(werte.betrag) ?? 0, ...(betriebe && werte.betrieb ? { betriebId: werte.betrieb } : {}) };
     speichern(
       neu
         ? { ...basis, art, kosten: kosten ?? 0, gewinn: werte.gewinn.trim() ? parseEuro(werte.gewinn) : null, bestandVollstaendig: werte.bestand }
@@ -104,6 +109,18 @@ export function IabErfassungsformular({
           )}
         </Field>
       </div>
+      {betriebe && (
+        <Field label="Betrieb" hint="Höchstbetrag und Gewinngrenze gelten je Betrieb (§ 7g Abs. 1 EStG).">
+          {(control) => (
+            <Select
+              {...control}
+              value={werte.betrieb}
+              onChange={(betrieb) => setWerte({ ...werte, betrieb })}
+              options={betriebe.map((b) => ({ value: b.id, label: b.name }))}
+            />
+          )}
+        </Field>
+      )}
       {neu && (
         <>
           <div className="form-row cols-2">
@@ -114,7 +131,11 @@ export function IabErfassungsformular({
             >
               {(control) => <input {...control} inputMode="decimal" value={werte.kosten} onChange={setze("kosten")} required />}
             </Field>
-            <Field label="Steuerlicher Gewinn vor IAB in Euro" hint="Optional; über 200.000 € ist kein Abzug möglich." error={error("gewinn")}>
+            <Field
+              label={betriebe ? "Steuerlicher Gewinn des Betriebs vor IAB in Euro" : "Steuerlicher Gewinn vor IAB in Euro"}
+              hint="Optional; über 200.000 € ist kein Abzug möglich."
+              error={error("gewinn")}
+            >
               {(control) => <input {...control} inputMode="decimal" value={werte.gewinn} onChange={setze("gewinn")} />}
             </Field>
           </div>

@@ -464,6 +464,47 @@ test.describe("mit 20 anderen Firmen", () => {
     ]);
   });
 
+  test("Link mit mode trägt die aktuelle Wahl, auch nach einem Wechsel; ohne mode bleibt die Adresse (#3394)", async () => {
+    const fehler: string[] = [];
+    const melden = (meldung: { type(): string; text(): string }) => meldung.type() === "error" && fehler.push(meldung.text());
+    page.on("console", melden);
+    try {
+      // Das Server-HTML kennt die Wahl nicht und trägt die nackte Adresse
+      const html = await (await page.request.get(`${adresse}/`)).text();
+      expect(html).toContain('href="https://portal.example/"');
+      // Kein Link nach außen trägt im Server-HTML einen Modus; „modus“ allein steht auch im Skript im <head>
+      expect(html).not.toMatch(/href="https:\/\/[^"]*[?&]modus=/);
+
+      await gehe(page, `${adresse}/`);
+      const portal = nav().getByRole("link", { name: "Zum Kundenportal" });
+      // Der Test davor stellt die Darstellung zurück auf „System“
+      await expect(portal).toHaveAttribute("href", "https://portal.example/?modus=system");
+      await expect(nav().getByRole("link", { name: "Hilfeseite" })).toHaveAttribute("href", "https://hilfe.example/");
+      await expect(nav().getByRole("link", { name: "Archiv der Kanzlei" })).not.toHaveAttribute("href", /modus=/);
+
+      const feld = nav().getByRole("combobox", { name: "Darstellung" });
+      await feld.click();
+      await feld.press("ArrowLeft");
+      await page.getByRole("option", { name: "Dunkel" }).click();
+      await feld.press("Escape");
+      await expect(portal).toHaveAttribute("href", "https://portal.example/?modus=dunkel");
+
+      await page.route("https://portal.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Kundenportal</h1>" }));
+      await nav().getByRole("button", { name: "Suche", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Befehlspalette" });
+      await dialog.getByRole("combobox").fill("Zum Kundenportal");
+      await dialog.getByRole("option", { name: /Zum Kundenportal/ }).click();
+      await expect(page).toHaveURL("https://portal.example/?modus=dunkel");
+      expect(fehler.filter((text) => /hydrat|#418|#423|#425/i.test(text))).toEqual([]);
+    } finally {
+      page.off("console", melden);
+      await page.unroute("https://portal.example/**");
+      // Zurück auf „System“ für die folgenden Tests
+      await gehe(page, `${adresse}/`);
+      await page.evaluate(() => localStorage.setItem("haben-modus", "system"));
+    }
+  });
+
   test("Betreiberlinks für denselben oder einen neuen Tab haben beim direkten Aufruf keine Rahmenseite (#3242)", async () => {
     for (const id of ["betreiber-1", "betreiber-2"]) {
       const antwort = await page.request.get(`${adresse}/seiten/${id}`);
@@ -485,7 +526,14 @@ test.describe("mit 20 anderen Firmen", () => {
     try {
       await stb.route("https://archiv.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Archiv</h1>" }));
       await gehe(stb, `${adresse}/steuerberatung`);
-      await expect(nav(stb).getByRole("link", { name: "Zum Kundenportal" })).toHaveAttribute("href", "https://portal.example/");
+      // mode = true (#3394): Auch die Steuerberatung gibt einen gültigen Modus mit; welcher, hängt von ihrem Browser ab
+      await expect(nav(stb).getByRole("link", { name: "Zum Kundenportal" })).toHaveAttribute(
+        "href",
+        /^https:\/\/portal\.example\/\?modus=(system|hell|dunkel)$/,
+      );
+      // Ein Rücklink auf die Startseite landet mit dem Modus auf der Seite der Steuerberatung (#3394)
+      const weiter = await stb.request.get(`${adresse}/?modus=dunkel`, { maxRedirects: 0 });
+      expect(weiter.headers().location).toMatch(/\/steuerberatung\?modus=dunkel$/);
       await expect(nav(stb).getByRole("link", { name: "Ablage" })).toHaveCount(0);
       await nav(stb).getByRole("button", { name: "Suche", exact: true }).click();
       const dialog = stb.getByRole("dialog", { name: "Befehlspalette" });

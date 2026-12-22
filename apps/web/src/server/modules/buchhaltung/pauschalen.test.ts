@@ -1,11 +1,16 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ACCOUNTS, PAUSCHALE_KONTEN, type Kontenrahmen } from "@haben/core";
+import { parseDatevBuchungsstapel } from "@haben/import";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { datevKostenstellenProblem } from "./datev-kostenstellen.ts";
 
 describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
   let pauschalen: typeof import("./pauschalen.ts");
   let annual: typeof import("../jahreserklaerung/annual.ts");
   let zeilenliste: typeof import("../jahreserklaerung/euer-zeilen.ts");
+  let kostenstellen: typeof import("../kostenstellen/index.ts");
+  let datev: typeof import("../auswertungen/datev-export.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
   type Zeile = Parameters<typeof pauschalen.tagespauschaleAusschlussAus>[0][number];
@@ -18,6 +23,8 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
     pauschalen = await import("./pauschalen.ts");
     annual = await import("../jahreserklaerung/annual.ts");
     zeilenliste = await import("../jahreserklaerung/euer-zeilen.ts");
+    kostenstellen = await import("../kostenstellen/index.ts");
+    datev = await import("../auswertungen/datev-export.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -26,7 +33,7 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
 
   beforeEach(async () => {
     await leeren(sql)`truncate pauschalen, asset_depreciations, assets, allocations, bank_transactions, bank_imports, bank_accounts,
-      journal_lines, journal_entries, document_amounts, documents, company cascade`;
+      journal_lines, journal_entries, document_amounts, documents, cost_centers, company cascade`;
     await sql`insert into company (id, name, versteuerung, kontenrahmen, bundesland) values (1, 'Testfirma', 'ist', 'SKR03', 'BW')`;
   });
 
@@ -523,5 +530,132 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
     expect(ohne.ausschluss.betrag).toBe(0);
     expect(ohne.summe).toEqual({ gezahlt: 1_800, einkommenswirksam: 1_800 });
     expect((await annual.euerYear(2025)).ausgaben).toBe(1_800);
+  });
+
+  describe("Kostenstelle an der Pauschale (#484)", () => {
+    const kost1 = async (code: string) => ({ id: await kostenstellen.createCostCenter(actor, { dimension: "kost1", code, name: code }) });
+    const zeilenMitKost = async (journalEntryId: string) =>
+      (
+        await sql`select l.account, l.debit, l.credit, l.kost1, l.kost2 from journal_lines l where l.entry_id = ${journalEntryId} order by l.debit desc, l.credit desc`
+      ).map((r) => ({ ...r }));
+    const kontenrahmenSetzen = (kontenrahmen: Kontenrahmen) => sql`update company set kontenrahmen = ${kontenrahmen}`;
+
+    it.each<Kontenrahmen>(["SKR03", "SKR04"])(
+      "setzt die KOST1 an die Aufwandszeile, nicht an die Einlage, und spiegelt sie im Storno (%s)",
+      async (kontenrahmen) => {
+        await kontenrahmenSetzen(kontenrahmen);
+        const stelle = await kost1("BETRIEB_A");
+        const row = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 10, kost1Id: stelle.id }, today);
+        const aufwand = PAUSCHALE_KONTEN.homeoffice[kontenrahmen].konto;
+        const einlage = ACCOUNTS[kontenrahmen].privateinlagen;
+        expect(await zeilenMitKost(row.journalEntryId)).toEqual([
+          { account: aufwand, debit: 6000, credit: 0, kost1: "BETRIEB_A", kost2: null },
+          { account: einlage, debit: 0, credit: 6000, kost1: null, kost2: null },
+        ]);
+
+        await pauschalen.reversePauschale(actor, row.id);
+        const [storno] = await sql`select journal_entry_id from pauschalen where reverses_id = ${row.id}`;
+        expect(await zeilenMitKost(storno!.journal_entry_id)).toEqual([
+          { account: einlage, debit: 6000, credit: 0, kost1: null, kost2: null },
+          { account: aufwand, debit: 0, credit: 6000, kost1: "BETRIEB_A", kost2: null },
+        ]);
+      },
+    );
+
+    it("trägt die KOST1 bei jeder Art, auch bei der Jahrespauschale", async () => {
+      const stelle = await kost1("BETRIEB_A");
+      const eingaben = [
+        { art: "arbeitszimmer" as const, jahr: 2025, monate: alleMonate },
+        { art: "entfernung" as const, month: "2026-05", tage: 4, km: 12, betriebsstaette: "Büro" },
+        { art: "fahrt" as const, date: "2026-05-04", description: "Kunde", km: 20, fahrzeug: "pkw" },
+        { art: "verpflegung" as const, date: "2026-05-05", description: "Messe", tag: "eintaegig" as const },
+      ];
+      for (const eingabe of eingaben) {
+        const row = await pauschalen.createPauschale(actor, { ...eingabe, kost1Id: stelle.id }, today);
+        const zeilen = await zeilenMitKost(row.journalEntryId);
+        expect(zeilen.map((z) => z.kost1)).toEqual(["BETRIEB_A", null]);
+      }
+    });
+
+    it("bucht ohne KOST1 wie bisher: keine Kostenstelle im Journal", async () => {
+      const row = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 10 }, today);
+      expect(await zeilenMitKost(row.journalEntryId)).toEqual([
+        { account: "4287", debit: 6000, credit: 0, kost1: null, kost2: null },
+        { account: "1890", debit: 0, credit: 6000, kost1: null, kost2: null },
+      ]);
+      await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-06", tage: 2, kost1Id: null }, today);
+      await pauschalen.reversePauschale(actor, row.id);
+      const [storno] = await sql`select journal_entry_id from pauschalen where reverses_id = ${row.id}`;
+      expect((await zeilenMitKost(storno!.journal_entry_id)).map((z) => [z.kost1, z.kost2])).toEqual([
+        [null, null],
+        [null, null],
+      ]);
+    });
+
+    it("teilt die Tage eines Monats auf zwei KOST1; die Grenze gilt über beide", async () => {
+      const a = await kost1("BETRIEB_A");
+      const b = await kost1("BETRIEB_B");
+      const eins = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 10, kost1Id: a.id }, today);
+      const zwei = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 8, kost1Id: b.id }, today);
+      expect((await zeilenMitKost(eins.journalEntryId))[0]).toMatchObject({ debit: 6000, kost1: "BETRIEB_A" });
+      expect((await zeilenMitKost(zwei.journalEntryId))[0]).toMatchObject({ debit: 4800, kost1: "BETRIEB_B" });
+      // 10 + 8 + 14 > 31 Tage, mit oder ohne Kostenstelle
+      await expect(pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 14, kost1Id: a.id }, today)).rejects.toThrow(
+        /nur 31 Tage; eingetragen sind schon 18/,
+      );
+      await expect(pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 14 }, today)).rejects.toThrow(
+        /nur 31 Tage; eingetragen sind schon 18/,
+      );
+    });
+
+    it("storniert mit der Kostenstelle der Buchung, auch nachdem sie archiviert wurde", async () => {
+      const stelle = await kost1("ALT_A");
+      const row = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 10, kost1Id: stelle.id }, today);
+      await kostenstellen.setCostCenterArchived(actor, stelle.id, true);
+      await pauschalen.reversePauschale(actor, row.id);
+      const [storno] = await sql`select journal_entry_id from pauschalen where reverses_id = ${row.id}`;
+      expect((await zeilenMitKost(storno!.journal_entry_id)).map((z) => z.kost1)).toEqual([null, "ALT_A"]);
+    });
+
+    it("zeigt die KOST1 aus der Aufwandszeile in der Liste, auch beim Storno", async () => {
+      const stelle = await kost1("BETRIEB_A");
+      const mit = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 10, kost1Id: stelle.id }, today);
+      const ohne = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-06", tage: 2 }, today);
+      const kostenstelleJe = async () => Object.fromEntries((await pauschalen.listPauschalen(2026)).entries.map((e) => [e.id, e.kost1]));
+      expect(await kostenstelleJe()).toEqual({ [mit.id]: "BETRIEB_A", [ohne.id]: null });
+      await pauschalen.reversePauschale(actor, mit.id);
+      expect((await pauschalen.listPauschalen(2026)).entries.find((e) => e.id === mit.id)?.kost1).toBe("BETRIEB_A");
+    });
+
+    it("lehnt eine KOST2, eine unbekannte und eine archivierte Kostenstelle ab, ohne zu buchen", async () => {
+      const zwei = { id: await kostenstellen.createCostCenter(actor, { dimension: "kost2", code: "PROJEKT", name: "Projekt" }) };
+      const alt = await kost1("ALT");
+      await kostenstellen.setCostCenterArchived(actor, alt.id, true);
+      const eingabe = { art: "homeoffice" as const, month: "2026-05", tage: 3 };
+      await expect(pauschalen.createPauschale(actor, { ...eingabe, kost1Id: zwei.id }, today)).rejects.toThrow(/gehört zu KOST2/);
+      await expect(pauschalen.createPauschale(actor, { ...eingabe, kost1Id: crypto.randomUUID() }, today)).rejects.toThrow(/nicht gefunden/);
+      await expect(pauschalen.createPauschale(actor, { ...eingabe, kost1Id: alt.id }, today)).rejects.toThrow(/archiviert/);
+      expect(await sql`select 1 from pauschalen`).toHaveLength(0);
+      expect(await sql`select 1 from journal_entries`).toHaveLength(0);
+    });
+
+    it("exportiert die KOST1 am Aufwandskonto nach DATEV, ohne Problem bei der Prüfung", async () => {
+      await datev.saveDatevNumbers(actor, { beraterNr: "29098", mandantNr: "55003" });
+      const stelle = await kost1("BETRIEB_A");
+      const row = await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 10, kost1Id: stelle.id }, today);
+      const { bookings } = parseDatevBuchungsstapel((await datev.datevExport(2026)).bytes);
+      expect(bookings).toHaveLength(1);
+      expect(bookings[0]!.raw).toMatchObject({ Konto: "4287", "KOST1 - Kostenstelle": "BETRIEB_A" });
+      const [buchung] = await sql`select date::text as date, description from journal_entries where id = ${row.journalEntryId}`;
+      const lines = (await zeilenMitKost(row.journalEntryId)).map(({ account, debit, credit, kost1, kost2 }) => ({
+        account,
+        debit,
+        credit,
+        taxCode: null,
+        kost1,
+        kost2,
+      }));
+      expect(datevKostenstellenProblem({ kontenrahmen: "SKR03" }, { date: buchung!.date, description: buchung!.description, lines })).toBeNull();
+    });
   });
 });

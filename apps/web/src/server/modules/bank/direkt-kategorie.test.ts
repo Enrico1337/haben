@@ -46,7 +46,9 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
   });
 
   async function firma(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll", kleinunternehmer = false, rechtsform = "einzelunternehmen") {
-    await leeren(sql)`truncate allocations, bank_transactions, bank_imports, bank_accounts, journal_lines, journal_entries, year_closings, company cascade`;
+    await leeren(
+      sql,
+    )`truncate allocations, bank_transactions, bank_imports, bank_accounts, journal_lines, journal_entries, year_closings, cost_centers, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, rechtsform,
                                    kleinunternehmer, datev_berater_nr, datev_mandant_nr)
       values (1, 'Nordlicht Software', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '60/145/12345', 'HB',
@@ -71,6 +73,34 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     const ids = new Set(zeilen.map((z) => z.id));
     expect((await sql`select art, befund, zeile::text from haben_integrity_problems(1000)`).filter((p) => ids.has(p.zeile))).toEqual([]);
   };
+
+  it.each([
+    ["SKR03", "ist"],
+    ["SKR04", "soll"],
+  ] as const)("%s, %s: Direkteinnahme und Gebühr brauchen je eine Sphäre, KOST2 bleibt frei (#3325)", async (kr, art) => {
+    await firma(kr, art, false, "gmbh");
+    await sql`update company set sphaeren = true`;
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const projekt = await createCostCenter(actor, { dimension: "kost2", code: kr, name: "Projekt" });
+    const sammel = await createCostCenter(actor, { dimension: "kost1", code: `G${kr}`, name: "Gemeinkosten", sphaere: "sammelposten" });
+    await bank.importStatement(actor, dkbCsv([["15.10.26", "Erika Beispiel", "Auszahlung", "118,00"]]), null);
+    const transactionId = await umsatz(118_00);
+    const erloes = { kind: "kategorie", amount: 119_00, kategorie: { kategorie: "erloese", steuersatz: 1900 }, kost2Id: projekt } as const;
+    const split = (kost1Id?: string) =>
+      bank.allocateSplit(actor, {
+        transactionId,
+        parts: [
+          { ...erloes, kost1Id: sammel },
+          { kind: "gebuehren", amount: -100, kost1Id },
+        ],
+      });
+    await expect(bank.allocate(actor, bank.allocationSchema.parse({ ...erloes, transactionId, amount: 118_00 }))).rejects.toThrow("Sphäre");
+    await expect(split()).rejects.toThrow(/Teil 2.*Sphäre/);
+    expect(await sql`select id from allocations`).toEqual([]);
+    expect(await sql`select id from journal_entries`).toEqual([]);
+    await split(sammel);
+    expect(await sql`select kost1, kost2 from journal_lines where kost2 is not null`).toEqual([{ kost1: `G${kr}`, kost2: kr }]);
+  });
 
   it("rollt eine Aufteilung vollständig zurück, wenn ein Teil die falsche Kostenstellendimension verwendet (#2521)", async () => {
     await firma("SKR03", "ist");
@@ -270,6 +300,24 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     expect(euer.ausgaben.find((l) => l.key === "ausgabe:bezugsnebenkosten")?.amount).toBe(59_50);
     const anlage = await annual.euerYear(2026);
     expect(anlage.figures.waren).toBe(59_50);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    await keineAbweichung(2026, 6);
+  });
+
+  it.each([
+    ["SKR03", "ist", { bank: "1200", aufwand: "3850" }],
+    ["SKR04", "soll", { bank: "1800", aufwand: "5840" }],
+  ] as const)("%s, %s: direkt gebuchte Zölle stehen in der Zeile des Wareneinkaufs (#3601)", async (kr, versteuerung, konten) => {
+    await firma(kr, versteuerung);
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Zoll Musterstadt", "Einfuhrabgaben Mai", "-45,00"]]), null);
+    const transactionId = await umsatz(-45_00);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: -45_00, kategorie: { kategorie: "zoelle", steuersatz: 0 } });
+    expect(await salden()).toEqual({ [konten.bank]: -45_00, [konten.aufwand]: 45_00 });
+    expect((await figures.computeVatFigures({ year: 2026, month: 6 })).kz66).toBe(0);
+    const euer = await reports.euerForYear(2026);
+    expect(euer.ausgaben.find((l) => l.key === "ausgabe:zoelle")?.amount).toBe(45_00);
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.waren).toBe(45_00);
     expect(anlage.figures.uebrige).toBeUndefined();
     await keineAbweichung(2026, 6);
   });

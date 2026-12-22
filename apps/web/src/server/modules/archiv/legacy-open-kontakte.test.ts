@@ -208,11 +208,13 @@ describe.skipIf(!testDatabaseUrl)("Kontakte bei der Übernahme offener Rechnunge
       expect(buchung.map(({ account, debit, credit }) => [account, debit, credit])).toEqual(zeilen);
       const [siegel] = await sql`select s.format, s.digest = encode(sha256(convert_to(d.body, 'UTF8')), 'hex') as gueltig,
         d.body::jsonb -> 'buyer' as buyer, d.body::jsonb ->> 'pdf_sha256' as pdf, d.body::jsonb -> 'gross' as gross,
-        d.body::jsonb -> 'ig_advance_on_delivery' = 'null'::jsonb as ohne_anzahlungsregel
+        d.body::jsonb -> 'ig_advance_on_delivery' = 'null'::jsonb as ohne_anzahlungsregel,
+        d.body::jsonb -> 'factoring' = 'null'::jsonb as ohne_abtretung
         from seals s join seal_documents d on d.seal_id = s.id where s.table_name = 'invoices' and s.row_id = ${invoice!.id}`;
       expect(siegel).toEqual({
-        format: 4,
+        format: 5,
         ohne_anzahlungsregel: true,
+        ohne_abtretung: true,
         gueltig: true,
         buyer: { name: adresse.name, strasse: adresse.street, plz: adresse.zip, ort: adresse.city, land: adresse.countryCode },
         pdf: pdfSha256,

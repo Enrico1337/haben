@@ -20,6 +20,7 @@ import {
   type InvoiceCsvRow,
 } from "./csv.ts";
 import { PapierkramExportError } from "./errors.ts";
+import { papierkramCategoryKind } from "./kategorie.ts";
 import { mergePapierkramContacts } from "./kontakte.ts";
 import { mapExpense, mapInvoice, paymentsForExpense, paymentsForInvoice } from "./map.ts";
 import { indexPdfs, isSepaPath, type PapierkramPdfIndex } from "./pdfs.ts";
@@ -105,6 +106,21 @@ function ordersAndDunningsOf(files: Record<string, Uint8Array>, pdfs: Papierkram
   return { orders, dunnings };
 }
 
+/**
+ * Belege mit positivem Betrag, deren Kategorie keine Einnahme nennt, bleiben Gutschrift eines Lieferanten (#3023). Der
+ * Testlauf nennt die Kategorien: Ist eine davon ein Erlös, zählt der Beleg in Haben auf der falschen Seite. Die Erstattung
+ * der Gewerbesteuer ist als Gutschrift richtig und fehlt hier.
+ */
+function supplierCreditWarning(rows: ExpenseCsvRow[], vouchers: PapierkramExportVoucher[]): string | null {
+  const credits = new Set(vouchers.filter((v) => v.kind === "expense" && v.voucher.type === "purchasecreditnote").map((v) => v.voucher.number));
+  const unclear = rows.filter((row) => credits.has(row.number) && papierkramCategoryKind(row.categories) !== "ertragsteuern");
+  if (unclear.length === 0) return null;
+  const names = [...new Set(unclear.map((row) => row.categories.trim() || "ohne Kategorie"))];
+  const shown = names.slice(0, 5).join("; ");
+  const more = names.length > 5 ? ` und ${names.length - 5} weitere` : "";
+  return `${unclear.length} Beleg(e) mit positivem Betrag als Gutschrift eines Lieferanten übernommen, weil die Kategorie keine Einnahme nennt: ${shown}${more}.`;
+}
+
 function vouchersOf(
   invoiceRows: InvoiceCsvRow[],
   expenseRows: ExpenseCsvRow[],
@@ -131,6 +147,8 @@ function vouchersOf(
       return mapExpense(row, paymentsForExpense(paymentRows, row.number), pdfs.expenses.get(row.number) ?? []);
     }),
   ].filter((v): v is PapierkramExportVoucher => v !== null);
+  const credits = supplierCreditWarning(expenseRows, vouchers);
+  if (credits) warnings.push(credits);
   return { vouchers, draftsSkipped };
 }
 

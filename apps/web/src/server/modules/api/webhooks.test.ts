@@ -106,6 +106,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/webhooks (Postgres)", () => 
     expect(abgelehnt.json.error.message).toContain("beleg.gebucht");
     expect(abgelehnt.json.error.message).toContain("belege:lesen");
     expect(await sql`select 1 from webhooks`).toHaveLength(0);
+    const nurBelege = await token(["webhooks:verwalten", "belege:lesen"], "belege");
+    expect((await call(nurBelege, "POST", "/webhooks", { url: empfaenger.url, events: ["rechnung.zahlung"] })).status).toBe(403);
 
     const ohneRecht = await token(["rechnungen:lesen"], "ohne");
     expect((await call(ohneRecht, "GET", "/webhooks")).status).toBe(403);

@@ -92,6 +92,32 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Umsatzsteuer-Vorgabe des Kunden (Po
     expect(row).toMatchObject({ tax_treatment: "bauleistung_13b", lines: [expect.objectContaining({ taxRate: 0 })] });
   });
 
+  it("lehnt Schadensersatz als Vorgabe ab wie die Auswahl am Kontakt; die bisherige Vorgabe bleibt", async () => {
+    for (const [method, path] of [
+      ["PATCH", `/kontakte/${contactId}`],
+      ["POST", "/kontakte"],
+    ] as const) {
+      const abgelehnt = await call(method, path, { name: "Schaden Beispiel GmbH", taxTreatment: "nicht_steuerbar" });
+      expect(abgelehnt.status).toBe(400);
+      expect(JSON.stringify(abgelehnt.body)).toContain("keine Vorgabe je Kunde");
+    }
+    expect((await call("GET", `/kontakte/${contactId}`)).body).toMatchObject({ taxTreatment: "bauleistung_13b" });
+    // Im Beleg selbst bleibt „nicht steuerbar“ wählbar
+    const entwurf = await call("POST", "/rechnungen", { contactId, taxTreatment: "nicht_steuerbar", lines: [{ ...line, taxRate: 0 }] });
+    expect(entwurf.status).toBe(201);
+    expect(entwurf.body).toMatchObject({ taxTreatment: "nicht_steuerbar" });
+  });
+
+  it("ein PATCH an einem Kontakt mit schon gespeichertem Schadensersatz gelingt und lässt die unwirksame Vorgabe weg", async () => {
+    // So konnte es die API vor der Sperre speichern
+    await sql`update contacts set tax_treatment = 'nicht_steuerbar' where id = ${contactId}`;
+    // Sie wirkt nicht, also zeigt die API keine
+    expect((await call("GET", `/kontakte/${contactId}`)).body).toMatchObject({ taxTreatment: null });
+    const geaendert = await call("PATCH", `/kontakte/${contactId}`, { name: "Bauträger Neu GmbH" });
+    expect(geaendert.status).toBe(200);
+    expect(geaendert.body).toMatchObject({ name: "Bauträger Neu GmbH", taxTreatment: null });
+  });
+
   it("als Kleinunternehmer gilt eine Vorgabe nur, wenn § 19 sie zulässt", async () => {
     await sql`update company set kleinunternehmer = true`;
     const created = await call("POST", "/rechnungen", { contactId, lines: [{ ...line, taxRate: 0 }] });

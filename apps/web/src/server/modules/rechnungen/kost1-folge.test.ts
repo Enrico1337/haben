@@ -67,6 +67,26 @@ describe.skipIf(!testDatabaseUrl)("Folgebuchungen mit KOST1 bei Ist (Postgres, #
     return { a, b };
   }
 
+  it.each(["SKR03", "SKR04"] as const)("%s: verlangt eine Sphäre erst beim Festschreiben und nur bei eingeschaltetem Schalter (#3325)", async (kr) => {
+    await sql`update company set rechtsform = 'gmbh', sphaeren = true, kontenrahmen = ${kr}`;
+    const { a } = await kostenstellen();
+    const draft = await invoices.createDraft(actor, {
+      contactId,
+      issueDate: "2026-10-05",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd",
+      note: "",
+      lines: [{ description: "Leistung", quantity: 1000, unit: "Psch.", unitPrice: 25_000, taxRate: 1900, kost1Id: a }],
+    } as DraftInput);
+    const buchen = () => invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+    await expect(buchen()).rejects.toThrow(/Position 1.*KOST_A.*Sphäre/);
+    expect(await sql`select id from journal_entries`).toEqual([]);
+    await sql`update company set sphaeren = false`;
+    await buchen();
+  });
+
   const unf = ACCOUNTS.SKR03.ustNichtFaellig[1900];
 
   it("Ersatz einer stornierten Rechnung mit A/B, voll bezahlt: „Umsatzsteuer nicht fällig“ je KOST1 auf 0", async () => {

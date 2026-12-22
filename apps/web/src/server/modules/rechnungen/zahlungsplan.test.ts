@@ -220,6 +220,25 @@ describe.skipIf(!testDatabaseUrl)("Angebot mit Wahlpositionen und Zahlungsplan (
     }
   }
 
+  describe("Storno eines Abschlags", () => {
+    beforeEach(() => setup());
+
+    it("öffnet die Zeile wieder: Status offen, nichts abgerechnet, ein neuer Abschlag geht", async () => {
+      const quote = await finalQuote();
+      const first = await plan.abschlagFromPlan(actor, quote.id, "2026-10-10", 0, null);
+      await invoices.finalizeInvoice(actor, first.id, kleinunternehmerStand);
+      await invoices.cancelInvoice(actor, first.id, "2026-10-12");
+      const overview = await plan.quotePlanOverview(quote.id, "2026-10-12");
+      expect(overview!.rows.map((r) => [r.status, r.invoice])).toEqual([
+        ["offen", null],
+        ["offen", null],
+        ["offen", null],
+      ]);
+      expect(overview!.progress).toMatchObject({ billed: 0, percent: 0 });
+      expect(await plan.abschlagFromPlan(actor, quote.id, "2026-10-12", 0, null)).toMatchObject({ paymentPlanRow: 0, status: "draft" });
+    }, 30_000);
+  });
+
   describe("Zahlungsplan mit Auswahl und Bruttopreisen", () => {
     beforeEach(() => setup());
 

@@ -1,6 +1,7 @@
 import { type EbTransaction, enableBankingStatement } from "@haben/import";
 import { expect, test } from "@playwright/test";
 import { createHash } from "node:crypto";
+import { erwarteOffen, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten, searchCombobox } from "./einrichtung.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
@@ -91,17 +92,16 @@ test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ pa
   const pruefung = page.getByRole("region", { name: "Dublettenprüfung" });
   const heading = (name: string) => pruefung.getByRole("heading", { name, exact: true });
   const button = (name: string) => pruefung.getByRole("button", { name, exact: true });
-  const offene = (anzahl: number) => umsaetze.getByRole("link", { name: `Offen · ${anzahl}`, exact: true });
 
   await expect(pruefung.getByText(URSPRUENGLICH, { exact: true })).toBeVisible();
   await expect(pruefung.getByText(KANDIDAT, { exact: true })).toBeVisible();
-  await expect(offene(2)).toBeVisible();
+  await erwarteOffen(page, 2);
 
   await button("Keine Dublette").click();
   await expect(heading("Keine Dublette")).toBeVisible();
   await page.reload();
   await expect(heading("Keine Dublette")).toBeVisible();
-  await expect(offene(2)).toBeVisible();
+  await erwarteOffen(page, 2);
 
   await button("Entscheidung zurücknehmen").click();
   await expect(heading("Mögliche Dublette")).toBeVisible();
@@ -109,12 +109,12 @@ test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ pa
   await button("Ist eine Dublette").click();
   await expect(heading("Bestätigte Dublette")).toBeVisible();
   await expect(kandidat.getByText("Dublette", { exact: true })).toBeVisible();
-  await expect(offene(1)).toBeVisible();
+  await erwarteOffen(page, 1);
   await expect(page).toHaveURL(auswahl);
 
   await button("Entscheidung zurücknehmen").click();
   await expect(heading("Mögliche Dublette")).toBeVisible();
-  await expect(offene(2)).toBeVisible();
+  await erwarteOffen(page, 2);
   await expect(page).toHaveURL(auswahl);
 
   const vorher = page.viewportSize();
@@ -130,7 +130,10 @@ test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ pa
         await expect(page).toHaveURL(/[?&]umsatz=[0-9a-f-]{36}/);
         const manuelleAuswahl = page.url();
         await gehe(page, manuelleAuswahl);
-        const einstieg = page.getByRole("button", { name: "Ist eine Dublette von …", exact: true });
+        const einstieg = page.getByRole("menuitem", { name: "Als Dublette markieren", exact: true });
+        const wege = page.getByRole("button", { name: "Weitere Möglichkeiten", exact: true });
+        await wege.focus();
+        await wege.press("Enter");
         await einstieg.focus();
         await einstieg.press("Enter");
 
@@ -153,7 +156,7 @@ test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ pa
           await suche.press("ArrowDown");
           await suche.press("Enter");
         }
-        await expect(offene(2)).toBeVisible();
+        await erwarteOffen(page, 2);
         await auswahlPruefen.click();
         const bestaetigung = page.getByRole("dialog", { name: "Umsatz als Dublette markieren?", exact: true });
         await expect(bestaetigung).toContainText("General Authorization");
@@ -165,9 +168,11 @@ test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ pa
         await expect(bestaetigung).toHaveCount(0);
 
         await page.reload();
+        await wege.click();
         await expect(einstieg).toBeVisible();
+        await page.keyboard.press("Escape");
         await expect(pruefung).toHaveCount(0);
-        await expect(offene(2)).toBeVisible();
+        await erwarteOffen(page, 2);
         await expect(page).toHaveURL(manuelleAuswahl);
       });
     }
@@ -182,21 +187,21 @@ test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ pa
     await expect(page).toHaveURL(/[?&]umsatz=[0-9a-f-]{36}/);
     await warteAufSeite(page);
     await expect(page.getByRole("complementary", { name: "Zuordnung" })).toContainText("General Authorization");
-    await expect(offene(2)).toBeVisible();
-    await page.getByRole("button", { name: "Ist eine Dublette von …", exact: true }).click();
+    await erwarteOffen(page, 2);
+    await wegWaehlen(page.getByRole("complementary", { name: "Zuordnung" }), "Als Dublette markieren");
     const suche = page.getByRole("combobox", { name: "Originalumsatz" });
     await page.getByRole("button", { name: "Auswahl prüfen" }).click();
     await expect(suche).toBeFocused();
     await expect(page.getByText("Wähle den Originalumsatz aus der Liste.")).toBeVisible();
     await suche.fill("Express");
     await page.getByRole("option", { name: /Express Checkout Payment/ }).click();
-    await expect(offene(2)).toBeVisible();
+    await erwarteOffen(page, 2);
     await page.getByRole("button", { name: "Auswahl prüfen" }).click();
     await page.getByRole("dialog", { name: "Umsatz als Dublette markieren?" }).getByRole("button", { name: "Als Dublette markieren" }).click();
     await expect(heading("Bestätigte Dublette")).toBeVisible();
-    await expect(offene(1)).toBeVisible();
+    await erwarteOffen(page, 1);
     await button("Entscheidung zurücknehmen").click();
     await expect(pruefung).toHaveCount(0);
-    await expect(offene(2)).toBeVisible();
+    await erwarteOffen(page, 2);
   });
 });

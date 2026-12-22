@@ -7,7 +7,7 @@ export interface EuerKostenanteil {
 }
 
 /** Rundet einen Bruch mit positivem Nenner kaufmännisch, bei beiden Vorzeichen symmetrisch. */
-function rundeBruch(zaehler: bigint, nenner: bigint): bigint {
+export function rundeBruch(zaehler: bigint, nenner: bigint): bigint {
   const absolut = zaehler < 0n ? -zaehler : zaehler;
   const gerundet = (2n * absolut + nenner) / (2n * nenner);
   return zaehler < 0n ? -gerundet : gerundet;

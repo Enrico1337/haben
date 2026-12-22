@@ -4,6 +4,7 @@ import { insertAllocation } from "./settlement-store.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 import { BankError } from "./bank-error.ts";
 import {
+  amazonAusgleichMarktplatz,
   providerMatcher,
   type ProviderMatcher,
   directPosting,
@@ -33,6 +34,7 @@ export async function transferCounterpart(
   sourceIban: string | null,
   accountIds: string[],
   fromProvider: ProviderMatcher | null,
+  strictProvider = false,
 ) {
   if (accountIds.length === 0) return null;
   const rows = await db
@@ -56,7 +58,7 @@ export async function transferCounterpart(
         bankDuplicateProposalEligibleSql,
       ),
     );
-  const match = findTransferCounterpart(tx, sourceIban, rows, fromProvider);
+  const match = findTransferCounterpart(tx, sourceIban, rows, fromProvider, strictProvider);
   return match
     ? {
         id: match.id,
@@ -192,6 +194,7 @@ export async function allocateTransfer(actor: string, input: z.infer<typeof tran
 
 type TransferSeite = Parameters<typeof freieSeite>[0] & {
   provider: PaymentProvider | null;
+  marketplace: string | null;
   counterpartyName: string;
   counterpartyIban: string | null;
   text: string;
@@ -199,7 +202,8 @@ type TransferSeite = Parameters<typeof freieSeite>[0] & {
 };
 
 /**
- * Passen die beiden Seiten zueinander? Mit freier Wahl (#2094) prüft nur `freieGegenbuchungFehler`; sonst muss bei einem
+ * Passen die beiden Seiten zueinander? Mit freier Wahl (#2094) prüft nur `freieGegenbuchungFehler`; bei einem Ausgleich
+ * zwischen zwei Amazon-Marktplätzen (#3659) verweisen beide Seiten auf den jeweiligen Gegenmarktplatz; sonst muss bei einem
  * Zahlungsdienstleister die Bankseite ihn nennen, zwischen Bankkonten das Gegenkonto das andere Konto.
  */
 function gegenseitePruefen(first: TransferSeite, second: TransferSeite, umsaetze: number, freeChoice: boolean) {
@@ -208,6 +212,14 @@ function gegenseitePruefen(first: TransferSeite, second: TransferSeite, umsaetze
     if (umsaetze !== 2) throw new BankError("Die freie Wahl verbindet genau zwei Umsätze, keine Teile einer Auszahlung.");
     const fehler = freieGegenbuchungFehler(freieSeite(first), freieSeite(second));
     if (fehler) throw new BankError(fehler);
+    return;
+  }
+  if (first.provider === "amazon" && second.provider === "amazon") {
+    const zeigtAuf = (a: TransferSeite, b: TransferSeite) =>
+      b.marketplace !== null && amazonAusgleichMarktplatz(a.text)?.toLowerCase() === b.marketplace.toLowerCase();
+    if (!zeigtAuf(first, second) || !zeigtAuf(second, first)) {
+      throw new BankError("Die beiden Amazon-Umsätze verweisen nicht auf den jeweils anderen Marktplatz.");
+    }
     return;
   }
   const provider = [first, second].find((r) => r.provider);
@@ -248,6 +260,7 @@ export async function allocateTransferIn(tx: Tx, input: z.infer<typeof transferS
         bankReference: schema.bankTransactions.bankReference,
         accountIban: schema.bankAccounts.iban,
         provider: schema.bankAccounts.provider,
+        marketplace: schema.bankAccounts.marketplace,
         ledgerIndex: schema.bankAccounts.ledgerIndex,
         bankLedgerIndex: schema.bankAccounts.bankLedgerIndex,
         purpose: schema.bankAccounts.purpose,

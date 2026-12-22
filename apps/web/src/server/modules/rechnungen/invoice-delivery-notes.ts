@@ -45,7 +45,7 @@ export async function deliveryNotesForInvoice(contactId: string): Promise<Invoic
         notExists(db.select({ id: successors.id }).from(successors).where(eq(successors.replacesId, finals.id))),
       ),
     )
-    .orderBy(desc(finals.numberYear), desc(finals.numberCounter));
+    .orderBy(desc(finals.issueDate), desc(finals.createdAt));
 }
 
 /**

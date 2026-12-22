@@ -110,7 +110,7 @@ describe("§ 13b nach eingegebenem Betrag", () => {
     const betrag = aenderePositionen([position!, anteil], 506, { privatBetrag: "40,00" }, "brutto");
     const prozent = aenderePositionen([position!, anteil], 506, { prozent: "40" }, "brutto");
     // Wie chooseReverseCharge in -beleg-zustand.ts
-    const umstellen = (liste: typeof betrag) => wechsleBasis(ohneNullProzent(liste), "netto");
+    const umstellen = (liste: typeof betrag) => ohneNullProzent(wechsleBasis(liste, "netto"));
     const mitProzent = umstellen(prozent);
     const mitBetrag = umstellen(betrag);
     expect(entnahme(mitProzent[0]!, mitProzent[1]!, "netto")).toEqual({ net: 4_000, tax: 760 });

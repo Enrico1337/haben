@@ -117,6 +117,7 @@ export async function lockTransaction(tx: Tx, id: string) {
       ledgerIndex: schema.bankAccounts.ledgerIndex,
       bankLedgerIndex: schema.bankAccounts.bankLedgerIndex,
       purpose: schema.bankAccounts.purpose,
+      standardKost1Id: vorgabe1.id,
       standardKost1: vorgabe1.code,
       standardKost2: vorgabe2.code,
       open: openAmountSql.mapWith(Number),
@@ -190,12 +191,24 @@ export type Zuordnungsziel = {
   overpaymentId?: string;
 } & Pick<typeof schema.allocations.$inferInsert, "serviceDate" | "taxExemption">;
 
-/** Zahlung auf eine Rechnung (auch Erstattung auf ein Storno): prüft den offenen Betrag und liefert die Zeilen */
+/**
+ * Wie eine Zahlung gebucht wird, wenn keine Person sie bestätigt: Die Zuordnung ohne Klick (auto-zuordnung.ts) ändert
+ * keine Stammdaten, sonst hinterlegte jeder, der Nummer und Betrag einer Rechnung kennt, seine IBAN am Kontakt.
+ */
+export interface Buchungsoptionen {
+  ibanAmKontakt?: boolean;
+}
+
+/**
+ * Zahlung auf eine Rechnung (auch Erstattung auf ein Storno): prüft den offenen Betrag und liefert die Zeilen. Mit
+ * `ibanAmKontakt` (Standard) merkt sie sich die IBAN des Zahlers am Kontakt der Rechnung, wenn dort keine steht.
+ */
 export async function invoiceBooking(
   tx: Tx,
   company: Awaited<ReturnType<typeof openBooks>>,
   bank: LockedTransaction,
   part: { invoiceId: string; amount: number },
+  { ibanAmKontakt = true }: Buchungsoptionen = {},
 ): Promise<{ lines: PostingLine[]; description: string; target: Zuordnungsziel }> {
   const invoice = await lockInvoice(tx, part.invoiceId);
   if (invoice?.status !== "final") throw new BankError("Rechnung nicht zuordenbar.");
@@ -223,7 +236,7 @@ export async function invoiceBooking(
   }
   const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount);
   // IBAN des Kunden für künftige Vorschläge merken
-  if (invoice.contactId && bank.counterpartyIban) await setContactIbanIfEmpty(tx, invoice.contactId, bank.counterpartyIban);
+  if (ibanAmKontakt && invoice.contactId && bank.counterpartyIban) await setContactIbanIfEmpty(tx, invoice.contactId, bank.counterpartyIban);
   return {
     lines,
     description: `Zahlung ${invoice.number} · ${bank.counterpartyName}`,

@@ -23,8 +23,8 @@ export const RECHNUNGEN_TOOLS: McpTool[] = [
         offen: euro(i.open),
         letzteMahnstufe: i.lastDunning?.level ?? 0,
         mahnfristLaeuft: i.waiting,
-        naechsteStufe: i.nextLevel,
-        link: link(`/rechnungen/mahnwesen/${i.id}`),
+        naechsteStufe: i.abgetreten ? null : i.nextLevel,
+        link: link(i.abgetreten ? `/rechnungen/${i.id}` : `/rechnungen/mahnwesen/${i.id}`),
       })),
   }),
 

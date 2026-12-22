@@ -1381,6 +1381,69 @@ test("Archivangebot: angenommenes Angebot über Auftragsbestätigung abrechnen (
   await expect(page.getByLabel(alleBezeichnungsfelder)).toHaveCount(2);
 });
 
+test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetzt und lässt sich nicht mehr annehmen (#1570)", async () => {
+  await go("/angebote/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, 1).fill("Revision Beratung");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("500");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+  const titel = page.getByRole("heading", { level: 1 });
+  await expect(titel).toHaveText(/^Angebot AN-\d{4}-\d{3}$/, { timeout: 30_000 });
+  const nummer = (await titel.textContent())!.replace("Angebot ", "");
+  const ersteUrl = page.url();
+
+  await page.getByRole("button", { name: "Neue Revision" }).click();
+  await page.waitForURL((url) => url.href !== ersteUrl);
+  await warteAufSeite(page);
+  await expect(bezeichnungFeld(page, 1)).toHaveValue("Revision Beratung");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("450");
+  await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern", exact: true }).click());
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(titel).toHaveText(`Angebot ${nummer} Rev. 2`, { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Neue Revision" })).toBeVisible();
+  const revisionPfad = new URL(page.url()).pathname;
+  // Nach der Annahme fehlt der Knopf, und der Grund steht unter dem Kopf
+  await page.getByRole("button", { name: "Angenommen", exact: true }).click();
+  await expect(page.getByText("Das Angebot ist angenommen; eine neue Revision ist nicht mehr möglich.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Neue Revision" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: nummer, exact: true }).click();
+  await page.waitForURL(ersteUrl);
+  await expect(titel).toHaveText(`Angebot ${nummer}`);
+  const antwort = page.getByRole("region", { name: /Antwort des Kunden/ });
+  await expect(antwort).toContainText(`Ersetzt durch ${nummer} Rev. 2`);
+  await expect(antwort.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Neue Revision" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: `${nummer} Rev. 2` })).toBeVisible();
+  const mailKarte = page.getByRole("region", { name: "Per E-Mail" });
+  await expect(mailKarte).toContainText("gesendet wird die jüngste Revision");
+  await expect(mailKarte.getByRole("button")).toHaveCount(0);
+  expect(await axeVerstoesse(page)).toEqual([]);
+
+  await go("/angebote");
+  // Zeilen sind Links, deren Text die Zellen ohne Leerzeichen aneinanderhängt; ersetzt ist nur die erste Fassung
+  const ersetzt = page.getByRole("link").filter({ hasText: nummer }).filter({ hasText: "Ersetzt" });
+  await expect(ersetzt).toHaveCount(1);
+  await expect(ersetzt).toContainText(`durch ${nummer} Rev. 2`);
+
+  // Am Handy steht die längere Nummer neben dem Status, nicht darunter (Design-Review #3494)
+  await page.setViewportSize({ width: 375, height: 812 });
+  const revisionZeile = page
+    .getByRole("link")
+    .filter({ hasText: `${nummer} Rev. 2` })
+    .filter({ hasNotText: "Ersetzt" });
+  const [nr, st] = await Promise.all([1, 5].map((n) => revisionZeile.locator(`:scope > :nth-child(${n})`).evaluate((e) => e.getBoundingClientRect().toJSON())));
+  const nebeneinander = nr.right <= st.left + 1 || st.right <= nr.left + 1;
+  const untereinander = nr.bottom <= st.top + 1 || st.bottom <= nr.top + 1;
+  expect(nebeneinander || untereinander, "Nummer und Status überlappen nicht").toBe(true);
+  await ohneAxeVerstoesse(page, ["/angebote", revisionPfad]);
+});
+
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });

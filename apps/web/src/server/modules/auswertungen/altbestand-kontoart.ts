@@ -1,4 +1,4 @@
-import { RANGES } from "@haben/import";
+import { RANGES, SEV_ACCOUNTING_SYSTEMS } from "@haben/import";
 import { sql, type SQL } from "drizzle-orm";
 
 const ranges = (list: [number, number][]) => `array[${list.map(([from, to]) => `int4range(${from}, ${to}, '[]')`).join(", ")}]`;
@@ -16,19 +16,37 @@ export function accountingTypeNumberKind(kontenrahmen: keyof typeof RANGES, valu
     else 'sonstig' end)`;
 }
 
-/** Art einer gespeicherten Antwort von GET /AccountingType */
+/**
+ * Nummer einer gespeicherten Antwort nach SKR03 bzw. SKR04 wie sevAccountNumbersOf in @haben/import: `skr03`/`skr04`; fehlen
+ * beide (eigenes Konto), `accountingSystemNumber.number` im Kontenrahmen aus `accountingSystem` (1 SKR03, 2 SKR04, #3629).
+ */
+function answerNumber(raw: string, field: "skr03" | "skr04"): string {
+  const chart = field === "skr03" ? "SKR03" : "SKR04";
+  const system = Object.keys(SEV_ACCOUNTING_SYSTEMS).find((id) => SEV_ACCOUNTING_SYSTEMS[id] === chart);
+  return `(case when coalesce(${raw}->>'skr03', '') = '' and coalesce(${raw}->>'skr04', '') = ''
+      and ${raw}->'accountingSystemNumber'->'accountingSystem'->>'id' = '${system}'
+    then trim(${raw}->'accountingSystemNumber'->>'number') else ${raw}->>'${field}' end)`;
+}
+
+/**
+ * Art einer gespeicherten Antwort von GET /AccountingType; ohne Nummer null, die Antwort zählt dann nicht (etwa ein Abruf vor
+ * embed=accountingSystemNumber neben einem späteren)
+ */
 function answerKind(raw: string): string {
-  return `(select case when k.k03 is null and k.k04 is null then 'unklar'
+  return `(select case when k.k03 is null and k.k04 is null then null
       when coalesce(k.k03, k.k04) = coalesce(k.k04, k.k03) and coalesce(k.k03, k.k04) in ('erloes', 'aufwand') then coalesce(k.k03, k.k04)
       else 'unklar' end
-    from (select ${accountingTypeNumberKind("SKR03", `${raw}->>'skr03'`)} as k03, ${accountingTypeNumberKind("SKR04", `${raw}->>'skr04'`)} as k04) k)`;
+    from (select ${accountingTypeNumberKind("SKR03", answerNumber(raw, "skr03"))} as k03, ${accountingTypeNumberKind("SKR04", answerNumber(raw, "skr04"))} as k04) k)`;
 }
 
 function isAccountingTypeNote(alias: string): string {
   return `(${alias}.source = 'sevdesk' and ${alias}.lexoffice_id like 'creditnote/%' and upper(coalesce(${alias}.raw->>'bookingCategory', '')) = 'ACCOUNTING_TYPE')`;
 }
 
-/** Art aller Antworten zum Konto der Gutschrift, ohne Antwort null; ein späterer Abruf kann einen neuen Stand anhängen */
+/**
+ * Art aller Antworten zum Konto der Gutschrift, ohne Antwort null; ein späterer Abruf kann einen neuen Stand anhängen. Eine
+ * Antwort ohne Nummer zählt nicht; haben alle keine, unklar.
+ */
 function stammKind(alias: string): string {
   return `(select case when count(*) = 0 then null when count(distinct sat_kind.kind) = 1 then min(sat_kind.kind) else 'unklar' end as kind
     from (select ${answerKind("sat.raw")} as kind from sevdesk_accounting_types sat

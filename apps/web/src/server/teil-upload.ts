@@ -177,3 +177,13 @@ export async function abgelaufeneUploadsEntfernen(jetzt = Date.now()): Promise<n
   await Promise.all(abgelaufen.map((pfad) => rm(pfad, { recursive: true, force: true })));
   return abgelaufen.length;
 }
+
+/**
+ * Die Bytes aller Dateien, eine nach der anderen gelesen: Das Format braucht sie zusammen, aber mit STORAGE_ENCRYPTION_KEY
+ * läge sonst jede zusätzlich entschlüsselt im Speicher, bis alle gelesen sind (formDateien).
+ */
+export async function readOneByOne(files: FormDatei[]): Promise<{ name: string; bytes: Uint8Array }[]> {
+  const parts: { name: string; bytes: Uint8Array }[] = [];
+  for (const file of files) parts.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+  return parts;
+}

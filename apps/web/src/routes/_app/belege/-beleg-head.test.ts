@@ -137,6 +137,21 @@ describe("Beleg-Menü: Als Vorlage anlegen (#3298)", () => {
     expect(gerendert("in_vorlage")).toContain("In Vorlage übernommen");
   });
 
+  it("bietet „Ablegen rückgängig“ an einer übernommenen Datei erst nach dem Storno der Rechnung an (#3543)", () => {
+    const ruecknehmbar = (abgelegtGrund: string, rechnungStorniert: boolean, head = kopf(), rechnungId: string | null = "r-1") =>
+      punkte(
+        angaben({ document: { abgelegtAm: "2026-12-16T10:00:00Z", abgelegtGrund }, rest: { zustand: "abgelegt", rechnungId, rechnungStorniert } }),
+        head,
+      ).some((i) => i.label === "Ablegen rückgängig");
+    expect(ruecknehmbar("kein_buchungsbeleg", false, kopf(), null)).toBe(true);
+    // Auch ein vorher von Hand abgelegter Beleg bleibt abgelegt, solange die Rechnung aus derselben Datei gilt
+    for (const grund of ["kein_buchungsbeleg", "gutschrift", "ausgangsrechnung"]) {
+      expect(ruecknehmbar(grund, false)).toBe(false);
+      expect(ruecknehmbar(grund, true)).toBe(true);
+      expect(ruecknehmbar(grund, true, kopf(false))).toBe(false);
+    }
+  });
+
   it("sperrt „Mit KI neu auslesen“ an der Vorlagegrundlage und nennt den Grund", () => {
     const punkt = (rest: Record<string, unknown>) => punkte(angaben({ rest })).find((i) => i.key === "ki");
     expect(punkt({})).toMatchObject({ disabled: false });

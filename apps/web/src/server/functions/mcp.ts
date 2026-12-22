@@ -10,13 +10,11 @@ import {
   revokeMcpToken,
   reactivateMcpToken,
   setMcpEnabled,
-  TOKEN_SCOPE_LABELS,
-  TOKEN_SCOPES,
 } from "../modules/mcp/index.ts";
 import { externalInvoiceSources } from "../modules/rechnungen/index.ts";
 import { authMiddleware } from "../middleware.ts";
 
-/** Einstellungen → KI-Assistenten und API: Schalter, Zugänge, letzte Aufrufe, die angebotenen Werkzeuge und die Rechte */
+/** Einstellungen → KI-Assistenten und API: Schalter, Zugänge, letzte Aufrufe, die angebotenen Werkzeuge und Quellen */
 export const getMcpSettings = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
@@ -31,7 +29,6 @@ export const getMcpSettings = createServerFn({ method: "GET" })
       tokens,
       calls,
       tools: MCP_TOOLS.map((t) => ({ name: t.name, title: t.title })),
-      scopes: TOKEN_SCOPES.map((id) => ({ id, label: TOKEN_SCOPE_LABELS[id] })),
       /** Quellen für rechnungen:festschreiben: aus ihnen gibt es schon Rechnungen */
       quellen,
     };

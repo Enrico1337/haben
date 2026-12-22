@@ -21,6 +21,12 @@ describe("DocumentStatus bei Vorlagegrundlagen (#3298)", () => {
     expect(markup).not.toContain("In Vorlage übernommen");
   });
 
+  it("nennt bei einer übernommenen Datei, als was sie übernommen ist (#2584, #3543)", () => {
+    const abgelegtAm = "2026-12-16T10:00:00.000Z";
+    expect(html({ abgelegtAm, abgelegtGrund: "gutschrift" })).toContain(">als Gutschrift<");
+    expect(html({ abgelegtAm, abgelegtGrund: "ausgangsrechnung" })).toContain(">als Ausgangsrechnung<");
+  });
+
   it("lässt Gebuchtes und den übrigen Alltag unberührt", () => {
     const gebucht = html({ status: "gebucht", inVorlage: true });
     expect(gebucht).toContain("Gebucht");

@@ -36,7 +36,8 @@ const render = (suggestions: Vorschlag[]) => renderToStaticMarkup(createElement(
 describe("Dauerbeleg, noch zu prüfen", () => {
   it("bietet ohne § 13b oder Erwerb Prüfen und Buchen an", () => {
     const html = render([vorschlag(false)]);
-    expect(html).toContain('<a href="/belege/beleg-1">Beleg prüfen</a>');
+    // Zum Prüfen führt die Nummer auf den Beleg
+    expect(html).toContain('<a href="/belege/beleg-1">MV-2026-17</a>');
     expect(html).toContain("Buchen und zuordnen");
     expect(html).toContain("Bucht den Beleg wie „Buchen“ auf der Belegseite");
   });

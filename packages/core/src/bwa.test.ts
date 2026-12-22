@@ -197,6 +197,8 @@ describe("Form 43 bleibt für Kategorien und Pauschalen, wie sie vor der Form 01
     // Neu mit #2918: Konten 47xx und 67xx, Kostenart „Kosten der Warenabgabe“ (bwa-kostenart.ts)
     // Neu mit #3374: 3800/5800 liegen im Materialaufwand, die Kostenart ist wie beim Wareneinkauf
     "ausgabe:bezugsnebenkosten": "material",
+    // Neu mit #3601: 3850/5840 stehen im Materialaufwand neben den Bezugsnebenkosten
+    "ausgabe:zoelle": "material",
     "ausgabe:verpackung": "warenabgabe",
     "ausgabe:ausgangsfrachten": "warenabgabe",
     // Neu mit #3301: 4969/6859 in den sonstigen betrieblichen Aufwendungen wie der Betriebsbedarf

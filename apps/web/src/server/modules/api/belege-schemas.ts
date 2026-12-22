@@ -61,11 +61,15 @@ const documentSummaryShape = {
     ),
   abgelegtAm: timestamp
     .nullable()
-    .describe("Abgelegt am (#3298), als kein Buchungsbeleg oder als übernommene Gutschrift; status bleibt neu; null, solange nicht abgelegt"),
+    .describe(
+      "Abgelegt am (#3298), als kein Buchungsbeleg oder weil die Datei als Ausgangsrechnung übernommen ist; status bleibt neu; null, solange nicht abgelegt",
+    ),
   abgelegtGrund: z
     .string()
     .nullable()
-    .describe("Grund der Ablage, fester Wert kein_buchungsbeleg mit optionalem Freitext, oder gutschrift für eine übernommene Gutschrift; null ohne Ablage"),
+    .describe(
+      "Grund der Ablage: kein_buchungsbeleg mit optionalem Freitext; gutschrift oder ausgangsrechnung, wenn dieselbe Datei als Gutschrift oder eigene Rechnung übernommen ist; null ohne Ablage",
+    ),
   inVorlage: z
     .boolean()
     .describe(
@@ -135,6 +139,7 @@ export const documentSchema = z
     issues: z.array(z.string()).describe("Was vor dem Buchen noch fehlt; leer, wenn bereit oder gebucht"),
     replacedById: z.uuid().nullable().describe("Bei einem stornierten Beleg: der neu erfasste Beleg mit derselben Datei"),
     replacesId: z.uuid().nullable().describe("Bei einer Neuerfassung: der stornierte Beleg, den dieser ersetzt"),
+    assetId: z.uuid().nullable().describe("Anlage, die beim Buchen aus dem Beleg entstand (GET /anlagen/{id}); sonst null"),
     updatedAt: timestamp,
   })
   .register(responseSchemas, { id: "Document" });

@@ -1,4 +1,4 @@
-import { lexDate, lexToCents, type SevDocumentPos, type SevdeskClient, type SevOrder } from "@haben/import";
+import { isSevOrderImportable, lexDate, lexToCents, type SevDocumentPos, type SevdeskClient, type SevOrder } from "@haben/import";
 import { and, between, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { ORDER_KINDS, orderSourceName } from "../../../lib/auftraege.ts";
 import { withActor } from "../../db/actor.ts";
@@ -13,8 +13,9 @@ import { yearEnd, yearStart } from "./jahr.ts";
 export { ORDER_KINDS, ORDER_STATUSES } from "../../../lib/auftraege.ts";
 export class OrderArchiveError extends UserError {}
 
+/** Wie der Sicherungsplan der Web-Oberfläche (isSevOrderImportable), damit beide dieselben Aufträge abrufen */
 export function isImportableOrder(order: SevOrder): order is SevOrder & { orderType: keyof typeof ORDER_KINDS } {
-  return Object.hasOwn(ORDER_KINDS, order.orderType ?? "") && [100, 200, 300, 500, 750, 1000].includes(Number(order.status));
+  return isSevOrderImportable(order) && Object.hasOwn(ORDER_KINDS, order.orderType);
 }
 
 /**

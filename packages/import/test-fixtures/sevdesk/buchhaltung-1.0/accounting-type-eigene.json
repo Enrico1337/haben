@@ -1,0 +1,343 @@
+{
+  "eigenesKonto": {
+    "id": "1128015",
+    "objectName": "AccountingType",
+    "name": "Darlehen",
+    "type": "IC",
+    "status": "100",
+    "active": "1",
+    "hidden": "0",
+    "assetType": "N",
+    "accountingChart": {
+      "id": "1",
+      "objectName": "AccountingChart"
+    },
+    "accountingSystemNumber": {
+      "id": "1175637",
+      "objectName": "AccountingSystemNumber",
+      "number": "1705",
+      "numberDepreciation": null,
+      "bookingType": null,
+      "accountingSystem": {
+        "id": "1",
+        "objectName": "AccountingSystem"
+      },
+      "accountingType": {
+        "id": "1128015",
+        "objectName": "AccountingType"
+      },
+      "sevClient": {
+        "id": "100001",
+        "objectName": "SevClient"
+      },
+      "additionalInformation": null,
+      "create": "2024-10-04T13:21:36+02:00",
+      "update": "2025-10-10T16:36:48+02:00"
+    },
+    "skr03": null,
+    "skr03Depreciation": null,
+    "skr04": null,
+    "skr04Depreciation": null,
+    "skrAt": null,
+    "skrAtDepreciation": null,
+    "skrCh": null,
+    "skrChDepreciation": null,
+    "skrGr": null,
+    "skrGrDepreciation": null,
+    "parent": null,
+    "translationCode": null,
+    "descriptionTranslationCode": null,
+    "connotationTranslationCode": null,
+    "contraAccount": null,
+    "correctionType": null,
+    "taxCodeType": null,
+    "special": null,
+    "bookingType": null,
+    "uuid": null,
+    "uuid5": null,
+    "sevClient": {
+      "id": "100001",
+      "objectName": "SevClient"
+    },
+    "additionalInformation": null,
+    "create": "2024-10-04T13:21:36+02:00",
+    "update": "2025-10-10T16:36:48+02:00"
+  },
+  "standardkonto": {
+    "id": "14",
+    "objectName": "AccountingType",
+    "type": "NONE",
+    "skr03": "640",
+    "skr04": "1365",
+    "skrAt": "3705",
+    "skrCh": "2500",
+    "parent": {
+      "id": "13",
+      "objectName": "AccountingType"
+    },
+    "translationCode": "ACCOUNTING_TYPE_REPAYMENT",
+    "accountingSystemNumber": {
+      "id": "52",
+      "objectName": "AccountingSystemNumber",
+      "number": "640",
+      "accountingSystem": {
+        "id": "1",
+        "objectName": "AccountingSystem"
+      }
+    }
+  },
+  "weitereEigeneKonten": [
+    {
+      "id": "932306",
+      "objectName": "AccountingType",
+      "name": "Sonstige Betriebs- und Geschäftsausstattung",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "490",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "986440",
+      "objectName": "AccountingType",
+      "name": "Steuerlich abzugsfähige Verspätungszuschläge und Zwangsgelder",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4396",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1011435",
+      "objectName": "AccountingType",
+      "name": "Zinsaufwendungen §§ 234 bis 237 AO nicht abzugsfähig",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "2108",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1072239",
+      "objectName": "AccountingType",
+      "name": "Steuerlich nicht abzugsfähige Verspätungszuschläge und Zwangsgelder",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4397",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1080100",
+      "objectName": "AccountingType",
+      "name": "Sonstige Transportmittel",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "380",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1080101",
+      "objectName": "AccountingType",
+      "name": "Sonstiger Betriebsbedarf",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4980",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1081316",
+      "objectName": "AccountingType",
+      "name": "Reparaturen und Instandhaltungen von anderen Anlagen und BGA",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4805",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1130372",
+      "objectName": "AccountingType",
+      "name": "Umsatzsteuer frühere Jahre",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "1791",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1135966",
+      "objectName": "AccountingType",
+      "name": "Nachzahlungen zur Einkommensteuer",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "1810",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1144903",
+      "objectName": "AccountingType",
+      "name": "Umsatzsteuer-Vorauszahlungen 1/11",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "1781",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1156986",
+      "objectName": "AccountingType",
+      "name": "Zinsaufwendungen § 233a AO nicht abzugsfähig",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "2105",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1156990",
+      "objectName": "AccountingType",
+      "name": "Gewerbesteuernachzahlungen und -erstattungen für Vorjahre, § 4 Abs. 5b EStG",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "2281",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1168217",
+      "objectName": "AccountingType",
+      "name": "Benzin PKW",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4531",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1174358",
+      "objectName": "AccountingType",
+      "name": "Mobilfunkverträge aus Miete",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "3401",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1178691",
+      "objectName": "AccountingType",
+      "name": "Sonstige KFZ Kosten PKW",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4581",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1185381",
+      "objectName": "AccountingType",
+      "name": "Beiträge zur Berufsgenossenschaft",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4138",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1191986",
+      "objectName": "AccountingType",
+      "name": "Geringwertige Wirtschaftsgüter",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "480",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    },
+    {
+      "id": "1191987",
+      "objectName": "AccountingType",
+      "name": "Versicherungsbeiträge (netto, steuerfrei)",
+      "skr03": null,
+      "skr04": null,
+      "accountingSystemNumber": {
+        "number": "4960",
+        "accountingSystem": {
+          "id": "1",
+          "objectName": "AccountingSystem"
+        }
+      }
+    }
+  ]
+}

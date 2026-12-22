@@ -11,7 +11,7 @@ import { z } from "zod";
  */
 
 export const str = z.string().nullish();
-const numeric = z.union([z.string(), z.number()]).nullish();
+export const numeric = z.union([z.string(), z.number()]).nullish();
 export const id = z.union([z.string(), z.number()]);
 
 /** Verweis auf ein anderes Objekt: { id, objectName } */
@@ -21,7 +21,7 @@ export const ref = z.looseObject({ id, objectName: str }).nullish();
  * Verweis. Die OpenAPI nennt `number03` nicht; belegt an echten Antworten aus beiden Kontenrahmen, dort ist
  * `translatedNumber` je nach Kontenrahmen des Kontos gleich `number` bzw. `number03` (test-fixtures/sevdesk/buchhaltung-2.0).
  */
-const accountDatev = z.looseObject({ id, objectName: str, number: id.nullish(), number03: id.nullish(), name: str, name03: str }).nullish();
+export const accountDatev = z.looseObject({ id, objectName: str, number: id.nullish(), number03: id.nullish(), name: str, name03: str }).nullish();
 
 /** Listenantwort: { objects: [...] }, mit countAll=true zusätzlich total */
 export function listSchema<T extends z.ZodType>(item: T) {
@@ -203,6 +203,8 @@ export const sevVoucherSchema = z.looseObject({
   paymentDeadline: str,
   deliveryDate: str,
   deliveryDateUntil: str,
+  /** Trinkgeld in Euro: nicht in den Positionen, aber in sumGross (mapSevVoucher) */
+  tip: numeric,
 });
 export type SevVoucher = z.infer<typeof sevVoucherSchema>;
 
@@ -245,41 +247,19 @@ export type SevOrder = z.infer<typeof sevOrderSchema>;
 // ---------------------------------------------------------------- Buchungskonten
 
 /**
- * Kontostamm (GET /AccountingType/{id}), nur in Buchhaltungsversion 1.0. Der Pfad fehlt unter den Pfaden der OpenAPI und
- * steht nur im Abschnitt „Accounting type“ (Tag Voucher). Typisiert sind nur die Felder, die Haben liest; `type` und
- * `translationCode` entscheiden nichts (#472).
+ * Kontostamm (GET /AccountingType/{id}), nur in Buchhaltungsversion 1.0; der Pfad steht nur im Abschnitt „Accounting type“
+ * der OpenAPI (Tag Voucher). `type` und `translationCode` entscheiden nichts (#472). Mit embed=accountingSystemNumber die
+ * Nummer im Kontenrahmen des sevDesk-Kontos, bei eigenen Konten ohne `skr03`/`skr04` die einzige (#3629).
  */
 export const sevAccountingTypeSchema = z.looseObject({
   id,
   skr03: str,
   skr04: str,
+  accountingSystemNumber: z.union([z.looseObject({ number: numeric }), z.array(z.looseObject({ number: numeric }))]).nullish(),
   parent: ref,
   translationCode: str,
 });
 export type SevAccountingType = z.infer<typeof sevAccountingTypeSchema>;
-
-// ---------------------------------------------------------------- Anlagen
-
-/**
- * Anlage (GET /Asset, mit embed=accountingType). Den Pfad nennt die OpenAPI nicht. Er liefert Anschaffungsdatum,
- * Nettokaufpreis (gleich `sumNet` der Belegposition), Nutzungsdauer in Jahren und Verkaufsdatum, aber weder AfA-Methode
- * noch bisherige Abschreibungen (test-fixtures/sevdesk). In Version 1.0 steht das Buchungskonto unter `accountingType`,
- * in 2.0 unter `accountDatev`, im Abruf bisher nur als Verweis ohne Nummern (test-fixtures/sevdesk/buchhaltung-2.0).
- */
-export const sevAssetSchema = z.looseObject({
-  id,
-  name: str,
-  assetNumber: numeric,
-  usefulLife: numeric,
-  acquisitionDate: str,
-  purchasePrice: numeric,
-  purchasePriceAccounting: numeric,
-  status: numeric,
-  saleDate: str,
-  accountingType: z.looseObject({ id, name: str, skr03: str, skr04: str, translationCode: str, assetType: str, sevClient: ref }).nullish(),
-  accountDatev,
-});
-export type SevAsset = z.infer<typeof sevAssetSchema>;
 
 // ---------------------------------------------------------------- Zahlungen
 

@@ -1,0 +1,37 @@
+/* Einstellungen → KI & API: Token-Rechte nach Bereichen (#3585) */
+.token-rechte { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 16px; }
+.token-rechte-legende { font-weight: 500; margin-bottom: 4px; }
+.token-rechte-gruppe { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.token-rechte-kopf { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.token-rechte-hinweis { margin: 0; }
+.token-matrix { display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); }
+.token-matrix-zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.token-matrix-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.token-matrix-bereich { font-size: 14px; color: var(--ink); }
+.token-matrix .segmented { display: grid; grid-template-columns: repeat(3, 1fr); width: 336px; }
+.token-matrix-zeile[data-stufen="2"] .segmented { display: grid; grid-template-columns: repeat(2, 1fr); width: 224px; justify-self: start; }
+.token-matrix .segmented .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; justify-content: center; }
+.token-erweitert-liste { display: flex; flex-direction: column; gap: 12px; }
+.token-erweitert-liste > [data-gesperrt] > .checkbox { color: var(--muted); cursor: not-allowed; }
+.token-festschreiben-quelle { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-left: 36px; max-width: 440px; }
+.token-fuss { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.token-zaehler { margin: 0; }
+
+@media (pointer: coarse) {
+  .token-matrix .segmented .btn { min-height: 44px; }
+}
+
+@media (max-width: 520px) {
+  .token-matrix-zeile { grid-template-columns: 1fr; gap: 8px; }
+  .token-matrix .segmented,
+  .token-matrix-zeile[data-stufen="2"] .segmented { display: flex; width: 100%; }
+  .token-matrix .segmented .btn { flex: 1 1 auto; padding-inline: 8px; }
+  .token-festschreiben-quelle { padding-left: 0; }
+}

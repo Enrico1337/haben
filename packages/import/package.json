@@ -13,7 +13,7 @@
     "./fints-testbank": "./src/fints/testbank.ts"
   },
   "scripts": {
-    "typecheck": "bun --bun tsc -p ."
+    "typecheck": "bun check --no-script -p ."
   },
   "dependencies": {
     "@haben/core": "workspace:*",

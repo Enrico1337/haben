@@ -127,7 +127,7 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Vorlagen wiederkehrender Belege als 
     expect(await dauerbelege()).toHaveLength(3);
     expect((await dauerbelege())[1]).toMatchObject({ name: "Büromiete" });
     // übernommene Vorlagen fragt der Abruf nicht erneut an
-    expect(calls.filter((c) => c.startsWith("/VoucherPos") || c.startsWith("/Document"))).toEqual(["/VoucherPos"]);
+    expect(calls.filter((c) => c.startsWith("/VoucherPos") || /^\/Document\/[^/]+\/download$/.test(c))).toEqual(["/VoucherPos"]);
   });
 
   it("zeigt die Hinweise und lässt eine Vorlage ohne Datei erst nach dem Hochladen fortsetzen", async () => {

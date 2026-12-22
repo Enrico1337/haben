@@ -3,6 +3,7 @@ import { type VividClient, type VividClientOptions, vividAbruf, vividClient, viv
 import { eq } from "drizzle-orm";
 import { abgedecktBis } from "./andere-importe.ts";
 import { kontenOhneAbruf } from "./konto-stilllegen.ts";
+import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { BankError } from "./bank-error.ts";
 import { AUTO_SYNC_INTERVAL_MS, BANK_SYNC_ACTOR } from "./bank-sync.ts";
 import { storeBatch } from "./import-batch.ts";
@@ -78,6 +79,7 @@ export async function vividAbrufen(
     }),
   );
   const { bezug: _bezug, unvollstaendig: _unvollstaendig, konflikt: _konflikt, ...rest } = ergebnis;
+  if (rest.neu > 0) await zuordnenNachImport();
   return rest;
 }
 

@@ -231,7 +231,7 @@ export async function listDeliveryNotes(filter: { confirmationId: string } | { q
       .select({ id: finals.id, number: finals.number, issueDate: finals.issueDate, confirmationId: finals.orderConfirmationId, replacesId: finals.replacesId })
       .from(finals)
       .where(of(finals))
-      .orderBy(desc(finals.numberYear), desc(finals.numberCounter)),
+      .orderBy(desc(finals.issueDate), desc(finals.createdAt)),
   ]);
   const [{ cancelled, replacedBy }, predecessors] = await Promise.all([
     cancellationsAndReplacements(done.map((n) => n.id)),
@@ -304,7 +304,7 @@ export async function listDeliveryNoteIds(query: {
           .select({ id: finals.id })
           .from(finals)
           .where(where(finals))
-          .orderBy(desc(finals.numberYear), desc(finals.numberCounter))
+          .orderBy(desc(finals.issueDate), desc(finals.createdAt))
           .limit(rest)
           .offset(Math.max(0, query.offset - draftTotal))
       : [];

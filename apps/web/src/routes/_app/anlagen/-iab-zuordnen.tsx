@@ -6,7 +6,11 @@ import { Select } from "../../../components/Select.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { euroFehler } from "./-iab-erfassen.tsx";
-import type { Anlage, Position } from "./-iab.tsx";
+import type { Anlage, Betriebe, Position } from "./-iab.tsx";
+
+function betriebName(betriebe: NonNullable<Betriebe>, id: string | null): string | undefined {
+  return betriebe.find((b) => (id ? b.id === id : b.isFallback))?.name;
+}
 
 export type Zuordnung = { assetId: string; zuordnung: { iabId: string; hinzurechnung: number; herabsetzung: number; nutzungBestaetigt: true } };
 
@@ -22,11 +26,13 @@ function passtZurZuordnung(anlage: Anlage, jahr: number, kapitalgesellschaft: bo
 export function IabZuordnungsformular({
   verfuegbar,
   anlagen,
+  betriebe,
   kapitalgesellschaft,
   speichern,
   busy,
 }: {
   verfuegbar: Position[];
+  betriebe: Betriebe;
   anlagen: Anlage[];
   kapitalgesellschaft: boolean;
   speichern: (eingabe: Zuordnung, fertig: () => void) => void;
@@ -91,7 +97,10 @@ export function IabZuordnungsformular({
                 setQuelle(wert);
                 setAnlage(null);
               }}
-              options={verfuegbar.map((row) => ({ value: row.id, label: `${row.jahr} · offen ${formatEuro(row.offen)}` }))}
+              options={verfuegbar.map((row) => ({
+                value: row.id,
+                label: [row.jahr, betriebe && betriebName(betriebe, row.betriebId), `offen ${formatEuro(row.offen)}`].filter(Boolean).join(" · "),
+              }))}
             />
           )}
         </Field>
@@ -146,6 +155,8 @@ export function IabZuordnungsformular({
         <span id={`${ids}-nutzung`} className="field-hint">
           Beweglich und abnutzbar, bis mindestens zum Ende des Folgejahres vermietet oder zu mindestens 90 % in einer inländischen Betriebsstätte dieses
           Betriebs genutzt.
+          {betriebe &&
+            " Und nicht zu mehr als 10 % in einem anderen deiner Betriebe (BMF vom 15.06.2022, Rz. 45; nicht bei Vermietung und nicht, wenn ein Unternehmen nur steuerlich in zwei Betriebe geteilt ist und Gewinngrenze und Höchstbetrag auch für beide zusammen eingehalten sind, Rz. 46 und 47)."}
         </span>
       </div>
       <div className="actions">

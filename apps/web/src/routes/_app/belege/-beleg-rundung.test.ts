@@ -68,12 +68,12 @@ describe("Steuer je Position beim Speichern und Öffnen", () => {
   });
 });
 
-it("lässt bei gemischten Vorzeichen mit Entnahme die Steuer bis zur Korrektur unverteilt", () => {
+it("behält bei gemischten Vorzeichen mit Entnahme die eingegebenen Beträge (#3608)", () => {
   const positionen = [
     ["buero", "11,90"],
     ["software", "-11,90"],
     ["privatentnahme", "1,19"],
   ] as const;
   const zeilen = positionen.map(([category, betrag]) => aenderePosition(neuePosition([], 1900), { category, betrag }, "brutto"));
-  expect(wiederOeffnen(zeilen)).toEqual(["10,00", "-10,00", "1,00"]);
+  expect(wiederOeffnen(zeilen)).toEqual(["11,90", "-11,90", "1,19"]);
 });

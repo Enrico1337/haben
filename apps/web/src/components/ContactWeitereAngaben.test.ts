@@ -1,9 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import type { ContactInput } from "../server/modules/stammdaten/index.ts";
+import { describe, expect, it, vi } from "vitest";
+import type { Contact, ContactInput } from "../server/modules/stammdaten/index.ts";
 import { steuerVorgabeGruppen, steuerVorgabeKurz } from "./ContactSteuerVorgabe.tsx";
+import { initialValues } from "./ContactForm.tsx";
 import { ContactWeitereAngaben, feldFehler, type KontaktWeitereWerte, kontaktWeitereKurz, weitereAngabenFeld } from "./ContactWeitereAngaben.tsx";
+
+// ContactForm importiert Server-Funktionen, die ohne Env-Variablen beim Laden scheitern; initialValues braucht keinen Server
+vi.mock("../server/functions/contacts.ts", () => ({ saveContact: vi.fn(), findContactsByUstIdFn: vi.fn() }));
 
 const leer: KontaktWeitereWerte = {
   debitorNr: "",
@@ -95,6 +99,15 @@ describe("Weitere Angaben am Kontakt", () => {
     const ohne = render(true, { kleinunternehmer: true });
     expect(ohne).toContain('<input type="hidden" name="taxTreatment" value=""/>');
     expect(ohne).toContain("wie in den Einstellungen");
+  });
+
+  it("zeigt eine schon gespeicherte, gesperrte Vorgabe als „wie in den Einstellungen“; Speichern lässt sie weg", () => {
+    // So konnte es die API vor der Sperre speichern
+    const gespeichert = { ...initial, id: "k1", taxTreatment: "nicht_steuerbar" } as unknown as Contact;
+    const werte = initialValues(gespeichert, undefined);
+    expect(werte.taxTreatment).toBeNull();
+    expect(render(true, { initial: werte, kleinunternehmer: false })).toContain('<input type="hidden" name="taxTreatment" value=""/>');
+    expect(initialValues({ ...gespeichert, taxTreatment: "bauleistung_13b" }, undefined).taxTreatment).toBe("bauleistung_13b");
   });
 
   it("nennt die Vorgabe in der Überschrift", () => {

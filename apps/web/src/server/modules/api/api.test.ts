@@ -6,7 +6,7 @@ import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
   let api: typeof import("./index.ts");
-  let schemas: typeof import("./schemas.ts");
+  let schemas: typeof import("./schemas.ts") & typeof import("./contacts-schemas.ts");
   let mcp: typeof import("../mcp/index.ts");
   let mcpServer: typeof import("../mcp/server.ts");
   let rechnungen: typeof import("../rechnungen/index.ts");
@@ -20,7 +20,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
     sql = await setupTestDb();
     await sql`insert into "user"(id,name,email,role) values (${actor}, 'Testinhaber', 'inhaber@example.de', 'inhaber')`;
     api = await import("./index.ts");
-    schemas = await import("./schemas.ts");
+    schemas = { ...(await import("./schemas.ts")), ...(await import("./contacts-schemas.ts")) };
     mcp = await import("../mcp/index.ts");
     mcpServer = await import("../mcp/server.ts");
     rechnungen = await import("../rechnungen/index.ts");
@@ -660,6 +660,39 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect((await call(t, "POST", "/rechnungen", draft({ externalSource: "Etsy Shop", externalId: "1" }))).status).toBe(400);
     });
 
+    it("die Referenz einer stornierten Rechnung: 409 mit Nummer und ID statt der Rechnung, eine korrigierte bleibt 200 (#1315)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "rechnungen:lesen", "kontakte:schreiben"]);
+      const contact = (await call(t, "POST", "/kontakte", kunde)).json!;
+      const ref = { externalSource: "etsy", externalId: "2718281828" };
+      const created = (await call(t, "POST", "/rechnungen", draft({ ...ref, contactId: contact.id, issueDate: today }))).json!;
+      const final = await rechnungen.finalizeInvoice(actor, created.id as string, kleinunternehmerStand);
+      // Korrigiert ist nicht storniert: Die Rechnung gilt weiter, dieselbe Bestellung liefert sie
+      // (gekürzt: eine Korrektur über die ganze unbezahlte Rechnung wäre ein Storno, #2037)
+      const correction = await rechnungen.createCorrection(actor, final.id, today);
+      const loaded = (await rechnungen.getInvoice(correction.id))!;
+      const input = rechnungen.draftInputOf(loaded.invoice, loaded.lines);
+      await rechnungen.updateDraft(actor, correction.id, { ...input, lines: input.lines.map((line) => ({ ...line, unitPrice: line.unitPrice / 2 })) });
+      await rechnungen.finalizeInvoice(actor, correction.id, kleinunternehmerStand);
+      const corrected = await call(t, "POST", "/rechnungen", draft(ref));
+      expect(corrected.status).toBe(200);
+      expect(corrected.json).toMatchObject({ id: created.id, status: "final" });
+      expect(corrected.json!.listStatus).not.toBe("storniert");
+
+      await rechnungen.cancelInvoice(actor, final.id, today);
+      const cancelled = await call(t, "POST", "/rechnungen", draft(ref));
+      expect(cancelled.status).toBe(409);
+      expect(cancelled.json!.error).toMatchObject({ code: "conflict", existingId: created.id });
+      expect(cancelled.json!.error!.message).toContain(final.number!);
+      expect(cancelled.json!.error!.message).toContain(created.id as string);
+      expect(cancelled.json!.error!.message).toContain("replacesInvoiceId");
+      // Nichts Neues angelegt: Rechnung, Korrektur und die beiden Stornos
+      const [{ count }] = (await sql`select count(*)::int as count from invoices`) as unknown as [{ count: number }];
+      expect(count).toBe(4);
+      // Lesen bleibt, wie es ist: Die Liste nennt die Rechnung zur Referenz als storniert
+      const byRef = schemas.invoiceListSchema.parse((await call(t, "GET", `/rechnungen?externalSource=etsy&externalId=${ref.externalId}`)).json);
+      expect(byRef.data).toEqual([expect.objectContaining({ id: created.id, listStatus: "storniert" })]);
+    }, 30_000);
+
     it("weist einen Kontakt ohne die Rolle Kunde ab, mit und ohne externe Referenz", async () => {
       const t = await token(["rechnungen:entwuerfe", "kontakte:schreiben"]);
       const stammdaten = await import("../stammdaten/index.ts");
@@ -898,6 +931,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/angebote/{id}",
         "/angebote/{id}/pdf",
         "/angebote/{id}/rechnung",
+        "/anlagen",
+        "/anlagen/{id}",
         "/artikel",
         "/artikel/{id}",
         "/auftragsbestaetigungen",
@@ -910,11 +945,14 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/belege/{id}",
         "/kontakte",
         "/kontakte/{id}",
+        "/kontakte/{id}/mandate",
         "/leistungen",
         "/leistungen/{id}",
         "/lieferscheine",
         "/lieferscheine/{id}",
         "/lieferscheine/{id}/pdf",
+        "/mandate/{id}",
+        "/mandate/{id}/widerruf",
         "/offene-posten",
         "/rechnungen",
         "/rechnungen/extern",
@@ -940,6 +978,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(doc.paths["/rechnungen/{id}/festschreiben"]!.post!.security).toEqual([{ token: ["rechnungen:festschreiben"] }]);
       expect(doc.paths["/rechnungen/extern"]!.post!.security).toEqual([{ token: ["rechnungen:extern"] }]);
       expect(doc.paths["/uebersicht"]!.get!.security).toEqual([{ token: ["uebersicht:lesen"] }]);
+      expect(doc.paths["/anlagen/{id}"]!.get!.security).toEqual([{ token: ["anlagen:lesen"] }]);
     });
   });
 });

@@ -98,6 +98,7 @@ describe.skipIf(!testDatabaseUrl)("Store-Entwürfe an Sondergebiete (Postgres)",
         ...contact,
         kundennummer: contact.kundennummer ?? "",
         lieferantennummer: contact.lieferantennummer ?? "",
+        taxTreatment: null,
         land: country === "DE" ? "DE" : "ES",
         plz: "28001",
       });

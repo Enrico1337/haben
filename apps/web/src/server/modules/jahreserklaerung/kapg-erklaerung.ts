@@ -1,5 +1,5 @@
 import { abgabeNichtErsetzt } from "./abgabe-stand.ts";
-import { isKapitalgesellschaft, toElsterSteuernummer, type KapgSteuerAngaben, type KapgSteuern } from "@haben/core";
+import { isKapitalgesellschaft, type KapgSteuerAngaben, type KapgSteuern } from "@haben/core";
 import {
   buildGewStXml,
   buildKstXml,
@@ -12,12 +12,13 @@ import {
   type KstXmlInput,
 } from "@haben/elster";
 import { desc, eq, sql } from "drizzle-orm";
-import { withActor } from "../../db/actor.ts";
+import { gewstAufwand, jahresangaben } from "./erklaerung-xml.ts";
+import { protokolliereErklaerung } from "./abgaben.ts";
 import { db, schema } from "../../db/index.ts";
 import { einlagekontoJahr } from "../ausschuettung/index.ts";
 import { iabAnlagenGewinn, iabEuerWerte } from "../buchhaltung/index.ts";
 import { jahresabschluss } from "../jahresabschluss/index.ts";
-import { PRODUKT_VERSION, uebermitteln } from "../elster/index.ts";
+import { uebermitteln } from "../elster/index.ts";
 import { companyIssuesWithField, loadCompany, missingAnnualFields, type Company, type CompanyField } from "../stammdaten/index.ts";
 import { kapgErklaerungAngaben, kapgSteuernJahr, KoerperschaftError, type KapgErklaerungAngaben } from "../koerperschaft/index.ts";
 import { jahresvermerke } from "./vermerk.ts";
@@ -115,18 +116,6 @@ function issuesFor(form: KapgForm, year: number, g: Grundlagen): KapgHinweis[] {
   return issues;
 }
 
-function common(year: number, company: Company, test: boolean, herstellerId: string) {
-  return {
-    year,
-    steuernummer13: toElsterSteuernummer(company.steuernummer, company.bundesland!),
-    bundesland: company.bundesland!,
-    absender: { name: company.name, strasse: company.strasse, plz: company.plz, ort: company.ort },
-    herstellerId,
-    produktVersion: PRODUKT_VERSION,
-    test,
-  };
-}
-
 const rechtsform = (company: Company) => (company.rechtsform === "ug" ? "ug" : "gmbh");
 
 type Bereit = Grundlagen & { steuern: KapgSteuern; steuerAngaben: KapgSteuerAngaben };
@@ -137,7 +126,7 @@ export function kstInput(year: number, g: Bereit, test: boolean, herstellerId: s
   for (const z of g.steuern.hinzurechnungen) h[z.gk] += z.betrag;
   const e = g.erklaerung;
   return {
-    ...common(year, g.company, test, herstellerId),
+    ...jahresangaben(year, g.company, test, herstellerId),
     rechtsform: rechtsform(g.company),
     sitz: g.company.ort,
     beginnMonat: g.company.wirtschaftsjahrBeginn,
@@ -155,15 +144,13 @@ export function kstInput(year: number, g: Bereit, test: boolean, herstellerId: s
 }
 
 export function gewstInput(year: number, g: Bereit, test: boolean, herstellerId: string): GewStXmlInput {
-  const h = { zinsen: 0, renten: 0, stilleGesellschafter: 0, beweglich: 0, elektro: 0, unbeweglich: 0, rechte: 0 };
-  for (const z of g.steuern.gewstHinzurechnungen) h[z.art] += z.brutto;
   return {
-    ...common(year, g.company, test, herstellerId),
+    ...jahresangaben(year, g.company, test, herstellerId),
     rechtsform: rechtsform(g.company),
     gegenstand: g.company.taetigkeit,
     betriebsstaette: { plz: g.company.plz, ort: g.company.ort },
     gewinn: g.steuern.einkommen,
-    hinzurechnungen: h,
+    hinzurechnungen: gewstAufwand(g.steuern.gewstHinzurechnungen),
     rechteBeschraenktStpfl: g.erklaerung.rechteBeschraenktStpfl,
     verlustvortrag: g.steuerAngaben.verlustvortragGewst,
   };
@@ -293,23 +280,6 @@ export function submitKapg(actor: string, form: KapgForm, year: number, client: 
         },
       };
     },
-    protokollieren: (result, xml, { figures, correctsId }) =>
-      withActor(actor, (tx) =>
-        tx.insert(schema.annualSubmissions).values({
-          form,
-          year,
-          kind: options.kind,
-          ok: result.ok,
-          code: result.code,
-          message: result.message,
-          transferTicket: result.transferTicket ?? null,
-          figures,
-          correctsId,
-          requestXml: xml,
-          responseXml: result.responseXml,
-          serverResponseXml: result.serverResponseXml,
-          protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
-        }),
-      ),
+    protokollieren: (result, xml, { figures, correctsId }) => protokolliereErklaerung(actor, form, year, options.kind, result, xml, figures, correctsId),
   });
 }

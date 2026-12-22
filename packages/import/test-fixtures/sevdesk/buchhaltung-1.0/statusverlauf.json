@@ -1,0 +1,30 @@
+{
+  "InvoiceLog": {
+    "objects": [
+      { "id": "8101", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2024-02-09T10:00:00+01:00", "invoice": { "id": "9201", "objectName": "Invoice" }, "fromStatus": "100", "toStatus": "200", "ammountPayed": null, "bookingDate": "2024-02-09T10:00:00+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "8102", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2025-01-01T12:00:00+01:00", "invoice": { "id": "9201", "objectName": "Invoice" }, "fromStatus": "1000", "toStatus": "200", "ammountPayed": null, "bookingDate": "2025-01-01T12:00:00+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "8103", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2025-01-01T12:00:05+01:00", "invoice": { "id": "9201", "objectName": "Invoice" }, "fromStatus": "200", "toStatus": "100", "ammountPayed": null, "bookingDate": "2025-01-01T12:00:05+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "8104", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2025-01-01T12:00:09+01:00", "invoice": { "id": "9201", "objectName": "Invoice" }, "fromStatus": "100", "toStatus": "200", "ammountPayed": null, "bookingDate": "2025-01-01T12:00:09+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "8105", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2025-01-01T12:01:00+01:00", "invoice": { "id": "9201", "objectName": "Invoice" }, "fromStatus": "200", "toStatus": "1000", "ammountPayed": "1190", "bookingDate": "2024-02-14T00:00:00+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "8111", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2024-10-01T09:00:00+02:00", "invoice": { "id": "9202", "objectName": "Invoice" }, "fromStatus": "100", "toStatus": "200", "ammountPayed": null, "bookingDate": "2024-10-01T09:00:00+02:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "8112", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2024-10-05T09:00:00+02:00", "invoice": { "id": "9202", "objectName": "Invoice" }, "fromStatus": "200", "toStatus": "750", "ammountPayed": "500", "bookingDate": "2024-10-02T00:00:00+02:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "8113", "objectName": "InvoiceLog", "additionalInformation": null, "create": "2024-10-20T09:00:00+02:00", "invoice": { "id": "9202", "objectName": "Invoice" }, "fromStatus": "750", "toStatus": "1000", "ammountPayed": "690", "bookingDate": "2024-10-17T00:00:00+02:00", "sevClient": { "id": "1", "objectName": "SevClient" } }
+    ]
+  },
+  "VoucherLog": {
+    "objects": [
+      { "id": "6101", "objectName": "VoucherLog", "additionalInformation": null, "create": "2025-09-19T21:53:20+02:00", "voucher": { "id": "9101", "objectName": "Voucher" }, "fromStatus": "100", "toStatus": "750", "amountPayed": "317.88", "bookingDate": "2025-07-31T00:00:00+02:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "6102", "objectName": "VoucherLog", "additionalInformation": null, "create": "2024-02-09T17:30:26+01:00", "voucher": { "id": "9102", "objectName": "Voucher" }, "fromStatus": "100", "toStatus": "750", "amountPayed": "-1.73", "bookingDate": "2024-01-15T00:00:00+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "6103", "objectName": "VoucherLog", "additionalInformation": null, "create": "2024-02-09T17:30:27+01:00", "voucher": { "id": "9102", "objectName": "Voucher" }, "fromStatus": "750", "toStatus": "1000", "amountPayed": "11.30", "bookingDate": "2023-12-05T00:00:00+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "6104", "objectName": "VoucherLog", "additionalInformation": null, "create": "2024-02-09T17:40:00+01:00", "voucher": { "id": "9104", "objectName": "Voucher" }, "fromStatus": "100", "toStatus": "1000", "amountPayed": "0", "bookingDate": "2023-12-05T00:00:00+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "6105", "objectName": "VoucherLog", "additionalInformation": null, "create": "2024-05-10T08:00:00+02:00", "voucher": { "id": "9104", "objectName": "Voucher" }, "fromStatus": "100", "toStatus": "1000", "amountPayed": "13.34", "bookingDate": "2023-12-05T00:00:00+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "6106", "objectName": "VoucherLog", "additionalInformation": null, "create": "2023-07-04T22:01:40+02:00", "voucher": { "id": "9105", "objectName": "Voucher" }, "fromStatus": "100", "toStatus": "1000", "amountPayed": "38.08", "bookingDate": "2023-06-12T00:00:00+02:00", "sevClient": { "id": "1", "objectName": "SevClient" } }
+    ]
+  },
+  "CreditNoteLog": {
+    "objects": [
+      { "id": "4101", "objectName": "CreditNoteLog", "additionalInformation": null, "create": "2026-11-10T00:09:48+01:00", "creditNote": { "id": "9301", "objectName": "CreditNote" }, "fromStatus": "100", "toStatus": "200", "ammountPayed": null, "bookingDate": "2026-11-10T00:09:48+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } },
+      { "id": "4102", "objectName": "CreditNoteLog", "additionalInformation": null, "create": "2026-12-05T13:44:37+01:00", "creditNote": { "id": "9301", "objectName": "CreditNote" }, "fromStatus": "1000", "toStatus": "200", "ammountPayed": null, "bookingDate": "2026-12-05T13:44:37+01:00", "sevClient": { "id": "1", "objectName": "SevClient" } }
+    ]
+  }
+}

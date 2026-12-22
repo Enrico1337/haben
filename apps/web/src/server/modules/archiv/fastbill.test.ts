@@ -379,6 +379,25 @@ describe.skipIf(!testDatabaseUrl)("Umzug aus FastBill (Postgres)", () => {
     expect(count!.n).toBe(7);
   });
 
+  it("speichert an der Stundengrenze, bis wann der Abruf wartet, samt allen bisherigen Anfragen", async () => {
+    const before = (await fastbill.fastbillPreviousCalls()).length;
+    // Bei einem Aufruf je Stunde wartet jeder Aufruf; sleep liest, was die Oberfläche währenddessen sieht
+    const seen: { waiting: boolean; missingCalls: number }[] = [];
+    const sleep = async () => {
+      const { waitingUntil, fastbillCalls } = (await fastbill.latestFastbillImport())!.progress;
+      seen.push({
+        waiting: Boolean(waitingUntil && Date.parse(waitingUntil) > Date.now()),
+        missingCalls: before + server.calls.length - fastbillCalls!.length,
+      });
+    };
+    fastbill.setFastbillClientFactory(
+      (o) => new importPkg.FastbillClient({ ...o, callsPerHour: 1, fetch: fakeFastbill(server), minIntervalMs: 0, maxRetries: 0, sleep }),
+    );
+    await fastbill.startFastbillImport(actor, { wait: true });
+    expect(seen).toEqual(server.calls.map(() => ({ waiting: true, missingCalls: 0 })));
+    expect(await fastbill.latestFastbillImport()).toMatchObject({ status: "fertig", progress: { waitingUntil: null } });
+  });
+
   it("ordnet die Steuerart nach VAT_CASE ein: 0 regulär, 1 unbekannt (Lieferung oder sonstige Leistung)", async () => {
     const check = await lexoffice.reconciliation();
     const year = check.years.find((y: { year: number }) => y.year === 2024) as { taxTypes: { taxType: string; count: number }[] } | undefined;

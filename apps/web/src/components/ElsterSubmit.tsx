@@ -126,6 +126,8 @@ interface ElsterSubmitProps {
   lockedHint?: string;
   bestaetigung: SendeBestaetigung;
   footer: ReactNode;
+  /** Ergänzungen zum Datensatz, die erst zum Prüfen oder Senden nötig sind. */
+  zusatzfelder?: ReactNode;
   /**
    * Prüft Angaben außerhalb des Kastens beim Druck auf „Nur prüfen“ oder „Senden“, statt `ready` zu sperren (DESIGN.md,
    * Gesperrte Knöpfe); false bricht ab, Meldung und Fokus setzt sie selbst (`useSubmitCheck`)
@@ -211,6 +213,7 @@ function SendeFormular({
   lockedHint,
   bestaetigung: { titel, text, knopf = "Verbindlich senden", gefahr = false, fakten },
   footer,
+  zusatzfelder,
   pruefen,
   onSubmit,
   onAbbrechen,
@@ -257,6 +260,7 @@ function SendeFormular({
     >
       {!eingeklappt && <h2 id={headingId}>{title}</h2>}
       {onAbbrechen && eingeklappt && <EricHinweis />}
+      {zusatzfelder}
       {nurPruefen ? (
         <p className="small" style={{ margin: 0 }}>
           Zum Senden fehlt das Zertifikat. <Link {...EINSTELLUNGEN_ELSTER}>In den Einstellungen hochladen</Link>

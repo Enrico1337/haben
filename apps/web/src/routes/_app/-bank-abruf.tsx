@@ -1,80 +1,17 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useFintsAbruf, type FintsZustand } from "../../components/FintsAbruf.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { KonfliktKlaeren } from "../../components/ImportKonflikt.tsx";
 import { usePspAbruf } from "../../components/ZahlungsdienstleisterAbruf.tsx";
 import { quelleZuAnbieter } from "../../lib/import-quelle.ts";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
-import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import { hinweisText, type Loesung, loesungFuer, sammelHinweis, verbindungsAnker } from "../../lib/verbindungen.ts";
 import type { Data } from "./-bank-daten.ts";
-import type { VonHandAktion } from "./-bank-kartenleiste.tsx";
 import { useEnableBankingAbruf } from "./-bank-verbindung.tsx";
-
-/** Weg und Stand des gewählten Kontos über der Umsatzliste, mit Abruf oder Dateiimport. */
-export function AbrufStand({
-  karte,
-  alle,
-  hatVerbindungen,
-  abruf,
-  dateiFuer,
-  vonHand,
-}: {
-  karte: Kontokarte | null;
-  alle: boolean;
-  hatVerbindungen: boolean;
-  abruf: KontoAbruf;
-  dateiFuer: (id: string) => void;
-  vonHand: VonHandAktion;
-}) {
-  if (alle)
-    return hatVerbindungen ? (
-      <div className="tx-stand">
-        <button type="button" className="btn btn-ghost btn-sm" disabled={abruf.beschaeftigt} onClick={() => void abruf.alleAbrufen()}>
-          <Icon name="refresh" size={16} />
-          Alle abrufen
-        </button>
-      </div>
-    ) : null;
-  if (!karte) return null;
-  // Ein Store ruft seine Berichte selbst ab (#2900): am Konto bleibt der Dateiimport, die Verbindung steht in den Einstellungen
-  const z = abrufZugang(karte.zugang);
-  const geht = z ? abruf.abrufbar(z) : null;
-  return (
-    <div className="tx-stand">
-      {geht?.grund && (
-        <span id={geht.grund.id} className="small muted tx-stand-grund">
-          {geht.grund.text}
-        </span>
-      )}
-      <span className="small muted">{karte.quelle}</span>
-      {z ? (
-        <button type="button" className="btn btn-ghost btn-sm" disabled={!geht?.geht} aria-describedby={geht?.grund?.id} onClick={() => void abruf.abrufen(z)}>
-          <Icon name="refresh" size={16} />
-          {abruf.laeuft(z) ? "Rufe ab …" : "Jetzt abrufen"}
-        </button>
-      ) : (
-        <>
-          {vonHand.konten.has(karte.id) && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => vonHand.eintragen(karte.id)}>
-              <Icon name="plus" size={16} />
-              Umsatz eintragen
-            </button>
-          )}
-          <button id="bank-datei-import" type="button" className="btn btn-ghost btn-sm" onClick={() => dateiFuer(karte.id)}>
-            <Icon name="upload" size={16} />
-            Datei importieren
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
 
 /*
  * Abruf der Konten für Bankseite und Seite Verbindungen (#1951): eine Stelle, die zu einer Karte die Verbindung findet
  * und sie abruft, ihren Zugang ändert oder trennt, gleich ob Enable Banking, FinTS oder ein Zahlungsdienstleister. Formulare,
- * Schritte der Bank und Meldungen stehen im `bereich`, den die Seite unter Kartenleiste bzw. Kopf stellt.
+ * Schritte der Bank und Meldungen stehen im `bereich`, den die Seite unter Kacheln bzw. Kopf stellt.
  */
 
 export type Zugang = NonNullable<Kontokarte["zugang"]>;
@@ -263,7 +200,7 @@ export function LoesungKnopf({
 }
 
 /**
- * Hinweis unter der Kartenleiste, nur wenn das gewählte Konto einen Status hat: der Satz links, der Knopf, der ihn löst,
+ * Hinweis unter den Kacheln der Konten, nur wenn das gewählte Konto einen Status hat: der Satz links, der Knopf, der ihn löst,
  * rechts (DESIGN.md, Hinweis mit Aktion). Bei „Alle Konten“ ein Satz für alle mit dem Weg zu den Verbindungen.
  */
 export function KontoHinweis({

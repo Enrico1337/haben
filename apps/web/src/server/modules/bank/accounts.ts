@@ -135,7 +135,17 @@ export const accountSettingsSchema = z.object({
   anfangsbestand: anfangsbestandSchema.optional(),
   defaultKost1Id: z.uuid().nullish(),
   defaultKost2Id: z.uuid().nullish(),
+  /** Eindeutige Zahlungseingänge ohne Klick zuordnen (auto-zuordnung.ts); undefined lässt die Einstellung */
+  autoAllocationEnabled: z.boolean().optional(),
 });
+
+/** Die Automatik gibt es nur am Bankkonto: Ein Privatkonto bucht keine Rechnungen, ein Zahlungsdienstleister hat eigene Regeln */
+function automatik(account: typeof schema.bankAccounts.$inferSelect, purpose: string, gewuenscht: boolean | undefined): boolean {
+  const moeglich = purpose !== "privat" && purpose !== "zahlungsdienstleister";
+  if (gewuenscht && !moeglich)
+    throw new BankError("Eingänge automatisch zuordnen geht nur an einem Bankkonto, nicht am Privatkonto oder Zahlungsdienstleister.");
+  return moeglich && (gewuenscht ?? account.autoAllocationEnabled);
+}
 
 async function kontokostenstellen(
   tx: Tx,
@@ -181,7 +191,14 @@ export async function updateAccount(actor: string, input: z.infer<typeof account
     const kostenstellen = await kontokostenstellen(tx, account, input);
     await tx
       .update(schema.bankAccounts)
-      .set({ name: input.name, purpose, marketplace, ...geldkonto, ...kostenstellen })
+      .set({
+        name: input.name,
+        purpose,
+        marketplace,
+        autoAllocationEnabled: automatik(account, purpose, input.autoAllocationEnabled),
+        ...geldkonto,
+        ...kostenstellen,
+      })
       .where(eq(schema.bankAccounts.id, input.id));
     // Nach dem Sachkonto: Ein Anfangsbestand macht es fest (geldkontoFest), in einem Speichern gilt beides
     if (input.anfangsbestand) await anfangsbestandEintragen(tx, actor, input.id, input.anfangsbestand);

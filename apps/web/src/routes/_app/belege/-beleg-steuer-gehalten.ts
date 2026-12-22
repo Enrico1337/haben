@@ -10,6 +10,7 @@ import {
   restSteuerAusgleich,
   restZumBeleg,
   saetzeDerPositionen,
+  satzLautBeleg,
   type SteuerLautBeleg,
   wechsleBasis,
 } from "./-beleg-positionen.ts";
@@ -41,7 +42,7 @@ export function ohneSaetze(steuerLautBeleg: SteuerLautBeleg, saetze: readonly Ba
 }
 
 /** Die Sätze, deren Summe sich ändert, wenn die Positionen wegfallen; eine leere Zeile zählt nicht und ändert nichts */
-export const saetzeDerEntfernten = (entfernt: readonly PositionState[]): BasisPoints[] => gefuellt(entfernt).map((p) => p.taxRate);
+export const saetzeDerEntfernten = (entfernt: readonly PositionState[]): BasisPoints[] => gefuellt(entfernt).map(satzLautBeleg);
 
 /**
  * Ergänzt die Position für den Rest zum Gesamt laut Beleg: Eine automatisch festgehaltene Steuer desselben Satzes wird

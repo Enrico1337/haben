@@ -11,7 +11,8 @@ import * as schema from "../../db/schema.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle", import.meta.url));
 
-describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab aus dem bisherigen Protokoll (Postgres, #2843)", () => {
+// Jeder Test spielt die Migrationen ab 0498 ein und prüft die ganze Kette; das braucht in der CI mehr als die 5 s Vorgabe.
+describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab aus dem bisherigen Protokoll (Postgres, #2843)", { timeout: 120_000 }, () => {
   let sql: postgres.Sql;
   let previous: string;
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());

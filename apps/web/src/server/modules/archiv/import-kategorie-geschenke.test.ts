@@ -35,6 +35,11 @@ describe("Kategorie aus dem Stapel von Accountable: Geschenke (#2474)", () => {
     expect(categoryFor(voucher(konto, "Fracht"))).toBe("bezugsnebenkosten");
   });
 
+  // Zölle und Einfuhrabgaben (#3601): SKR03 3850, SKR04 5840
+  it.each(["3850", "5840"])("Konto %s ist die Kategorie zoelle", (konto) => {
+    expect(categoryFor(voucher(konto, "Zoll"))).toBe("zoelle");
+  });
+
   // Entsorgung (#3301): SKR03 4969, SKR04 6859
   it.each(["4969", "6859"])("Konto %s ist die Kategorie entsorgung", (konto) => {
     expect(categoryFor(voucher(konto, "Containerdienst"))).toBe("entsorgung");

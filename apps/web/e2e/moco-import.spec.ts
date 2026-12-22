@@ -54,7 +54,7 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   await gehe(page, "/einstellungen?bereich=import");
 
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "MOCO");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   const verbindung = page.getByRole("region", { name: "Verbindung zu MOCO" });
   await verbindung.getByRole("button", { name: "Prüfen und speichern" }).click();
   await expect(verbindung.getByText("Trag die Subdomain deines MOCO-Kontos ein.")).toBeVisible();
@@ -70,7 +70,7 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   await gehe(page, "/einstellungen?bereich=import");
   // Die zuletzt genutzte Quelle ist vorgewählt
   await expect(page.getByRole("combobox", { name: "Bisherige Buchhaltung" })).toContainText("MOCO");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await expect(page.getByText("Verbunden mit firma.mocoapp.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Zugang entfernen" })).toBeVisible();
   // Offene Zeiten erst mit Zugang; die Vorschau selbst ruft MOCO auf und steht in modules/archiv/moco-zeiten.test.ts
@@ -81,7 +81,7 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   // Solange Belege abgerufen werden, sind die Zeiten gesperrt, mit Hinweis
   await abrufLaeuft();
   await gehe(page, "/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Rechnungen, Angebote und Kontakte abrufen");
   await expect(zeiten.getByRole("button", { name: "Vorschau holen" })).toBeDisabled();
   await expect(zeiten.getByText("Die Zeiten lassen sich holen, sobald der Abruf aus MOCO fertig ist.")).toBeVisible();

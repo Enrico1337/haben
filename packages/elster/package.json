@@ -12,7 +12,7 @@
     "./vorauszahlung-zeitraum": "./src/vorauszahlung-zeitraum.ts"
   },
   "scripts": {
-    "typecheck": "bun --bun tsc -p ."
+    "typecheck": "bun check --no-script -p ."
   },
   "dependencies": {
     "@haben/core": "workspace:*",

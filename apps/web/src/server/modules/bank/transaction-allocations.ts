@@ -3,6 +3,7 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { formatDate } from "../../../lib/format.ts";
 import { db, schema } from "../../db/index.ts";
 import { allocationFiles } from "./allocation-files.ts";
+import { automatischZugeordnetSql } from "./auto-zuordnung-kennzeichen.ts";
 import { buchungenZu } from "../buchhaltung/index.ts";
 import { gbrPartnerDerBuchung, loadCompany } from "../stammdaten/index.ts";
 import { ustvaLabels } from "../umsatzsteuer/index.ts";
@@ -53,6 +54,8 @@ function allocationRowsForTransaction(id: string) {
       ownAccountNumber: schema.ownAccounts.account,
       ownAccountName: schema.ownAccounts.name,
       ownAccountParent: schema.ownAccounts.parentCategory,
+      /** Von der Automatik gebucht (auto-zuordnung-kennzeichen.ts) */
+      automatisch: automatischZugeordnetSql(sql`${schema.allocations.id}`).mapWith(Boolean),
     })
     .from(schema.allocations)
     .leftJoin(schema.invoices, eq(schema.invoices.id, schema.allocations.invoiceId))

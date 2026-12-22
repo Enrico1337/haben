@@ -42,7 +42,8 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Schätzung des Kontostands der nächsten Wochen oder Monate wie die Seite Liquiditätsvorschau: Start, Tiefpunkt mit Tag, Ende, " +
       "Warnung vor dem Mindestbestand, Hinweise, Zeiträume je Woche oder Monat, Kontostände je Konto und die einzelnen Posten mit Sicherheit " +
-      "(fest, erwartet, geschätzt). Eine Prognose, keine Buchung.",
+      "(fest, erwartet, geschätzt) und Link zur Quelle, auch Abschläge aus Zahlungsplänen und Nachzahlungen der Vorjahre; wahlweise Verbindlichkeiten zum Skonto-Termin. " +
+      "Eine Prognose, keine Buchung.",
     scope: "haben:lesen",
     input: liquiditaetInput,
     run: (args, { today }) => liquiditaet(args, today, link),
@@ -285,7 +286,7 @@ export const MCP_TOOLS: McpTool[] = [
             umsatzsteuerJeMonat: y.vat.map(legacyVatMonth),
             umsatzsteuerJeMonatGesperrt: y.vatIssue,
           })),
-        link: link("/einstellungen?bereich=import"),
+        link: link("/einstellungen/umzug?schritt=abgleich"),
       };
     },
   }),

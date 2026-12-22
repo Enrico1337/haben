@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { direktBuchen, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
@@ -91,6 +92,15 @@ async function postenAnlegen(): Promise<Posten> {
   return { rechnung: rechnung.id, nummer: rechnung.number ?? "", beleg };
 }
 
+/** „Umsatz eintragen …“ im Menü des gewählten Kontos */
+async function umsatzEintragen(page: Page, konto: string) {
+  await page.getByRole("button", { name: `Aktionen für ${konto}` }).click();
+  await page.getByRole("menuitem", { name: "Umsatz eintragen …" }).click();
+}
+
+/** Zeile mit einer Angabe zum gewählten Umsatz */
+const angabe = (zuordnung: Locator, name: string) => zuordnung.locator(".fact-row", { has: zuordnung.page().getByText(name, { exact: true }) });
+
 test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({ page }) => {
   await einrichten(page);
   const { kontoId, dienstleisterId, posten } = await kontoAnlegen();
@@ -105,14 +115,9 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
     await dialog.getByRole("button", { name: "Eintragen" }).click();
   };
 
-  // Auch im Menü der Karte
-  await page.getByRole("button", { name: "Aktionen für Girokonto" }).click();
-  await expect(page.getByRole("menuitem", { name: "Umsatz eintragen …" })).toBeVisible();
-  await page.keyboard.press("Escape");
-
   // Leer abgeschickt: Die Meldung steht am Feld, der Fokus dort, keine Blase des Browsers (reportValidity zeigte sie
   // auch mit noValidate, HTML Standard „report validity“)
-  await umsaetze.getByRole("button", { name: "Umsatz eintragen" }).click();
+  await umsatzEintragen(page, "Girokonto");
   await page.evaluate(() => {
     const original = HTMLFormElement.prototype.reportValidity;
     const fenster = window as unknown as { blasen: number };
@@ -138,24 +143,26 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
   await expect(page).toHaveURL(/[?&]umsatz=[0-9a-f-]{36}/);
   const zuordnung = page.getByRole("complementary", { name: "Zuordnung" });
   await expect(zuordnung).toContainText("Büromarkt Nord");
-  await expect(zuordnung).toContainText("Von Hand eingetragen am");
-  await expect(zuordnung).toContainText("Fundstelle: noch nicht eingetragen");
+  await expect(angabe(zuordnung, "Von Hand")).toContainText(/eingetragen \d\d\.\d\d\.\d{4}/);
+  await expect(angabe(zuordnung, "Fundstelle")).toHaveCount(0);
   const zeile = umsaetze.locator(".tx-row", { hasText: "Büromarkt Nord" });
   await expect(zeile).toContainText("−49,90 €");
   await expect(zeile).toContainText("von Hand · Druckerpapier");
 
-  await zuordnung.getByRole("button", { name: "Fundstelle ändern" }).click();
+  await wegWaehlen(zuordnung, "Fundstelle eintragen");
   await zuordnung.getByLabel("Fundstelle auf dem Kontoauszug").fill("Auszug 10/2026, Position 3");
   await zuordnung.getByRole("button", { name: "Fundstelle speichern" }).click();
-  await expect(zuordnung).toContainText("Fundstelle: Auszug 10/2026, Position 3");
+  await expect(angabe(zuordnung, "Fundstelle")).toContainText("Auszug 10/2026, Position 3");
 
-  await zuordnung.getByRole("button", { name: "Stornieren" }).click();
+  await wegWaehlen(zuordnung, "Umsatz stornieren");
   const rueckfrage = page.getByRole("dialog", { name: "Umsatz stornieren?" });
   await expect(rueckfrage).toContainText("05.10.2026");
   await expect(rueckfrage).toContainText("Büromarkt Nord");
   await rueckfrage.getByRole("button", { name: "Stornieren" }).click();
-  await expect(zuordnung).toContainText("Von Hand eingetragen, storniert");
-  await expect(zuordnung.getByRole("button", { name: "Stornieren" })).toHaveCount(0);
+  await expect(angabe(zuordnung, "Von Hand")).toContainText("storniert");
+  await zuordnung.getByRole("button", { name: "Weitere Möglichkeiten" }).click();
+  await expect(zuordnung.getByRole("menuitem")).toHaveText(["Fundstelle ändern"]);
+  await page.keyboard.press("Escape");
   // Das Storno bleibt: keine Aufhebung der Verrechnung
   await expect(zuordnung).toContainText("Verrechnet");
   await expect(zuordnung.getByRole("button", { name: "Aufheben" })).toHaveCount(0);
@@ -164,8 +171,8 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
   const gegenzeile = umsaetze.locator(".tx-row", { hasText: "Storno: Druckerpapier" });
   await expect(gegenzeile).toContainText("+49,90 €");
   await gegenzeile.click();
-  await expect(zuordnung).toContainText("Storno, von Hand");
-  await expect(zuordnung.getByRole("button", { name: "Fundstelle ändern" })).toHaveCount(0);
+  await expect(angabe(zuordnung, "Von Hand")).toContainText("Storno");
+  await expect(zuordnung.getByRole("button", { name: "Weitere Möglichkeiten" })).toHaveCount(0);
 
   await test.step("Zahlung von Hand an der Rechnung: vorbelegt, eingetragen und zugeordnet", async () => {
     await gehe(page, `/rechnungen/${posten.rechnung}`);
@@ -180,7 +187,7 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
     await zahlung.getByRole("button", { name: "Eintragen und zuordnen" }).click();
     await expect(zahlung).toBeHidden();
     await expect(page).not.toHaveURL(/[?&]rechnung=/);
-    await expect(zuordnung).toContainText("Fundstelle: Auszug 12/2026, Blatt 1, Position 2");
+    await expect(angabe(zuordnung, "Fundstelle")).toContainText("Auszug 12/2026, Blatt 1, Position 2");
     await expect(zuordnung).toContainText(`Rechnung ${posten.nummer}`);
 
     await gehe(page, `/rechnungen/${posten.rechnung}`);
@@ -212,16 +219,13 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
 /** Gegenrechnung: Eingang 25,00 und Ausgang 4,50 ergeben ohne Anfangsbestand 20,50 auf der Karte des Dienstleisters */
 async function dienstleisterEintragen(page: Page, kontoId: string) {
   await gehe(page, `/bank?konto=${kontoId}`);
-  await page.getByRole("button", { name: "Aktionen für Broker Provisionen" }).click();
-  await expect(page.getByRole("menuitem", { name: "Umsatz eintragen …" })).toBeVisible();
-  await page.keyboard.press("Escape");
   const umsaetze = page.getByRole("region", { name: "Umsätze", exact: true });
   const dialog = page.getByRole("dialog", { name: "Umsatz eintragen: Broker Provisionen" });
   for (const [richtung, betrag, zweck] of [
     ["Eingang (Geld kommt an)", "25,00", "Provision Oktober"],
     ["Ausgang (Geld geht ab)", "4,50", "Kontogebühr Oktober"],
   ] as const) {
-    await umsaetze.getByRole("button", { name: "Umsatz eintragen" }).click();
+    await umsatzEintragen(page, "Broker Provisionen");
     await expect(dialog).toContainText("Die Kontoübersicht oder Abrechnung des Anbieters bleibt der Beleg");
     await dialog.getByLabel(richtung).check();
     await dialog.getByLabel("Buchungstag").fill("2026-10-06");
@@ -237,8 +241,8 @@ async function dienstleisterEintragen(page: Page, kontoId: string) {
   // Der zweite Umsatz ist erst mit der Antwort des Servers gewählt: Bis dahin steht die Zuordnung noch auf dem ersten, der
   // dieselbe Fundstelle trägt, und „Fundstelle ändern“ öffnet dessen Formular, das beim Wechsel auf den neuen verschwindet
   await expect(zuordnung).toContainText("Kontogebühr Oktober");
-  await expect(zuordnung).toContainText("Fundstelle: Abrechnung 10/2026, Zeile 2");
-  await zuordnung.getByRole("button", { name: "Fundstelle ändern" }).click();
+  await expect(angabe(zuordnung, "Fundstelle")).toContainText("Abrechnung 10/2026, Zeile 2");
+  await wegWaehlen(zuordnung, "Fundstelle ändern");
   await expect(zuordnung.getByLabel("Fundstelle in der Kontoübersicht des Anbieters")).toHaveValue("Abrechnung 10/2026, Zeile 2");
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Broker Provisionen/ })).toContainText("20,50");
 }
@@ -268,12 +272,13 @@ async function kostenstellenBuchen(page: Page, kontoId: string) {
       .first()
       .click();
     const panel = page.getByRole("complementary", { name: "Zuordnung" });
-    const direkt = panel.getByRole("button", { name: "Direkt buchen", exact: true });
-    if (await direkt.isVisible()) await direkt.click();
+    await direktBuchen(panel);
     await panel.getByLabel("Buchen als").selectOption("kategorie");
     await expect(panel.getByLabel("KOST1", { exact: true })).toHaveText("PROJEKT Projekt Nord");
     await expect(panel.getByLabel("KOST2", { exact: true })).toHaveText("NORD Standort Nord");
-    await panel.getByRole("button", { name: "Aufteilen", exact: true }).click();
+    await wegWaehlen(panel, "Aufteilen");
+    // Der Pfeil weicht dem Formular: Der Fokus geht mit, sonst buchte das nächste Enter
+    await expect(panel.locator(":focus")).toHaveCount(1);
     const teile = panel.locator(".split-row");
     for (const [index, betrag] of ["119,00", "119,00"].entries()) {
       const teil = teile.nth(index);

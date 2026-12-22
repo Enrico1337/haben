@@ -178,6 +178,7 @@ export function documentFor(
       : {}),
     seller,
     buyer,
+    ...(invoice.factoring ? { factoring: invoice.factoring } : {}),
     lines: lines.map((line) => ({
       position: line.position,
       description: line.description,

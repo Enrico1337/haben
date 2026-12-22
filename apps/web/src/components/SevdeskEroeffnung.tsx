@@ -34,7 +34,7 @@ export function SevdeskEroeffnung({ data, onUebernehmen }: { data: Data; onUeber
       </h2>
       <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>
         Anfangsbestände zum {formatDate(data.datum)}, im{" "}
-        <Link to="/einstellungen" search={{ bereich: "import" }}>
+        <Link to="/einstellungen/umzug" search={{ quelle: "sevdesk", schritt: "abgleich" }}>
           Umzug
         </Link>{" "}
         bestätigt oder festgelegt, gegen 9000 Saldenvorträge. Übernimm sie ins Formular und ergänze die übrigen Bestandskonten.

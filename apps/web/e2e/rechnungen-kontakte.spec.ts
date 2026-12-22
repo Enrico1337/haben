@@ -909,6 +909,64 @@ test("Kontakt: Beim Wechsel ohne Neuladen bleiben „Gespeichert.“ und ein Feh
   }
 });
 
+test("Abweichender Zahlungsempfänger: prüfen, im Entwurf behalten und wieder entfernen (#1966)", async () => {
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, 1).fill("Beratungsleistung");
+  await page.getByLabel("Menge Position 1").fill("1");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("100");
+  const section = await editorAbschnittOeffnen(page, "Zahlung");
+  const toggle = section.getByRole("checkbox", { name: "Abweichender Zahlungsempfänger" });
+  const name = section.getByLabel("Name des Zahlungsempfängers");
+  const iban = section.getByLabel("IBAN des Zahlungsempfängers");
+  const kontoinhaber = section.getByLabel("Kontoinhaber des Zahlungskontos (optional)");
+  const vermerk = section.getByLabel("Abtretungsvermerk");
+  const speichern = page.getByRole("button", { name: "Speichern", exact: true });
+  const text = "Die Forderung ist an Muster Factoring abgetreten.";
+  const vorschau = page.getByLabel("Vorschau der Rechnung");
+
+  await expect(toggle).not.toBeChecked();
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await erwartenValidierung();
+  await name.fill("Muster Factoring GmbH");
+  await iban.fill("DE88370400440532013000");
+  await kontoinhaber.fill("Muster Factoring Zahlstelle");
+  await vermerk.fill(text);
+  await speichern.click();
+  await expect(iban).toBeFocused();
+  await expect(iban).toHaveAccessibleDescription(/gültige IBAN/);
+  await iban.fill("DE89370400440532013000");
+  await expect(vorschau).toContainText(text);
+  await speichern.click();
+  await expect(page).toHaveURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+
+  await go(new URL(page.url()).pathname);
+  await editorAbschnittOeffnen(page, "Zahlung");
+  await expect(toggle).toBeChecked();
+  await expect(name).toHaveValue("Muster Factoring GmbH");
+  await expect(iban).toHaveValue("DE89 3704 0044 0532 0130 00");
+  await expect(kontoinhaber).toHaveValue("Muster Factoring Zahlstelle");
+  await expect(vermerk).toHaveValue(text);
+
+  await toggle.uncheck();
+  await expect(vorschau).not.toContainText(text);
+  await speichern.click();
+  await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
+  await go(new URL(page.url()).pathname);
+  await editorAbschnittOeffnen(page, "Zahlung");
+  await expect(toggle).not.toBeChecked();
+  await expect(name).toHaveCount(0);
+
+  async function erwartenValidierung() {
+    await editorAbschnittKopf(page, "Zahlung").click();
+    await speichern.click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAccessibleDescription(/Namen des Zahlungsempfängers/);
+    await expect(page).toHaveURL(/\/rechnungen\/neu$/);
+  }
+});
+
 test("Teilleistung ohne Leistungsdatum: Entwurf speichern nennt das Feld (Review #974)", async () => {
   await go("/rechnungen/neu");
   await kundeWaehlen(page);
@@ -1111,18 +1169,19 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   const form = page.getByRole("form", { name: "Neues Token" });
   await form.getByLabel("Name").fill("Shop-Automation");
   const rechte = form.getByRole("group", { name: "Rechte" });
-  await expect(rechte.getByRole("checkbox", { name: /haben:lesen/ })).toBeChecked();
-  await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
-  await rechte.getByRole("checkbox", { name: /kontakte:lesen/ }).check();
-  await rechte.getByRole("checkbox", { name: /rechnungen:entwuerfe/ }).check();
-  await rechte.getByRole("checkbox", { name: /belege:anlegen/ }).check();
+  const mcp = rechte.getByRole("group", { name: "KI-Assistent (MCP)" });
+  await expect(mcp.getByRole("button", { name: "Lesen" })).toHaveAttribute("aria-pressed", "true");
+  await mcp.getByRole("button", { name: "Aus" }).click();
+  await rechte.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Lesen" }).click();
+  await rechte.getByRole("group", { name: "Rechnungen" }).getByRole("button", { name: "Entwürfe" }).click();
+  await rechte.getByRole("group", { name: "Belege" }).getByRole("button", { name: "Hochladen" }).click();
   await form.getByRole("button", { name: "Token anlegen" }).click();
   const token = await page.getByLabel(/Token für „Shop-Automation“/).inputValue();
   expect(token).toMatch(/^hb_/);
   // Ohne MCP-Recht kein Befehl für Claude Code, dafür der Hinweis auf die REST-API
   await expect(page.getByLabel("In Claude Code eintragen")).toHaveCount(0);
   await expect(page.getByText(/Für die REST-API: Adresse/)).toBeVisible();
-  await expect(page.getByText(/Rechte: API: Kontakte lesen · API: Rechnungen lesen, Entwürfe .* · API: Belege lesen und hochladen/)).toBeVisible();
+  await expect(page.getByText("Rechte: Kontakte: Lesen · Rechnungen: Entwürfe · Belege: Hochladen")).toBeVisible();
 
   // Die Sitzung im Browser reicht der API nicht, nur das Token
   expect((await page.request.get("/api/v1/kontakte")).status()).toBe(401);
@@ -1190,9 +1249,9 @@ test("REST-API: Recht zum Festschreiben nur mit Quelle (#1918)", async () => {
 
   // Ein Dienst legt zuerst einen Entwurf mit externer Referenz an; erst dann gibt es eine Quelle zur Wahl
   await form.getByLabel("Name").fill("Shop-Entwürfe");
-  await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
-  await rechte.getByRole("checkbox", { name: /kontakte:lesen/ }).check();
-  await rechte.getByRole("checkbox", { name: /rechnungen:entwuerfe/ }).check();
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Lesen" }).click();
+  await rechte.getByRole("group", { name: "Rechnungen" }).getByRole("button", { name: "Entwürfe" }).click();
   await form.getByRole("button", { name: "Token anlegen" }).click();
   const auth = { Authorization: `Bearer ${await page.getByLabel(/Token für „Shop-Entwürfe“/).inputValue()}` };
   const kontakte = (await (await page.request.get("/api/v1/kontakte?q=Nordwerk", { headers: auth })).json()) as { data: { id: string }[] };
@@ -1210,12 +1269,37 @@ test("REST-API: Recht zum Festschreiben nur mit Quelle (#1918)", async () => {
 
   await go("/einstellungen?bereich=ki");
   await form.getByLabel("Name").fill("Shop-Festschreiben");
-  await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByText("Weitere Rechte").click();
   await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).check();
-  await form.getByLabel("Quelle zum Festschreiben").selectOption("e2eshop");
+  await form.getByLabel("Quelle zum Festschreiben").click();
+  await page.getByRole("option", { name: "e2eshop", exact: true }).click();
   await form.getByRole("button", { name: "Token anlegen" }).click();
   const festschreiben = { Authorization: `Bearer ${await page.getByLabel(/Token für „Shop-Festschreiben“/).inputValue()}` };
-  await expect(page.getByText(/Festschreiben nur für die Quelle e2eshop/)).toBeVisible();
+  await expect(page.getByText(/Festschreiben nur für die Quelle e2eshop, nur „Bereits bezahlt“/)).toBeVisible();
+
+  // Unbezahlte Entwürfe nur mit dem Haken, den es erst mit dem Recht zum Festschreiben gibt und der aus ist (#3558)
+  await go("/einstellungen?bereich=ki");
+  await form.getByLabel("Name").fill("Shop-Abo");
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByText("Weitere Rechte").click();
+  const unbezahlt = form.getByRole("checkbox", { name: /Auch unbezahlte Entwürfe festschreiben/ });
+  await expect(unbezahlt).toHaveCount(0);
+  await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).check();
+  await expect(unbezahlt).not.toBeChecked();
+  await unbezahlt.check();
+  // Ohne das Recht verschwindet der Haken und ist beim nächsten Mal wieder aus
+  await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).uncheck();
+  await expect(unbezahlt).toHaveCount(0);
+  await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).check();
+  await expect(unbezahlt).not.toBeChecked();
+  await unbezahlt.check();
+  await form.getByLabel("Quelle zum Festschreiben").click();
+  await page.getByRole("option", { name: "e2eshop", exact: true }).click();
+  await form.getByRole("button", { name: "Token anlegen" }).click();
+  await expect(page.getByLabel(/Token für „Shop-Abo“/)).toBeVisible();
+  await expect(page.getByText(/Festschreiben nur für die Quelle e2eshop, auch unbezahlte Entwürfe/)).toBeVisible();
+  await expect(page.getByText(/Festschreiben nur für die Quelle e2eshop, nur „Bereits bezahlt“/)).toBeVisible();
 
   // Ohne „Bereits bezahlt“ bleibt der Entwurf stehen; so ändert der Test keine Nummern und keine Buchungen
   const abgelehnt = await page.request.post(`/api/v1/rechnungen/${invoice.id}/festschreiben`, { headers: festschreiben, data: {} });
@@ -1232,7 +1316,8 @@ test("Adressbuch per CardDAV (#3554): Token als Passwort, Karten lesen, nichts s
   const form = page.getByRole("form", { name: "Neues Token" });
   const rechte = form.getByRole("group", { name: "Rechte" });
   await form.getByLabel("Name").fill("Adressbuch Handy");
-  await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByText("Weitere Rechte").click();
   await rechte.getByRole("checkbox", { name: /adressbuch:lesen/ }).check();
   await form.getByRole("button", { name: "Token anlegen" }).click();
   const token = await page.getByLabel(/Token für „Adressbuch Handy“/).inputValue();
@@ -1813,4 +1898,38 @@ test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
 
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
+});
+
+test("Festgeschriebene Rechnung zeigt den gespeicherten abweichenden Zahlungsempfänger in den Angaben (#1966)", async () => {
+  const angaben = page.getByRole("region", { name: "Angaben", exact: true });
+  const bezeichnungen = angaben.locator("dt");
+  await rechnungFestschreiben(page, { customer: INVOICES[0]!.customer, date: INVOICES[2]!.date, lines: [["Beratung", "1", "100"]], gross: "119,00" });
+  await expect(angaben).toBeVisible();
+  await expect(bezeichnungen.filter({ hasText: /^(Abweichender Zahlungsempfänger|IBAN|Kontoinhaber)$/ })).toHaveCount(0);
+
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page);
+  await page.getByLabel("Rechnungsdatum").fill(INVOICES[2]!.date);
+  await bezeichnungFeld(page, 1).fill("Abgetretene Beratungsleistung");
+  await page.getByLabel("Menge Position 1").fill("1");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("100");
+  const zahlung = await editorAbschnittOeffnen(page, "Zahlung");
+  await zahlung.getByRole("checkbox", { name: "Abweichender Zahlungsempfänger" }).check();
+  await zahlung.getByLabel("Name des Zahlungsempfängers").fill("Muster Factoring GmbH");
+  await zahlung.getByLabel("IBAN des Zahlungsempfängers").fill("DE06000000000000987321");
+  await zahlung.getByLabel("Kontoinhaber des Zahlungskontos (optional)").fill("Muster Zahlstelle");
+  await zahlung.getByLabel("Abtretungsvermerk").fill("Diese Forderung wurde abgetreten.");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page).toHaveURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+
+  await go(new URL(page.url()).pathname);
+  await page.getByRole("button", { name: "Festschreiben", exact: true }).click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(angaben).toBeVisible();
+  await page.reload();
+  await expect(angaben.getByText("Abweichender Zahlungsempfänger", { exact: true })).toBeVisible();
+  await expect(angaben.getByText("Muster Factoring GmbH", { exact: true })).toBeVisible();
+  await expect(angaben.getByText("DE06 0000 0000 0000 9873 21", { exact: true })).toBeVisible();
+  await expect(angaben.getByText("Muster Zahlstelle", { exact: true })).toBeVisible();
+  await expect(angaben.getByText("Diese Forderung wurde abgetreten.", { exact: true })).toHaveCount(0);
 });
